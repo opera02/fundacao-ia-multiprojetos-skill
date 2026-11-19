@@ -864,7 +864,10 @@ com ela). Sem o canário aprovado, a ficha
   só cresce; nome igual a um embutido, como `Plan` e `Explore`, fecha também o embutido naquele perfil, com aviso),
   `Skill(<nome>)` das skills aninhadas e a leitura do lançador do executor de outro projeto (`fundacao-skill-<outro>`),
   além do `abrir-fundacao-<outro>`. Skill aberta pela ficha tem de ter nome novo, porque a negação do nome simples não
-  tem exceção. O script de skill roda só pelo executor `fundacao-skill-<p>`, que confere o script, a venv e o
+  tem exceção. O inventário das aninhadas parcial (ligação, teto ou pasta de nome ignorado, como a `.git` do próprio
+  projeto) tira a ferramenta `Agent` do perfil, do lançador e do `hashes.json` no preparo, e a abertura segue com aviso;
+  com a `Agent` no perfil, o parcial recusa a abertura, que manda rodar o preparo de novo (F8 da 1.7.11; correção
+  1.7.11.1, [atualização](atualizacao-1.7.11.1.md)). O script de skill roda só pelo executor `fundacao-skill-<p>`, que confere o script, a venv e o
   interpretador antes de cada execução e grava o registro; no modo `sessao` ele tem a autoridade dos comandos da sessão
   (o executor prova a integridade, não o que o script faz), e a trava de projeto do executor é lógica. A venv é de dono
   root, montada sem rede a partir de rodas conferidas pelo hash, mas confiada no primeiro uso; o código das rodas roda
@@ -892,6 +895,12 @@ com ela). Sem o canário aprovado, a ficha
   F10 e F11 parciais; registre sempre):
   1. A confirmação da volta do Codex mostra nomes e tamanhos, não o conteúdo (F10).
   2. Um agente aninhado plantado durante a sessão com nome de embutido passa pelo guarda, se o binário o carregar (F8).
+     Desde a 1.7.11.1, no projeto com o inventário parcial, que abre sem a ferramenta `Agent`, o agente posto numa pasta
+     que o inventário pula, em qualquer sessão, também fica fora da conferência da abertura. Não foi medido se o binário
+     o carrega dali, nem se a menção `@` ou o comando `/` do titular o chamam sem passar pelo guarda, que aceita as
+     ferramentas de subagente de tipo embutido (revisão de segurança da 1.7.11.1, F1). O mesmo vale para a skill posta
+     numa pasta pulada: a carga dela e o comando `/` do titular não foram medidos, e o hook do cabeçalho de uma skill
+     roda fora do sandbox (F5).
   3. O ticket do sudo da forma com senha vive no terminal da sessão até ela fechar; o terminal próprio fica para a 1.7.12
      (F11).
   4. Faltam as medidas M1, M6, M7 e "jaula-acesso", feitas no canário do titular antes de abrir as sessões do Criador.

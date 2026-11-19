@@ -98,6 +98,39 @@ class InstalarProjeto(_Base):
             parametros={"perfil_windows": "/mnt/c/Users/<usuario>", "ancora_base": "/mnt/c/ProgramData/FundacaoIA",
                         "temp_base": (self.base / "tmp").as_posix()}), [])
         self.assertEqual(rel["proximo_passo"], "abrir-fundacao-caso-real")
+        self.assertFalse(rel["sem_agente"])  # inventário completo: a Agent fica
+
+    def test_1711_1_inventario_parcial_tira_a_agent_do_perfil_do_lancador_e_dos_hashes(self):
+        """1.7.11.1: o projeto cujo inventário das instruções aninhadas fica parcial no preparo (aqui, uma pasta de nome
+        ignorado) sai sem a ferramenta Agent, com a mesma lista no perfil, no lançador, no aberturas.json e no
+        hashes.json, o perfil conferido igual ao modelo e o aviso no relatório; com o inventário completo de novo, o
+        preparo devolve a Agent."""
+        (self.proj / "node_modules").mkdir()
+        (self.proj / "node_modules" / "x.txt").write_text("x\n", encoding="utf-8")
+        sem = "Bash,Read,Edit,Write,Glob,Grep,Skill,TodoWrite"
+        simulado = self.instalar(simular=True)
+        self.assertTrue(simulado["sem_agente"], simulado)
+        rel = self.instalar()
+        self.assertTrue(rel["sem_agente"], rel)
+        self.assertEqual(len([a for a in rel["avisos"] if "SEM a ferramenta Agent" in a]), 1, rel["avisos"])
+        hashes = json.loads((self.area / "hashes.json").read_text(encoding="utf-8"))
+        self.assertEqual(hashes["ferramentas"], sem)
+        lancador = (self.base / "bin" / "abrir-fundacao-caso-real").read_text(encoding="utf-8")
+        self.assertIn(f"FERRAMENTAS='{sem}'", lancador)
+        perfil = json.loads((self.area / "settings.wsl.json").read_text(encoding="utf-8"))
+        self.assertEqual(perfil["env"]["FUNDACAO_FERRAMENTAS"], sem)
+        self.assertEqual(json.loads((self.area / "aberturas.json").read_text(encoding="utf-8"))["ferramentas"],
+                         sem.split(","))
+        self.assertEqual(self.m.conferir_perfil_wsl(
+            perfil, self.raiz.as_posix(), "caso-real", ["lab-a"], aberturas=self.m.aberturas_fechadas(),
+            ferramentas_lancador=sem,
+            parametros={"perfil_windows": "/mnt/c/Users/<usuario>", "ancora_base": "/mnt/c/ProgramData/FundacaoIA",
+                        "temp_base": (self.base / "tmp").as_posix()}), [])
+        shutil.rmtree(self.proj / "node_modules")
+        rel = self.instalar()
+        self.assertFalse(rel["sem_agente"], rel)
+        hashes = json.loads((self.area / "hashes.json").read_text(encoding="utf-8"))
+        self.assertIn("Agent", hashes["ferramentas"].split(","))
 
     def test_segunda_vez_nada_muda(self):
         self.instalar()
@@ -500,11 +533,26 @@ class ConferirAbertura(_Base):
         self.assertEqual(len(achou), 1, res)
         self.assertFalse(res["ok"], res)
         self.assertIn("ferramenta Agent", achou[0])
+        self.assertIn("preparar-wsl.sh", achou[0])  # 1.7.11.1: o caminho é rodar o preparo de novo
         self.assertEqual([a for a in res["avisos"] if "parcial" in a], [])  # não repete como aviso
         hashes["ferramentas"] = ",".join(f for f in hashes["ferramentas"].split(",") if f != "Agent")
         arquivo.write_text(json.dumps(hashes), encoding="utf-8")
         res = self.conferir()
         self.assertEqual([p for p in res["problemas"] if "aninhad" in p or "parcial" in p], [])
+        self.assertTrue([a for a in res["avisos"] if "parcial" in a], res["avisos"])
+
+    def test_1711_1_parcial_depois_do_preparo_recusa_e_o_preparo_de_novo_abre_sem_a_agent(self):
+        """1.7.11.1, o caminho do titular: o projeto ficou parcial depois do preparo (a sessão criou uma pasta de nome
+        ignorado), a abertura recusa e manda rodar o preparo; rodado o preparo, o perfil sai sem a Agent, a abertura
+        segue e o parcial fica como aviso."""
+        (self.proj / "node_modules").mkdir()
+        (self.proj / "node_modules" / "x.txt").write_text("x\n", encoding="utf-8")
+        self.assertFalse(self.conferir()["ok"])
+        self.instalar()
+        hashes = json.loads((self.area / "hashes.json").read_text(encoding="utf-8"))
+        self.assertNotIn("Agent", hashes["ferramentas"].split(","))
+        res = self.conferir()
+        self.assertTrue(res["ok"], res)
         self.assertTrue([a for a in res["avisos"] if "parcial" in a], res["avisos"])
 
     def test_marcadores_de_zero_byte(self):

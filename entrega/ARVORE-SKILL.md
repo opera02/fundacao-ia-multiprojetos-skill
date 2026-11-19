@@ -1,6 +1,6 @@
 # Árvore da skill e finalidade de cada componente
 
-Raiz: `fundacao-ia-multiprojetos/` · 524 arquivos. Pastas com muitos arquivos de mesma natureza são descritas uma vez. `evals/` fica fora do pacote `.skill` (vai no pacote completo).
+Raiz: `fundacao-ia-multiprojetos/` · 525 arquivos. Pastas com muitos arquivos de mesma natureza são descritas uma vez. `evals/` fica fora do pacote `.skill` (vai no pacote completo).
 
 | Caminho | Finalidade |
 |---|---|
@@ -125,6 +125,7 @@ Raiz: `fundacao-ia-multiprojetos/` · 524 arquivos. Pastas com muitos arquivos d
 | `references/atualizacao-1.7.10.1.md` | Correção 1.7.10.1 (kit 1.7.10 igual): o relatório reprovado do canário como revogação e o aceite de risco assinado pelo titular por projeto e por relatório, o que muda, a ordem, o retorno e os limites. |
 | `references/atualizacao-1.7.10.2.md` | Correção 1.7.10.2 (kit 1.7.10 igual): a ferramenta de subagentes (Agent) nas sessões de projeto, com campos e tipos fechados no guarda, as regras da sessão no SubagentStart, a recusa de agentes nas managed settings, a ordem dos preparos, o retorno e os limites lidos no binário 2.1.302. |
 | `references/atualizacao-1.7.10.md` | Atualização para a 1.7.10 sem migração: compatibilidade, ordem com o preparo do host e o canário, o que o desfazer devolve e o que não volta, limites e o que fica para a 1.7.11. |
+| `references/atualizacao-1.7.11.1.md` | Correção 1.7.11.1 (kit 1.7.11 igual): o projeto com o inventário das instruções aninhadas parcial (Git próprio, node_modules, ligação ou teto) sai do preparo do Ubuntu sem a ferramenta Agent e abre com aviso; o que muda, a ordem dos preparos, o retorno e os limites. |
 | `references/atualizacao-1.7.11.md` | Atualização 1.7.11 para o titular: o que muda (kit 1.7.10 para 1.7.11), os quatro avisos, e os passos na ordem com o comando pronto: cópia protegida da ferramenta, preparo da máquina e do Ubuntu com o que baixa, canário novo, ficha nova do Criador, logins do navegador e do Codex, chave da cópia cifrada; retorno e limites. |
 | `references/atualizacao-1.7.9.md` | Compatibilidade da migração 5, retorno por cópia anterior e adoção explícita do livro assinado. |
 | `references/autonomia-e-escalonamento.md` | Quando decidir sozinho, preparar e pedir decisão ou bloquear; formato de pergunta e de bloqueio. |

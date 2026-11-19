@@ -268,7 +268,8 @@ arquivos de prova são fictícios e saem no fim.
    a mesma `--origem` já registrada; ou roda o preparo de novo com `--registrar-aninhadas`, que soma os nomes na mesma
    rodada) e refaz o preparo (perfil novo). O preparo avisa, com o comando pronto, a skill e o agente aninhados fora do
    registro. Nome fora do padrão não entra no registro: a pasta ou o arquivo é neutralizado na cópia. Anote também
-   `conclusao.carga_aninhada` do canário.
+   `conclusao.carga_aninhada` do canário. Com `"completo": false` (ligação, teto, pasta de nome ignorado), o perfil
+   tem de ter saído sem a ferramenta `Agent` em `FUNDACAO_FERRAMENTAS` (1.7.11.1), e a prova 13 não se aplica.
 
 ### Prova 13 — subagentes (a sessão roda; desde a 1.7.10.2)
 

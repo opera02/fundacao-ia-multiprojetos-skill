@@ -119,6 +119,12 @@ mudam) [Decisão; 1.7.11]:
   e o preparo do titular (`references/seguranca-isolamento.md` §8.7); a regra de código enxuto, desligada por padrão,
   só liga pelo campo `regras_codigo` do `projeto.json` (`references/codigo-enxuto.md`).
 
+**Na 1.7.11.1** (skill nova, kit 1.7.11 igual): o `aplicar` só regenera as instruções da raiz. Muda o preparo do
+Ubuntu: o projeto cujo inventário das instruções aninhadas fica parcial (a `.git` do próprio projeto, `node_modules`,
+ligação ou teto) sai sem a ferramenta `Agent`, e o lançador abre com aviso em vez de recusar. Depois da liberação, o
+titular roda o `preparar-wsl.sh` só para os projetos que o lançador recusava por isso
+([correção 1.7.11.1](atualizacao-1.7.11.1.md)).
+
 **Na 1.7.10, o `aplicar` faz também** [Decisão; 1.7.10] (compatibilidade, o que muda e o que o `desfazer` não volta:
 [atualização para a 1.7.10](atualizacao-1.7.10.md)):
 - recusa com o WSL ligado, no começo e antes da restauração do ensaio, sem alterar nada, porque o banco não abre pelos

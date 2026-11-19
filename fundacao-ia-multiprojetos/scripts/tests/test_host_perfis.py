@@ -344,6 +344,26 @@ class PerfilWsl(unittest.TestCase):
         self.assertIn("Read(//mnt/e/Fundacao Exemplo/state/**)", perfil["permissions"]["deny"])
         self.assertEqual(self.m.conferir_perfil_wsl(perfil, "/mnt/e/Fundacao Exemplo"), [])
 
+    def test_1711_1_perfil_sem_a_ferramenta_agent_confere_e_sem_outra_nao(self):
+        """1.7.11.1: o perfil do projeto com o inventário das aninhadas parcial sai sem a ferramenta Agent e confere
+        igual ao modelo (a conferência lê da própria lista que a Agent saiu); tirar outra ferramenta, ou pôr uma fora
+        da lista fechada, continua acusado; sem `sem_agente`, a lista é a de sempre."""
+        raiz = "/mnt/e/Fundacao Exemplo"
+        sem = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "Skill", "TodoWrite"]
+        self.assertEqual(self.m.ferramentas_do_projeto(None, True), sem)
+        self.assertEqual(self.m.ferramentas_do_projeto(None), [*sem[:7], "Agent", "TodoWrite"])
+        perfil = self.m.perfil_wsl(**{**self.kw, "sem_agente": True})
+        self.assertEqual(perfil["env"]["FUNDACAO_FERRAMENTAS"], ",".join(sem))
+        self.assertEqual(self.m.conferir_perfil_wsl(perfil, raiz), [])
+        self.assertEqual(self.m.conferir_perfil_wsl(perfil, raiz, ferramentas_lancador=",".join(sem)), [])
+        self.assertTrue(self.m.conferir_perfil_wsl(perfil, raiz, ferramentas_lancador=",".join([*sem, "Agent"])))
+        for lista in ([f for f in sem if f != "Bash"], [f for f in sem if f != "Skill"], [*sem, "NotebookEdit"]):
+            with self.subTest(lista=lista):
+                alterado = json.loads(json.dumps(perfil))
+                alterado["env"]["FUNDACAO_FERRAMENTAS"] = ",".join(lista)
+                self.assertTrue(self.m.conferir_perfil_wsl(alterado, raiz))
+        self.assertIn("Agent", self.m.perfil_wsl(**self.kw)["env"]["FUNDACAO_FERRAMENTAS"].split(","))
+
     def test_sem_backups_nem_somente_leitura_nao_sobra_marcador(self):
         kw = {**self.kw, "backups": [], "somente_leitura": [], "outros_projetos": []}
         perfil = self.m.perfil_wsl(**kw)

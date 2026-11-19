@@ -707,9 +707,20 @@ def _relativo_simples(rel) -> bool:
     return all(p not in ("", ".", "..") and not any(c in p for c in "*?[]\n\r\0") for p in partes)
 
 
-def ferramentas_do_projeto(aberturas: dict | None) -> list[str]:
+def ferramentas_do_projeto(aberturas: dict | None, sem_agente: bool = False) -> list[str]:
+    """A lista do --tools e de FUNDACAO_FERRAMENTAS. `sem_agente` (1.7.11.1): o projeto cujo inventário das instruções
+    aninhadas ficou parcial no preparo sai sem a ferramenta Agent, e a abertura trata o parcial como aviso (como o
+    código do F8 da 1.7.11 já fazia). Sem Agent, o modelo da sessão não chama subagente pela ferramenta; a carga de agente
+    de pasta pulada e a menção `@` ou o comando `/` do titular não foram medidos (revisão da 1.7.11.1, F1)."""
     ab = aberturas or aberturas_fechadas()
-    return [*FERRAMENTAS_BASE, *(["WebFetch"] if ab["webfetch"] else []), *(["WebSearch"] if ab["websearch"] else [])]
+    base = [f for f in FERRAMENTAS_BASE if not (sem_agente and f == "Agent")]
+    return [*base, *(["WebFetch"] if ab["webfetch"] else []), *(["WebSearch"] if ab["websearch"] else [])]
+
+
+def _sem_agente_no_perfil(perfil) -> bool:
+    """O perfil já gravado saiu sem a ferramenta Agent (1.7.11.1)? Lido da própria lista; só tirar a ferramenta é
+    aceito, nunca pôr outra (a conferência compara a lista com a que o modelo gera)."""
+    return "Agent" not in str(_objeto(_objeto(perfil).get("env")).get("FUNDACAO_FERRAMENTAS", "")).split(",")
 
 
 # ------------------------------------------------------------------ MCP do escritório pela ficha (1.7.11, lote L2)
@@ -1434,16 +1445,17 @@ def leitura_negada_wsl(raiz_wsl: str, outros, perfil_windows: str, montagem: str
 def _montar_perfil_wsl(raiz_wsl: str, projeto: str, outros, perfil_windows: str, ancora_base: str, somente_leitura,
                        negar, aberturas: dict, temp_base: str = TEMP_BASE, montagem: str = MONTAGEM,
                        modelo: dict | None = None, regras=None, *, area_raiz: str = AREA_RAIZ,
-                       bin_dir: str = BIN_DIR, areas=None, negar_agente=()) -> dict:
+                       bin_dir: str = BIN_DIR, areas=None, negar_agente=(), sem_agente: bool = False) -> dict:
     """O modelo do WSL preenchido com caminhos já no formato do WSL (para gerar e para conferir). `areas`: os projetos
-    com a área root e o lançador negados (sem ela, os de `outros`)."""
+    com a área root e o lançador negados (sem ela, os de `outros`). `sem_agente`: a lista sem a ferramenta Agent
+    (1.7.11.1, inventário parcial no preparo)."""
     modelo = modelo or ler_modelo(MODELO_WSL)
     proj = f"{raiz_wsl}/projects/{projeto}"
     ab = aberturas
     pasta = raiz_wsl + "/.claude/hooks/"
     valores = {"RAIZ": raiz_wsl, "PROJETO": projeto, "PROJETO_DIR": proj, "PERFIL_WINDOWS": perfil_windows,
                "ANCORA_BASE": ancora_base, "TEMP_PROJETO": temp_do_projeto(temp_base, projeto),
-               "FERRAMENTAS": ",".join(ferramentas_do_projeto(ab)),
+               "FERRAMENTAS": ",".join(ferramentas_do_projeto(ab, sem_agente)),
                "DOMINIOS_WEB": ",".join(expandir_curingas(ab["webfetch"])),
                **{MARCADOR_DO_HOOK[n]: pasta + n for n in HOOKS_WSL},
                "STATUS_SINAIS": PYTHON_LINUX + " -I -B " + shlex.quote(pasta + "sinais_sessao.py") + " --status-line"}
@@ -1470,12 +1482,13 @@ def _montar_perfil_wsl(raiz_wsl: str, projeto: str, outros, perfil_windows: str,
 def perfil_wsl(*, raiz: str, projeto: str, perfil_windows: str, outros_projetos, somente_leitura=(),
                ancora_base: str = ANCORA_BASE_WSL, montagem: str = MONTAGEM, modelo: dict | None = None, negar=(),
                aberturas: dict | None = None, temp_base: str = TEMP_BASE, regras=None, backups=(),
-               area_raiz: str = AREA_RAIZ, bin_dir: str = BIN_DIR, projetos_registrados=(), negar_agente=()) -> dict:
+               area_raiz: str = AREA_RAIZ, bin_dir: str = BIN_DIR, projetos_registrados=(), negar_agente=(),
+               sem_agente: bool = False) -> dict:
     """Perfil da sessão do PROJETO no Ubuntu (`/etc/fundacao-ia/projetos/<p>/settings.wsl.json`; 1.7.10). Sem a ficha,
     tudo fechado. `backups` saiu na 1.7.10 (as cópias de segurança não ficam graváveis por sessão nenhuma). A área root
     (`<area_raiz>/projetos/<o>/**`) e o lançador (`<bin_dir>/abrir-fundacao-<o>`) ficam negados para cada outro
     projeto: os de `outros_projetos` e os de `projetos_registrados` (o registry/projetos-host.json e as áreas já
-    gravadas; revisão de segurança da 1.7.10, WSL-01)."""
+    gravadas; revisão de segurança da 1.7.10, WSL-01). `sem_agente` (1.7.11.1): a lista sem a ferramenta Agent."""
     if backups:
         raise EntradaInvalida("1.7.10: a sessão do projeto não grava cópias de segurança (-Backups saiu do perfil do "
                               "Ubuntu); a cópia é do kit, fora das sessões")
@@ -1496,7 +1509,8 @@ def perfil_wsl(*, raiz: str, projeto: str, perfil_windows: str, outros_projetos,
     ab = aberturas or aberturas_fechadas()
     perfil = _montar_perfil_wsl(raiz_wsl, projeto, outros, caminho_wsl(perfil_windows, montagem),
                                 caminho_wsl(ancora_base, montagem), leitura, negar, ab, temp_base, montagem, modelo,
-                                regras, area_raiz=area_raiz, bin_dir=bin_dir, areas=areas, negar_agente=negar_agente)
+                                regras, area_raiz=area_raiz, bin_dir=bin_dir, areas=areas, negar_agente=negar_agente,
+                                sem_agente=sem_agente)
     problemas = invariantes_perfil_wsl(perfil, raiz_wsl, projeto, ab, regras=regras, area_raiz=area_raiz,
                                        bin_dir=bin_dir)
     if problemas:
@@ -1595,13 +1609,15 @@ def invariantes_perfil_wsl(perfil, raiz_wsl: str, projeto: str | None = None, ab
                     "FUNDACAO_PORTEIRO": proj + "/.porteiro"}
     if aberturas is not None:
         problemas += problemas_dos_agentes_no_perfil(perfil, aberturas)  # lote A2: agentes e skills da ficha
-        esperado_env["FUNDACAO_FERRAMENTAS"] = ",".join(ferramentas_do_projeto(aberturas))
+        # 1.7.11.1: a lista pode ter saído sem a ferramenta Agent (inventário parcial no preparo); tirar só fecha
+        esperado_env["FUNDACAO_FERRAMENTAS"] = ",".join(ferramentas_do_projeto(aberturas, _sem_agente_no_perfil(perfil)))
         esperado_env["FUNDACAO_DOMINIOS_WEB"] = ",".join(expandir_curingas(aberturas["webfetch"]))
     for chave, valor in esperado_env.items():
         if env.get(chave) != valor:
             problemas.append(f"env.{chave} diferente do esperado para o projeto {projeto}")
     lista = str(env.get("FUNDACAO_FERRAMENTAS", "")).split(",")
-    if not set(FERRAMENTAS_BASE) <= set(lista) or not set(lista) <= set(FERRAMENTAS_BASE) | {"WebFetch", "WebSearch"}:
+    if (not set(FERRAMENTAS_BASE) - {"Agent"} <= set(lista)
+            or not set(lista) <= set(FERRAMENTAS_BASE) | {"WebFetch", "WebSearch"}):
         problemas.append("FUNDACAO_FERRAMENTAS fora da lista fechada do projeto")
     for chave in ("FUNDACAO_PERMITIR_TROCA_IDENTIDADE", "FUNDACAO_PORTEIRO_SERVIDOR", "FUNDACAO_PROJETO_TRAVADO"):
         if chave in env:
@@ -1765,7 +1781,8 @@ def conferir_perfil_wsl(perfil, raiz_wsl: str, projeto: str | None = None, outro
                                       vagas["negar"] if negar is None else list(negar), ab, p["temp_base"],
                                       regras=regras, area_raiz=p.get("area_raiz") or AREA_RAIZ,
                                       bin_dir=p.get("bin_dir") or BIN_DIR, areas=vagas["areas"],
-                                      negar_agente=vagas["negar_agente"] if negar_agente is None else list(negar_agente))
+                                      negar_agente=vagas["negar_agente"] if negar_agente is None else list(negar_agente),
+                                      sem_agente=_sem_agente_no_perfil(perfil))  # 1.7.11.1
     except EntradaInvalida as exc:
         return problemas + [str(exc)]
     if _canonico(perfil) != _canonico(esperado):
@@ -2820,8 +2837,10 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
                         aberturas: dict | None = None, gerenciadas: str = GERENCIADAS,
                         fs_raiz: str | None = None, ferramenta_base: str | None = FERRAMENTA_BASE,
                         aceite: dict | None = None, jaula_base: str | None = None,
-                        skills_base: str | None = SKILLS_BASE) -> dict:
+                        skills_base: str | None = SKILLS_BASE, sem_agente: bool = False) -> dict:
     """Tudo o que `instalar_projeto` grava, calculado sem gravar nada (também a simulação). Problema = EntradaInvalida.
+    `sem_agente` (1.7.11.1): o inventário das instruções aninhadas do projeto ficou parcial, e o perfil, o lançador, o
+    aberturas.json e o hashes.json levam a lista sem a ferramenta Agent.
     A ficha só é aplicada com o canário aprovado (`portao_do_canario`) ou, com ele reprovado, com o aceite de risco
     do titular da área (`conferir_aceite_de_risco`; `aceite` traz o da caixa de entrada na simulação); `fs_raiz`
     substitui a medida do /proc/mounts só nos testes de unidade (a linha de comando sempre mede). Com
@@ -2914,7 +2933,8 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
                         somente_leitura=registro["somente_leitura"], ancora_base=ancora_base, montagem=montagem,
                         negar=registro["negar"], negar_agente=registro["negar_agente"], aberturas=aberturas,
                         temp_base=temp_base, area_raiz=caminho_wsl(area_raiz.as_posix(), montagem),
-                        bin_dir=caminho_wsl(Path(bin_dir).as_posix(), montagem), projetos_registrados=registrados)
+                        bin_dir=caminho_wsl(Path(bin_dir).as_posix(), montagem), projetos_registrados=registrados,
+                        sem_agente=sem_agente)
     mcp = mcp_da_ficha(aberturas)  # lote L2: None sem a seção (ou com a ficha fechada pelo portão do canário)
     pjaula = preparo_jaula()  # lote L4: sem seção de jaula na ficha aplicada, nada disto existe
     com_jaula = bool(pjaula.modos_da_ficha(aberturas))
@@ -2937,10 +2957,11 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
                                                            **({"skills_com_scripts": p["skills_com_scripts"]}
                                                               if p.get("skills_com_scripts") else {})}
                                                           for p in plugins],
-                                              "ferramentas": ferramentas_do_projeto(aberturas)}).encode("utf-8")}
+                                              "ferramentas": ferramentas_do_projeto(aberturas, sem_agente)}
+                                             ).encode("utf-8")}
     if config_jaula:  # o porteiro da jaula: operações da sessão e tetos; fixado no hashes.json como os demais arquivos
         arquivos["porteiro-jaula.json"] = texto_json(config_jaula).encode("utf-8")
-    ferramentas = ",".join(ferramentas_do_projeto(aberturas))
+    ferramentas = ",".join(ferramentas_do_projeto(aberturas, sem_agente))  # 1.7.11.1: --tools, perfil e hashes iguais
     preparo_rel, porteiro_rel = "assets/host/preparo_host.py", "assets/host/wsl/porteiro.py"
     valores = {"RAIZ": raiz_wsl, "PROJETO": projeto, "USUARIO": usuario, "AREA": area.as_posix(),
                "SKILL": skill_copia.as_posix(), "CLAUDE_BIN": claude_copia.as_posix(), "CLAUDE_VERSAO": claude_versao,
@@ -3082,7 +3103,9 @@ def instalar_projeto(*, simular: bool = False, ensaio: bool = False, **kw) -> di
                                 fs_raiz=kw.get("fs_raiz"))
     risco = instalar_aceite_de_risco(raiz, kw["projeto"], area, canario, simular=True, raiz_dono=raiz_dono,
                                      hoje=kw.get("hoje"), skill=kw.get("skill", SKILL))
-    plano = planejar_instalacao(vigente=vigente, aberturas=previa, aceite=risco.get("previa"), **kw)
+    # 1.7.11.1: inventário parcial (ou não conferido) → o perfil sai sem a ferramenta Agent, e a abertura segue com aviso
+    plano = planejar_instalacao(vigente=vigente, aberturas=previa, aceite=risco.get("previa"),
+                                **{**kw, "sem_agente": bool(aninhadas.get("parcial"))})
     if simular:
         return _com_aninhadas(_relatorio(plano, ficha, simular=True, risco=risco), aninhadas)
     if registrar:  # antes de refazer o plano: o perfil nasce já com as negações novas
@@ -3091,15 +3114,24 @@ def instalar_projeto(*, simular: bool = False, ensaio: bool = False, **kw) -> di
     ficha = instalar_ficha(raiz, kw["projeto"], area, vigente, simular=False, raiz_dono=raiz_dono)
     risco = instalar_aceite_de_risco(raiz, kw["projeto"], area, canario, simular=False, raiz_dono=raiz_dono,
                                      hoje=kw.get("hoje"), skill=kw.get("skill", SKILL))
-    plano = planejar_instalacao(vigente=vigente, **kw)
+    plano = planejar_instalacao(vigente=vigente, **{**kw, "sem_agente": bool(aninhadas.get("parcial"))})
     acoes = _gravar_plano(plano, raiz_dono)
     return _com_aninhadas(_relatorio(plano, ficha, simular=False, acoes=acoes, risco=risco), aninhadas)
 
 
 def _com_aninhadas(relatorio: dict, aninhadas: dict) -> dict:
-    """Os avisos e o resumo das skills e dos agentes aninhados fora do registro no relatório do preparo (lote A3)."""
+    """Os avisos e o resumo das skills e dos agentes aninhados fora do registro no relatório do preparo (lote A3). Com o
+    inventário parcial, também o aviso de que o perfil saiu sem a ferramenta Agent (1.7.11.1)."""
     relatorio["avisos"] = [*relatorio["avisos"], *aninhadas["avisos"]]
     relatorio["aninhadas"] = {k: v for k, v in aninhadas.items() if k != "avisos"}
+    relatorio["sem_agente"] = bool(aninhadas.get("parcial"))
+    if relatorio["sem_agente"]:
+        relatorio["avisos"].append(
+            f"projects/{aninhadas.get('projeto')}: com o inventário das instruções aninhadas parcial, o perfil, o "
+            "lançador e o hashes.json saem SEM a ferramenta Agent (subagentes; 1.7.11.1): a sessão abre sem a ferramenta "
+            "de subagentes, e o modelo não chama nela os agentes da ficha. Para ter a ferramenta de volta, tire do projeto o que "
+            "impede a leitura inteira (scripts/instrucoes_aninhadas.py listar --raiz <pasta> mostra o quê) e rode de "
+            "novo o preparo")
     return relatorio
 
 
@@ -3916,7 +3948,9 @@ def _aninhadas_na_abertura(raiz, projeto: str, agente_aberto: bool = False) -> t
     (arquivo a neutralizar): a sessão pode ter plantado a skill ou o agente depois do preparo, e o perfil só nega o que o
     registro tinha então. Inventário parcial (pasta de nome ignorado, profundidade ou itens acima do teto, arquivo não lido):
     com a ferramenta Agent aberta no perfil (`agente_aberto`) RECUSA, porque um agente posto na parte não vista não seria
-    negado (3ª passada da revisão, F8); sem ela, continua só aviso, como no A3. Devolve (problemas, avisos)."""
+    negado (3ª passada da revisão, F8); sem ela, continua só aviso, como no A3. Desde a 1.7.11.1 o preparo tira a Agent do
+    perfil quando acha o inventário parcial; a recusa fica para o projeto que ficou parcial depois do preparo, e a
+    mensagem manda rodar o preparo de novo. Devolve (problemas, avisos)."""
     try:
         res = aninhadas_fora_do_registro(raiz, projeto)
     except ValueError as exc:  # EntradaInvalida: o registro não se lê
@@ -3927,8 +3961,12 @@ def _aninhadas_na_abertura(raiz, projeto: str, agente_aberto: bool = False) -> t
     avisos = [a for a in res["avisos"] if a not in res["avisos_de_recusa"]]
     if agente_aberto and res["parcial"]:
         problemas.append(f"{res['parcial']}; o perfil abre a ferramenta Agent e um agente posto na parte não vista não seria "
-                         "negado: a abertura não segue. Tire do projeto o que impede a leitura inteira (pasta de nome ignorado, "
-                         "profundidade ou número de itens acima do teto) e abra de novo")
+                         "negado: a abertura não segue. Rode de novo o preparo do Ubuntu (preparar-wsl.sh) para este "
+                         "projeto: com o inventário parcial, o perfil sai sem a ferramenta Agent (a sessão fica sem a "
+                         "ferramenta de subagentes) e a abertura segue com aviso (1.7.11.1). Para manter a Agent, tire do "
+                         "projeto o que "
+                         "impede a leitura inteira (pasta de nome ignorado, ligação, profundidade ou número de itens "
+                         "acima do teto) e abra de novo")
         avisos = [a for a in avisos if a != res["parcial"]]
     return problemas, avisos
 
