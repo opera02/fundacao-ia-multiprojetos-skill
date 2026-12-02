@@ -198,12 +198,19 @@ class GuardaFerramentas(unittest.TestCase):
                 self.assertEqual(self.decide("Bash", FUNDACAO_FERRAMENTAS=lista), "deny")
 
     def test_mcp_so_com_o_servidor_liberado(self):
+        """1.7.12 (MS1, critério aceito pelo coordenador): o servidor liberado passa só com a ferramenta listada em
+        FUNDACAO_MCP_FERRAMENTAS; sem a variável, nega (até a 1.7.11.1, sem ela passava o servidor inteiro)."""
+        lista = "mcp__fundacao__status"
         for liberadas in ("fundacao", "mcp__fundacao__*", " outro , fundacao "):
             with self.subTest(liberadas=liberadas):
                 self.assertEqual(self.decide("mcp__fundacao__status", FUNDACAO_FERRAMENTAS=FERRAMENTAS,
-                                             FUNDACAO_MCP_PERMITIDAS=liberadas), "sem_decisao")
-                self.assertEqual(self.decide("mcp__outro2__x", FUNDACAO_FERRAMENTAS=FERRAMENTAS,
+                                             FUNDACAO_MCP_PERMITIDAS=liberadas, FUNDACAO_MCP_FERRAMENTAS=lista),
+                                 "sem_decisao")
+                self.assertEqual(self.decide("mcp__fundacao__status", FUNDACAO_FERRAMENTAS=FERRAMENTAS,
                                              FUNDACAO_MCP_PERMITIDAS=liberadas), "deny")
+                self.assertEqual(self.decide("mcp__outro2__x", FUNDACAO_FERRAMENTAS=FERRAMENTAS,
+                                             FUNDACAO_MCP_PERMITIDAS=liberadas, FUNDACAO_MCP_FERRAMENTAS=lista),
+                                 "deny")
         texto = motivo(self.HOOK, ferramenta("mcp__playwright__navegar"), FUNDACAO_FERRAMENTAS=FERRAMENTAS)
         for trecho in ("'playwright'", "FUNDACAO_MCP_PERMITIDAS", "1.7.11"):
             self.assertIn(trecho, texto)

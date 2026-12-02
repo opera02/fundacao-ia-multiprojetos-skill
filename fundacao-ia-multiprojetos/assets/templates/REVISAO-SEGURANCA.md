@@ -98,6 +98,22 @@ erro de leitura. Um impedimento previsto pelo escopo sustenta "não executado po
 "o código mostrou" exige leitura efetiva do código. Não execute algo desnecessário só para preencher a
 tabela. Sem fonte da operação, retire a alegação de que ela ocorreu e preserve apenas o fato sustentado.
 
+## Pré-filtro e portão de aceite
+
+Preencha esta seção (1.7.12). O conferidor liga as regras do portão quando o relatório a traz; a ferramenta de
+liberação, a partir da 1.7.12, recusa o relatório sem ela (pela chave `portao_conferido` do conferidor). Vem antes de
+procurar achado. O método (as fronteiras F1 a F8, a lista NA1 a NA9 do que por si não é achado e o portão P1 a P5)
+está em `references/seguranca-isolamento.md` §4.1: cite-o, não o copie. Só números e a citação da lista aqui; a seção
+descreve método e o conferidor não a passa pela regra de alcance.
+
+- Lista usada: <NA1 a NA9 de `references/seguranca-isolamento.md` §4.1, ou o roteiro que o pedido deu>
+- Candidatos considerados: <número>
+- Separados antes de virar achado, por código: <NA1: n; NA2: n; ...> (cada um vai às pendências, em "Fora do modelo
+  (pré-filtro)", com o código e o motivo: nunca some; caminho que atravessa F1, F2, F4 ou F6 nunca se separa)
+- Reprovados só no P3 (entram como "a validar", confiança baixa; sem cético, salvo a exceção de `seguranca-isolamento.md` §4.1): <número>. Com P1, P2, P4 ou P5 não, o conferidor recusa o achado: complete o item ou não o registre como achado.
+- Enviados a cético (médio com portão completo: 1; alto, ou F1, F2, F4 ou F6 com confiança média ou baixa: 2; baixo com
+  portão completo: nenhum, salvo o de F1, F6 ou F8, que leva 1; "a validar": nenhum, salvo a exceção do §4.1): <número>
+
 ## Quadro de afirmações — preencha antes de redigir os achados
 
 Este quadro é obrigatório no relatório. Use uma linha por afirmação relevante de presença, ausência, alcance,
@@ -133,11 +149,17 @@ exploração no cenário condicional.
 Repita por achado comprovado ou hipótese rotulada. Achado sem cenário de falha concreto é palpite: vai para
 "Pendências". Se não houver achados, declare em linha própria: `Nenhum achado comprovado no escopo.`
 
+Com a seção "Pré-filtro e portão de aceite" (que o conferidor liga quando ela existe), cada achado traz o "Portão de aceite",
+com P1 a P5 e sim ou não em cada um, na mesma linha. A situação "confirmada" exige os cinco sim. Sem P3 (reprodução,
+teste ou trecho literal que mostra o caminho inteiro), o achado entra como "a validar", com confiança baixa e sem
+cético.
+
 ### <ID> — <título>
 
 - Severidade (crítica · alta · média · baixa) e por quê:
 - Confiança: <alta | média | baixa>
 - Situação da observação: confirmada | a validar
+- Portão de aceite: P1 <sim/não> (<arquivo:linha>) · P2 <sim/não> (<commit revisado e origem>) · P3 <sim/não> (<reprodução, teste ou trecho literal>) · P4 <sim/não> (<F1 a F8 e impacto>) · P5 <sim/não> (<por que não cai em NA1 a NA9>)
 - Alcance e impacto: demonstrados | condicionais; pré-requisitos conferidos e os que faltam:
 - Origem: introduzido nesta versão | regressão | preexistente | indeterminado
 - Local: arquivo:linha e revisão (ou camada não commitada)
@@ -188,6 +210,15 @@ JSON, sem inventar recibos. O que o conferidor confere (1.7.10):
   nos campos de endurecimento sugerido e de hipótese: pendência diz o que não foi verificado, não o que foi.
 - Escopo, cobertura, comandos executados e esta conferência não passam pela regra de alcance — lá "só" e "nenhum"
   descrevem o próprio método —, mas continuam sujeitos às regras de escrita; o título de cada seção passa pela regra.
+- Desde a 1.7.12, só quando o relatório traz a seção "Pré-filtro e portão de aceite" (relatório sem ela é conferido
+  como antes): (1) a seção descreve método e não passa pela regra de alcance; (2) cada achado traz "- Portão de aceite:"
+  com P1 a P5, cada um com sim ou não, e a Situação da observação (confirmada ou a validar): confirmada exige os cinco
+  sim; a validar admite P3 não e exige os outros sim; (3) nas pendências, o campo "Fora do modelo (pré-filtro)" é
+  isento de "só", "somente", "apenas" e "único", mas cada item dele (a linha do campo e os subitens recuados) começa
+  por NA1 a NA9, dois-pontos e o motivo, ou o campo diz nenhum. Só o rótulo inteiro "Fora do modelo (pré-filtro)" tem
+  essa isenção, e a Situação da observação aparece uma só vez por achado. Filtro de forma: não confere se o código NA
+  ou o sim de cada P é verdadeiro. O resultado do conferidor traz `portao_conferido`: verdadeiro quando ele achou a
+  seção e rodou essas regras. A ferramenta de liberação ainda não exige a seção nem lê essa chave.
 - A lista para em 50 erros; o resto aparece contado ("mais N erros").
 
 Corrija o próprio rascunho a partir dos erros e dos valores observados na cópia e repita a conferência antes de
@@ -208,6 +239,7 @@ reproduz somente conclusões já conferidas, com as mesmas condições; não acr
 ## Pendências e limites
 
 - Hipóteses não comprovadas e a evidência que falta:
+- Fora do modelo (pré-filtro): <um subitem recuado por item separado, "NAn: motivo"; ou nenhum>
 - Endurecimento sugerido (separado dos achados):
 - Lacunas de cobertura e próxima validação útil:
 

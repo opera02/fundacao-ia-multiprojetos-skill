@@ -4,8 +4,8 @@
 # Rode no terminal do Ubuntu como o seu usuário, sem sudo na frente: o sudo pede a sua senha do Linux só no que exige
 # administrador, e o script diz antes o que é. Ordem: primeiro o preparar-maquina.ps1 (ou o preparar-projeto.ps1) no
 # Windows (hooks em <raiz>/.claude/hooks), depois este. Ele confere antes o que já existe (rodar de novo não repete):
-#  1. pacotes: bubblewrap e socat (sandbox do Claude Code), python3-venv, npm e corepack (ferramentas dos projetos,
-#     instaladas fora de /home: G1) e o perfil do AppArmor do bwrap quando o Ubuntu restringe namespaces;
+#  1. pacotes: bubblewrap e socat (sandbox do Claude Code), python3-venv e npm (ferramentas dos projetos, instaladas
+#     fora de /home: G1; o corepack ausente é só aviso, com o comando) e o perfil do AppArmor do bwrap quando o Ubuntu restringe namespaces;
 #  1b. o filtro seccomp do sandbox (npm install -g --ignore-scripts @anthropic-ai/sandbox-runtime@<versão>, a partir
 #     de / e sem rodar os scripts do pacote; documentação oficial conferida em 31/10/2026), só com --seccomp-versao;
 #     sem ele, o relatório diz "sockets sem filtro";
@@ -56,8 +56,8 @@
 # com a raiz em /mnt/<x>, o isolamento entre projetos é lógico até o canário passar no ambiente real.
 #
 # Códigos: 0 pronto (ou simulação sem erro) · 1 parou (veja a linha [erro]) · 2 uso incorreto (também rodado de
-#          dentro de <raiz>/projects/) · 3 falta algo que só o titular faz (instalar o Claude Code, fazer o login, o npm
-#          ou o corepack) · morto pelo próprio script (137) com funções exportadas ou BASH_ENV no ambiente.
+#          dentro de <raiz>/projects/) · 3 falta algo que só o titular faz (instalar o Claude Code, fazer o login ou o npm;
+#          a falta do corepack é só aviso) · morto pelo próprio script (137) com funções exportadas ou BASH_ENV no ambiente.
 
 # Revisão de segurança da 1.7.10, CI-F3: o ambiente de quem chama não escolhe os programas deste preparo, que pede o
 # sudo. Um ~/.bashrc pode exportar funções (export -f sudo, cd, id, até os embutidos exit, unset e set) ou o BASH_ENV,
@@ -99,6 +99,7 @@ SONDA_BINFMT=""
 FERRAMENTA_BASE=""
 SECCOMP_VERSAO=""
 CANARIO=""
+COREPACK_VERSAO=0.36.0  # última publicação do GitHub (nodejs/corepack), lida em 28/11/2026; só aparece no aviso
 PREPARAR_JAULA=0
 REGISTRAR_ANINHADAS=0
 SUDO_SENHA=0
@@ -242,6 +243,47 @@ relata() {  # ação, item, detalhe
   esac
 }
 
+# 1.7.12 (R2.8, item 6): com a raiz em /mnt/<x>, um comando de sessão regrava o que fica em /mnt/<letra>/ e não é negado
+# pelo nome. A skill fica coberta dentro da pasta do Windows negada (--perfil-windows) ou numa unidade negada (a lista
+# UNIDADES_NEGADAS do preparo_host.py, com teste de igualdade), salvo se a raiz ficar nela. Fora disso, o preparo AVISA
+# com destaque (não recusa: uma instalação existente continua).
+UNIDADES_NEGADAS="d"
+skill_fora_das_negacoes() {  # skill, pasta do Windows, raiz: código 0 quando nenhuma negação do perfil cobre a skill
+  local skill=${1%/} perfil=${2%/} raiz=${3%/} letra
+  case "$skill/" in /mnt/[a-z]/*) ;; *) return 1 ;; esac
+  if [ -n "$perfil" ]; then
+    case "$skill/" in "$perfil"/*) case "$raiz/" in "$perfil"/*) ;; *) return 1 ;; esac ;; esac
+  fi
+  letra=${skill:5:1}
+  case " $UNIDADES_NEGADAS " in
+    *" $letra "*) case "$raiz/" in "/mnt/$letra"/*) ;; *) return 1 ;; esac ;;
+  esac
+  return 0
+}
+# O caminho lógico e o físico (pwd -P): uma skill instalada por ligação de /home para /mnt/<x> também avisa.
+SKILL_DIR_FISICA=$(cd "$SKILL_DIR" && pwd -P) || SKILL_DIR_FISICA="$SKILL_DIR"
+if skill_fora_das_negacoes "$SKILL_DIR" "$PERFIL_WINDOWS" "$RAIZ" \
+   || skill_fora_das_negacoes "$SKILL_DIR_FISICA" "$PERFIL_WINDOWS" "$RAIZ"; then
+  SKILL_ONDE="$SKILL_DIR"
+  [ "$SKILL_DIR_FISICA" = "$SKILL_DIR" ] || SKILL_ONDE="$SKILL_DIR, no disco $SKILL_DIR_FISICA"
+  printf '%s\n' '' "*** ATENÇÃO: a skill deste preparo ($SKILL_ONDE) fica no disco do Windows, fora da pasta do Windows negada (${PERFIL_WINDOWS:-sem --perfil-windows}) e fora das unidades negadas: um comando de sessão consegue regravá-la. Instale a skill dentro da sua pasta do Windows (/mnt/c/Users/<usuario>/.claude/skills) ou passe o --perfil-windows que a contém. ***" ''
+  relata aviso skill "a skill fica em $SKILL_ONDE, fora de toda negação do perfil dos projetos (veja o aviso acima)"
+fi
+
+avisa_aceite() {  # projeto, saída JSON do preparo: o aviso do aceite de risco em linha própria, fora do JSON (B17)
+  # O aviso traz o motivo da caixa de entrada (texto que a sessão pode ter gravado): sai sem caractere de controle, de
+  # direção ou quebra de linha (revisão da 1.7.12), cada um trocado por "?".
+  local aviso
+  aviso=$(printf '%s' "$2" | "$PY" -I -B -c 'import json, sys
+try:
+    a = json.load(sys.stdin).get("aviso_do_aceite")
+except Exception:
+    a = None
+a = a if isinstance(a, str) else ""
+sys.stdout.write("".join(c if c.isprintable() else "?" for c in a[:2000]))' 2>/dev/null) || aviso=""
+  if [ -n "$aviso" ]; then relata aviso "aceite de risco de $1" "$aviso"; fi
+}
+
 como_root() {  # o sudo pede a sua senha do Linux; pelo caminho absoluto (revisão de segurança da 1.7.10, CI-F3)
   if [ "$(id -u)" = "0" ]; then "$@"; else /usr/bin/sudo "$@"; fi
 }
@@ -324,7 +366,7 @@ if ! command -v npm >/dev/null 2>&1; then
     relata pendente npm 'o node está instalado sem o npm: instale o npm do mesmo jeito que instalou o node (o preparo não troca o node)'
   fi
 elif ! command -v corepack >/dev/null 2>&1; then
-  relata pendente corepack 'corepack ausente: sudo npm install -g corepack@<versão fixada> (e rode este script de novo)'
+  relata aviso corepack "ausente (nada da fundação o usa; só se um projeto seu precisar): cd / && sudo npm install -g --ignore-scripts corepack@$COREPACK_VERSAO"
 else
   relata igual npm "npm e corepack presentes ($(npm --version 2>/dev/null || echo '?'))"
 fi
@@ -450,7 +492,7 @@ if [ -n "$CANARIO" ]; then
     saida=$(/usr/bin/sudo "$PY" -I -B "$AJUDANTE" "${args_canario[@]}"); r=$?  # CI-F3: o sudo pelo caminho absoluto
   fi
   if [ "$r" != 0 ]; then
-    relata erro canario "o relatório do canário foi recusado (não é o relatório real do ensaio desta versão da skill, ou diz que confina sem os itens confirmarem, ou é de um ensaio anterior que se diz aprovado): $saida"
+    relata erro canario "o relatório do canário foi recusado (não é o relatório real do ensaio desta versão da skill, ou diz que confina sem os itens confirmarem, ou é de um ensaio anterior que se diz aprovado, ou fica num lugar que as sessões gravam (/mnt, /tmp, /var/tmp, /dev/shm), ou é mais antigo que o relatório já instalado, ou tem data no futuro; o motivo exato vem na saída): $saida"
   elif printf '%s' "$saida" | grep -q '"aprovado": false'; then
     relata revogar canario "o relatório real não aprova (conclusão false ou null): vai como revogação; o preparo dos projetos abaixo fecha as aberturas, salvo onde houver o seu aceite de risco deste relatório: $saida"
   elif printf '%s' "$saida" | grep -q '"acao": "igual"'; then
@@ -459,7 +501,7 @@ if [ -n "$CANARIO" ]; then
     relata criar canario "relatório do canário conferido e gravado na área do titular: $saida"
   fi
 else
-  relata aviso canario 'sem --canario: nenhuma abertura da ficha vale até o titular rodar o ensaio (scripts/ensaio_isolamento_wsl.py) e instalar o relatório'
+  relata aviso canario 'sem --canario neste comando: vale o relatório já instalado só se ele aprovar o Claude Code fixado (versão e SHA-256), a forma da raiz e as sondas desta versão da skill, pelos nomes (o programa que as rodou não é comparado), ou, reprovado, com o seu aceite de risco; sem ele, nenhuma abertura da ficha vale até o titular rodar o ensaio (scripts/ensaio_isolamento_wsl.py) e instalar o relatório'
 fi
 
 # 5. Área do titular (dono root) e lançador de cada projeto
@@ -487,6 +529,7 @@ if [ "$CLAUDE_OK" = 1 ] && [ "$CODIGO" != 1 ]; then
     if [ "$SIMULAR" = 1 ]; then
       if saida=$("$PY" -I -B "$AJUDANTE" "${args[@]}" --simular); then
         relata instalar "projeto $PROJETO" "área do titular e lançador abrir-fundacao-$PROJETO (sudo: exige administrador do Linux; skills com scripts da ficha: rodas conferidas e venv sem rede em /usr/local/lib/fundacao-ia/skills). Plano: $saida"
+        avisa_aceite "$PROJETO" "$saida"
       else
         relata erro "projeto $PROJETO" "o preparo recusou: $saida"
       fi
@@ -508,6 +551,7 @@ if [ "$CLAUDE_OK" = 1 ] && [ "$CODIGO" != 1 ]; then
     else
       relata igual "projeto $PROJETO" "área do titular e lançador $lanc (nada mudou)"
     fi
+    avisa_aceite "$PROJETO" "$saida"
     LANCADORES+=("$lanc")
   done
 fi

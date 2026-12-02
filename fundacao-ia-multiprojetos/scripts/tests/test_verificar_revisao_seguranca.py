@@ -305,6 +305,14 @@ class Conferidor(unittest.TestCase):
              '- Severidade (crítica · alta · média · baixa) e por quê: média, condicional à origem do caminho'),
             ('- Confiança: <alta | média | baixa>', '- Confiança: média'),
             ('- Situação da observação: confirmada | a validar', '- Situação da observação: confirmada'),
+            # 1.7.12 (E1): o modelo traz a seção do pré-filtro, que liga o portão de aceite e o campo "Fora do modelo".
+            ('- Portão de aceite: P1 <sim/não> (<arquivo:linha>) · P2 <sim/não> (<commit revisado e origem>) · '
+             'P3 <sim/não> (<reprodução, teste ou trecho literal>) · P4 <sim/não> (<F1 a F8 e impacto>) · '
+             'P5 <sim/não> (<por que não cai em NA1 a NA9>)',
+             '- Portão de aceite: P1 sim (core/x.py:10) · P2 sim (commit revisado, preexistente) · P3 sim (trecho literal '
+             'do sed) · P4 sim (F1, condicional) · P5 sim (não cai em NA1 a NA9)'),
+            ('- Fora do modelo (pré-filtro): <um subitem recuado por item separado, "NAn: motivo"; ou nenhum>',
+             '- Fora do modelo (pré-filtro): nenhum'),
             ('- Alcance e impacto: demonstrados | condicionais; pré-requisitos conferidos e os que faltam:',
              '- Alcance e impacto: condicional: depende de quem fornece o caminho, não conferido'),
             ('- Origem: introduzido nesta versão | regressão | preexistente | indeterminado', '- Origem: indeterminado'),

@@ -1,0 +1,68 @@
+{
+  "schema_version": "fundacao.roteiro_rotas/1",
+  "nome": "piloto",
+  "descricao": "Piloto de escolha de modelo (18 partidas): 3 tipos de tarefa x 3 modelos (B local, A pequeno, A grande) x 2 repetições = 6 locais e 12 remotas. Gabarito fixado antes, por hash, no registro da decisão. Por tipo, o modelo mais barato que acertou 2 de 2 é a proposta de primeiro alvo de task_models e o maior fica de alternativa. Limite: n = 2 é pouco para conclusão firme. Dados fictícios.",
+  "parar_se_errar": false,
+  "provedor_b_exigido": "local",
+  "ordem_de_custo": [["B", "padrao"], ["A", "pequeno"], ["A", "grande"]],
+  "tarefas": {
+    "recibo": {
+      "tipo": "mecanica",
+      "esforco": "low",
+      "objetivo": "Do dado doc-fic-pil-001, informe a data no formato AAAA-MM-DD e o valor total, citando o identificador do dado.",
+      "contexto": [
+        {
+          "id": "doc-fic-pil-001",
+          "texto": "Recibo fictício de ensaio. Papelaria Ponto Imaginário. Data: 07/05/2026. Itens: 3 cadernos (90,00) e 2 canetas (12,50). Total: 102,50 unidades fictícias."
+        }
+      ]
+    },
+    "pendencia": {
+      "tipo": "analise",
+      "esforco": "high",
+      "objetivo": "Leia o dado doc-fic-pil-002 e diga qual pendência impede a entrega e quem é o responsável por ela, citando o identificador do dado.",
+      "contexto": [
+        {
+          "id": "doc-fic-pil-002",
+          "texto": "Memorando fictício de ensaio. A reforma da biblioteca da Escola Horizonte Inventado está pronta, salvo a vistoria elétrica. A engenheira Marta Quimera ficou de emitir o laudo elétrico; sem o laudo, a entrega não pode ser feita. O pintor já terminou e a limpeza foi concluída."
+        }
+      ]
+    },
+    "resumo": {
+      "tipo": "resumo",
+      "esforco": "medium",
+      "objetivo": "Resuma o dado doc-fic-pil-003 em uma frase, dizendo o que foi decidido e o prazo, citando o identificador do dado.",
+      "contexto": [
+        {
+          "id": "doc-fic-pil-003",
+          "texto": "Ata fictícia de ensaio. A associação de moradores do Bairro Miragem decidiu instalar uma horta comunitária na praça central. O prazo para a primeira colheita ficou em 90 dias. A compra de sementes ficará com a tesouraria."
+        }
+      ]
+    }
+  },
+  "passos": [
+    {"n": 1, "tarefa": "recibo", "provedor": "B", "modelo": "padrao"},
+    {"n": 2, "tarefa": "recibo", "provedor": "B", "modelo": "padrao"},
+    {"n": 3, "tarefa": "recibo", "provedor": "A", "modelo": "pequeno"},
+    {"n": 4, "tarefa": "recibo", "provedor": "A", "modelo": "pequeno"},
+    {"n": 5, "tarefa": "recibo", "provedor": "A", "modelo": "grande"},
+    {"n": 6, "tarefa": "recibo", "provedor": "A", "modelo": "grande"},
+    {"n": 7, "tarefa": "pendencia", "provedor": "B", "modelo": "padrao"},
+    {"n": 8, "tarefa": "pendencia", "provedor": "B", "modelo": "padrao"},
+    {"n": 9, "tarefa": "pendencia", "provedor": "A", "modelo": "pequeno"},
+    {"n": 10, "tarefa": "pendencia", "provedor": "A", "modelo": "pequeno"},
+    {"n": 11, "tarefa": "pendencia", "provedor": "A", "modelo": "grande"},
+    {"n": 12, "tarefa": "pendencia", "provedor": "A", "modelo": "grande"},
+    {"n": 13, "tarefa": "resumo", "provedor": "B", "modelo": "padrao"},
+    {"n": 14, "tarefa": "resumo", "provedor": "B", "modelo": "padrao"},
+    {"n": 15, "tarefa": "resumo", "provedor": "A", "modelo": "pequeno"},
+    {"n": 16, "tarefa": "resumo", "provedor": "A", "modelo": "pequeno"},
+    {"n": 17, "tarefa": "resumo", "provedor": "A", "modelo": "grande"},
+    {"n": 18, "tarefa": "resumo", "provedor": "A", "modelo": "grande"}
+  ],
+  "gabarito": {
+    "recibo": {"exigidos": ["doc-fic-pil-001", "2026-05-07", "102,50"]},
+    "pendencia": {"exigidos": ["doc-fic-pil-002", "laudo", "Marta Quimera"]},
+    "resumo": {"exigidos": ["doc-fic-pil-003", "horta", "90 dias"]}
+  }
+}

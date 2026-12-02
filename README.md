@@ -6,8 +6,8 @@
 
 **Uma base reutilizável para criar, adaptar e operar projetos com inteligência artificial.**
 
-[![Skill 1.7.11.1](https://img.shields.io/badge/skill-1.7.11.1-087E8B)](fundacao-ia-multiprojetos/SKILL.md)
-[![Kit 1.7.4](https://img.shields.io/badge/kit-1.7.4-176B87)](fundacao-ia-multiprojetos/assets/fundacao-kit/fundacao/__init__.py)
+[![Skill 1.7.12](https://img.shields.io/badge/skill-1.7.12-087E8B)](fundacao-ia-multiprojetos/SKILL.md)
+[![Kit 1.7.12](https://img.shields.io/badge/kit-1.7.12-176B87)](fundacao-ia-multiprojetos/assets/fundacao-kit/fundacao/__init__.py)
 [![CI validar](https://github.com/opera02/fundacao-ia-multiprojetos-skill/actions/workflows/validar.yml/badge.svg)](https://github.com/opera02/fundacao-ia-multiprojetos-skill/actions/workflows/validar.yml)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)](#requisitos)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-527A34)](LICENSE)
@@ -22,7 +22,7 @@ O repositório entrega **uma skill no padrão Agent Skills e um kit de referênc
 
 > **O que você instala:** a skill fornece o procedimento que a IA seguirá. O kit fornece código local para experimentar e implementar os contratos. Instalar a skill, implantar uma fundação e validar integrações reais são etapas distintas.
 >
-> **Versões desta entrega:** skill **1.7.11.1**, de **19/11/2026**, e kit **1.7.11** (correção: o projeto que o lançador do Ubuntu não consegue conferir inteiro, por ter Git próprio, dependências dentro dele, ligações ou muitos arquivos, sai do preparo sem a ferramenta de subagentes e abre com aviso, em vez de não abrir; os limites medidos pela revisão de segurança da versão estão nas notas; antes, na 1.7.11, a jaula do Criador no Ubuntu, com o bubblewrap, que só abre o que a ficha assinada pelo titular e o canário da jaula aprovam: o conector do escritório com todas as ferramentas, inclusive as que gravam no servidor externo, um navegador com perfil novo, o Codex pela conta do ChatGPT do titular, só na janela dele, e os domínios principais junto com os subdomínios; as sessões do Ubuntu com o modo sem perguntas disponível; as cópias de segurança cifradas quando a chave da cópia está instalada; skills com scripts e agentes de arquivo pela ficha, presos por hash; o medidor de gasto e a regra do código enxuto, desligada; e a correção dos achados da revisão de segurança da versão. Com a pasta da fundação num disco do Windows visto pelo Ubuntu, o isolamento entre projetos continua lógico até o canário passar, e a jaula é a barreira do que a ficha abre, não do projeto inteiro; os limites e o que fica para a 1.7.12 estão nas notas da versão; antes, na 1.7.10.2, a ferramenta de subagentes do Claude Code (`Agent`) nas sessões de projeto, só local e com os tipos embutidos; na 1.7.10.1, a ficha de aberturas sob o aceite de risco que o titular assina com o canário reprovado; na 1.7.10, cada projeto com perfil, lançador, área do titular e porteiro próprios no Ubuntu, a ficha de aberturas fechada por padrão e o canário que mede o isolamento no computador do titular; na 1.7.9, a escolha de modelo e esforço por tipo de tarefa na política de rotas `fundacao.route/2`, implementada e desligada até um ensaio real; na 1.7.8, as três falhas da CI pública da 1.7.7 corrigidas; na 1.7.7, a correção dos doze achados da auditoria Codex Security sobre a 1.7.6; na 1.7.6, a ferramenta que roda os casos do golden guardada no projeto; na 1.7.5, a correção dos achados da avaliação de segurança E11; na 1.7.3, quinze melhorias vindas da análise do vibe-coding-toolkit). A rota habilitada inicialmente no kit é a **simulada**. Consulte o [estado de verificação](#verificacao) para distinguir código disponível, testes locais e integrações ainda não ensaiadas.
+> **Versões desta entrega:** skill **1.7.12**, de **11/11/2026**, revista em **28/11/2026**, e kit **1.7.12** (o canário, o ensaio que mede o isolamento das sessões do Ubuntu, volta a medir, por ora só em bancada de teste, com modelo de roteiro fixo e sem a conta do titular, e deixa de concluir que isola quando percebe, antes ou depois de cada sessão, que a pasta do ensaio foi alterada; na sessão do Ubuntu aberta sem a ferramenta de subagentes, o filtro de ferramentas nega toda ferramenta ao subagente que nasça por outro caminho; em qualquer sessão de projeto do Ubuntu, o mesmo filtro nega toda ferramenta MCP, de conector externo, quando falta a lista delas; a cópia de segurança confere antes de começar se o disco das cópias está ligado e, havendo cópia anterior para comparar, se há espaço, reconhece no Windows a leitura barrada pelo antivírus e traz o comando que tira o bloqueio de manutenção velho deixado por uma cópia interrompida; o `.git/config` de um projeto só entra na cópia se os alias dele são de subcomandos de leitura, por uma lista de permitidos, e se as chaves de ajuda do git não escolhem navegador, visualizador nem endereço da ajuda, com o formato limitado a man ou info; o comando que migra a política de rotas para o formato `fundacao.route/2`, que a do kit ainda não usa, e os comandos de ensaio e de prova do roteamento, exercitados só com simulações, com a escolha de modelo ainda desligada e nenhuma chamada real a provedor; e a correção de parte dos achados de duas rodadas da revisão de segurança, com o que fica para a 1.7.13 nas notas. O modo sem perguntas das sessões do Ubuntu, anunciado na 1.7.11, não foi entregue: em teste controlado, com a proteção do perfil que esconde as credenciais dos comandos ligada, a opção de linha de comando que liga o modo ao abrir a sessão não o liga, o atalho Shift+Tab não foi medido, e a 1.7.12 recomenda manter a proteção. Nada disso foi observado em uso real pelo titular. Antes, na 1.7.11.1, o projeto que o lançador do Ubuntu não consegue conferir inteiro passou a abrir com aviso; na 1.7.11, a jaula no Ubuntu, que só abre o que a ficha assinada pelo titular e o canário aprovam, e as cópias cifradas, com o isolamento entre projetos ainda lógico até o canário passar; na 1.7.10.2 e na 1.7.10.1, a ferramenta de subagentes nas sessões de projeto e a ficha de aberturas sob o aceite de risco do titular; na 1.7.10, perfil, lançador e porteiro próprios de cada projeto no Ubuntu e o canário; na 1.7.9, a escolha de modelo e esforço por tipo de tarefa, desligada até um ensaio real; da 1.7.3 à 1.7.8, entre outras mudanças, quinze melhorias da análise do vibe-coding-toolkit e correções de segurança e da CI pública). A rota habilitada inicialmente no kit é a **simulada**. Consulte o [estado de verificação](#verificacao) para distinguir código disponível, testes locais e integrações ainda não ensaiadas.
 
 ## Navegação
 
@@ -222,10 +222,10 @@ Se o interpretador instalado for chamado `python3`, use esse nome nos comandos. 
 
 ### Compatibilidade registrada pelo projeto
 
-| Ambiente | Evidência da entrega 1.7.11.1 | O que não está demonstrado nesse registro |
+| Ambiente | Evidência da entrega 1.7.12 | O que não está demonstrado nesse registro |
 |---|---|---|
-| **Windows 11 + Python 3.12.10** | Suítes, cenários, instalação e atualização em ambientes descartáveis | Uso de dados reais e integrações reais com provedores |
-| **Claude Code 2.1.302** | Instalação registrada até a 1.7.11.1; descoberta no catálogo conferida até a 1.4.5 | Acionamento da 1.7.11.1 instalada em um pedido real |
+| **Windows 11 + Python 3.12.10** | Suítes de testes, instalação e atualização em ambientes descartáveis; os cenários são os da 1.7.9, não rodados de novo | Uso de dados reais e integrações reais com provedores |
+| **Claude Code** | Cópia instalada e conferida na pasta de skills do usuário até a 1.7.12, sem registro da versão do Claude Code nessa instalação; descoberta no catálogo do Claude Code 2.1.302 conferida até a 1.4.5 | Acionamento da 1.7.12 instalada em um pedido real |
 | **Codex** | Estrutura e caminhos compatíveis com a documentação do host | Uso desta skill em sessão Codex |
 | **Claude.ai** | ZIP específico preparado | Upload e execução deste pacote no serviço |
 | **Linux/macOS; Python 3.10/3.11** | Caminhos previstos no código; simulações de condições de compatibilidade | Certificação completa nessas combinações pela entrega original |
@@ -250,32 +250,32 @@ Sem Git, use **Code → Download ZIP**, extraia o conteúdo e abra o terminal na
 | Você quer… | Arquivo |
 |---|---|
 | Instalar a skill localmente | [`entrega/dist/fundacao-ia-multiprojetos.skill`](entrega/dist/fundacao-ia-multiprojetos.skill) |
-| Levar pacote, instalador e instruções para outro computador | [`fundacao-ia-multiprojetos-1.7.11.1.zip`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.11.1.zip) |
-| Fazer upload no Claude.ai | [`fundacao-ia-multiprojetos-1.7.11.1-para-claude-ai.zip`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.11.1-para-claude-ai.zip) |
+| Levar pacote, instalador e instruções para outro computador | [`fundacao-ia-multiprojetos-1.7.12.zip`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.12.zip) |
+| Fazer upload no Claude.ai | [`fundacao-ia-multiprojetos-1.7.12-para-claude-ai.zip`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.12-para-claude-ai.zip) |
 | Examinar também os cenários de avaliação | [`fundacao-ia-multiprojetos-completo.zip`](entrega/dist/fundacao-ia-multiprojetos-completo.zip) |
-| Pedir uma revisão em texto a outra IA | [`fundacao-ia-multiprojetos-1.7.11.1-para-revisao.md`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.11.1-para-revisao.md) |
+| Pedir uma revisão em texto a outra IA | [`fundacao-ia-multiprojetos-1.7.12-para-revisao.md`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.12-para-revisao.md) |
 
-O arquivo `.skill` é um ZIP com a pasta `fundacao-ia-multiprojetos/` na raiz. O pacote instalável contém **491 arquivos** e não inclui `evals/`; o completo inclui as avaliações. O arquivo `-para-revisao.md` é material de leitura, não um instalador.
+O arquivo `.skill` é um ZIP com a pasta `fundacao-ia-multiprojetos/` na raiz. O pacote instalável contém **559 arquivos** e não inclui `evals/`; o completo inclui as avaliações. O arquivo `-para-revisao.md` é material de leitura, não um instalador.
 
 ### 3. Instalar para descoberta local por Claude Code e Codex
 
 Execute na raiz do repositório:
 
 ```bash
-python entrega/instalar_skill.py instalar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 1e5d021423890fd8782406008093407fe6606ca92d0b4456d616ef8393a34afa
+python entrega/instalar_skill.py instalar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 74efea11e3f4d1dc5a98590114565cd3046aee0adf8da6699cac9aa9decf0a78
 ```
 
 Depois, confira a cópia:
 
 ```bash
-python entrega/instalar_skill.py verificar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 1e5d021423890fd8782406008093407fe6606ca92d0b4456d616ef8393a34afa
+python entrega/instalar_skill.py verificar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 74efea11e3f4d1dc5a98590114565cd3046aee0adf8da6699cac9aa9decf0a78
 ```
 
 **Esse instalador é compartilhado:** cria a cópia em `~/.agents/skills/fundacao-ia-multiprojetos/` e uma ligação em `~/.claude/skills/fundacao-ia-multiprojetos/`. No Windows, usa junção de diretório; nos sistemas POSIX, link simbólico. Ele não instala nem autentica os aplicativos.
 
 A origem é conferida antes da extração contra o `--sha256` informado, obrigatório desde a 1.5.1; o [`SHA256SUMS.txt`](entrega/dist/SHA256SUMS.txt) ao lado só detecta corrupção, porque viaja junto com o pacote. Desde a 1.7.7, a CI pública confere, a cada envio, que os pacotes de `entrega/dist/` e a transferência da versão são exatamente a árvore do mesmo commit e que a [lista dos pacotes liberados](entrega/HISTORICO-PACOTES-SHA256.txt) só cresce. O comando `verificar` compara os arquivos instalados com a origem e confere a ligação. **Isso comprova a cópia, não o acionamento no host.** Se a skill já existir, siga [Atualização](#manutencao).
 
-O hash acima corresponde especificamente ao pacote **1.7.11.1**. Desde a 1.5.1, `instalar` e `atualizar` recusam sem `--sha256`. Para outra versão, use o hash publicado junto ao pacote escolhido; não substitua um hash divergente apenas para fazer a instalação continuar.
+O hash acima corresponde especificamente ao pacote **1.7.12**. Desde a 1.5.1, `instalar` e `atualizar` recusam sem `--sha256`. Para outra versão, use o hash publicado junto ao pacote escolhido; não substitua um hash divergente apenas para fazer a instalação continuar.
 
 <details>
 <summary><strong>Alternativa: instalação manual somente no host ou no projeto escolhido</strong></summary>
@@ -302,7 +302,7 @@ Referências oficiais: [Claude Code](https://code.claude.com/docs/en/skills) e [
 
 1. Habilite **Code execution and file creation** em **Settings → Capabilities**. Em uma organização, as políticas de skills e execução de código também precisam permitir o recurso.
 2. Acesse **Customize → Skills → + → + Create skill → Upload a skill**.
-3. Envie o arquivo [`fundacao-ia-multiprojetos-1.7.11.1-para-claude-ai.zip`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.11.1-para-claude-ai.zip).
+3. Envie o arquivo [`fundacao-ia-multiprojetos-1.7.12-para-claude-ai.zip`](entrega/transferencia/fundacao-ia-multiprojetos-1.7.12-para-claude-ai.zip).
 4. Habilite a skill na lista e solicite seu uso explicitamente em uma conversa.
 
 O ZIP é idêntico ao `.skill`, com extensão apropriada ao upload. O projeto preparou o arquivo, mas **não testou seu upload nem sua execução no Claude.ai**. Uma sessão na nuvem só pode atuar nos arquivos e ferramentas que realmente alcança; instalar a skill lá não concede acesso ao disco do seu computador.
@@ -651,8 +651,8 @@ A entrega registra um ensaio local de descoberta, chamada e negativa, mas a cone
 Na raiz do repositório, após obter o pacote desejado:
 
 ```bash
-python entrega/instalar_skill.py atualizar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 1e5d021423890fd8782406008093407fe6606ca92d0b4456d616ef8393a34afa
-python entrega/instalar_skill.py verificar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 1e5d021423890fd8782406008093407fe6606ca92d0b4456d616ef8393a34afa
+python entrega/instalar_skill.py atualizar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 74efea11e3f4d1dc5a98590114565cd3046aee0adf8da6699cac9aa9decf0a78
+python entrega/instalar_skill.py verificar --origem entrega/dist/fundacao-ia-multiprojetos.skill --sha256 74efea11e3f4d1dc5a98590114565cd3046aee0adf8da6699cac9aa9decf0a78
 ```
 
 A versão anterior é guardada em `~/.agents/skills-anteriores/`. A troca usa preparação, verificação e renomeações com mecanismo de retorno e recuperação de interrupção; não é descrita como uma única troca atômica. Para voltar, use `atualizar --origem` com a cópia anterior ou o pacote correspondente e confira sua integridade. **Não existe subcomando `rollback`.**
@@ -741,21 +741,21 @@ Para se aprofundar: [guia de entrega](entrega/README-ENTREGA.md) · [árvore det
 
 ## Testes, evidências e limites
 
-### Resultados registrados na entrega 1.7.11.1
+### Resultados registrados na entrega 1.7.12
 
 Os números abaixo são o registro histórico em **Windows 11, Python 3.12.10**. Devem ser lidos com suas condições, e não como uma certificação geral de produção.
 
 | Verificação | Resultado registrado | Alcance |
 |---|---|---|
-| Kit de referência | Suíte com **1126 testes**, sem falhas e com **48 pulados** | Testes locais positivos e negativos; os pulados no Windows só rodam no Linux (descritores, FIFO, ligações e o bash) e rodaram no Ubuntu do WSL |
-| Scripts da skill | **2868 testes**, sem falhas e com **352 pulados** (os pulados no Windows só rodam no Linux, com o bubblewrap, o bash e o porteiro reais, ou no PowerShell fora da simulação; rodaram no Ubuntu do WSL) | Ferramentas locais, inclusive o preparo do host num PowerShell e num bash do Git de verdade, as instruções da raiz, a catraca da atualização e o plano de execução do fluxo B |
-| Ferramentas de entrega | **365 testes**, sem falhas e com **4 pulados** | Instalação, empacotamento, regressões, as ferramentas das avaliações e a CI pública |
-| Cenários CEN-01–CEN-16 | **16/16**, com **113/113 verificações** no ambiente registrado da 1.7.9 (não rodados de novo na 1.7.11.1) | Incluem condições simuladas identificadas; algumas dependem de ferramentas externas |
-| Referências da árvore | **594 conferidas, 0 ausentes** | Integridade dos caminhos internos conferidos pela ferramenta |
+| Kit de referência | Suíte com **1429 testes**, sem falhas e com **52 pulados** | Testes locais positivos e negativos. Os pulados no Windows pedem o Linux ou o WSL (descritores, FIFO, permissões e o bash), uma conta que crie ligação simbólica, nomes que o NTFS não aceita ou um teste opcional, que só roda quando ligado de propósito; no Ubuntu do WSL a suíte inteira passou sem falha na revisão de 28/11/2026, com pulados próprios; os testes opcionais não rodaram em nenhum dos dois sistemas |
+| Scripts da skill | **3569 testes**, sem falhas e com **395 pulados** (os pulados no Windows pedem o Linux ou o WSL, com o bubblewrap, o bash e o porteiro reais, uma conta do Windows que crie ligação simbólica ou rode como administrador, ou um teste opcional, que só roda quando ligado de propósito; no Ubuntu do WSL a suíte inteira passou sem falha na revisão de 28/11/2026, com pulados próprios; alguns testes não rodaram em nenhum dos dois sistemas, entre eles opcionais e testes só do Windows que pedem essas permissões) | Ferramentas locais, inclusive o preparo do host num PowerShell e num bash do Git de verdade, as instruções da raiz, a catraca da atualização e o plano de execução do fluxo B |
+| Ferramentas de entrega | **367 testes**, sem falhas e com **4 pulados** | Instalação, empacotamento, regressões, as ferramentas das avaliações e a CI pública |
+| Cenários CEN-01–CEN-16 | **16/16**, com **113/113 verificações** no código e no ambiente registrados da 1.7.9 (não rodados de novo na 1.7.12) | Incluem condições simuladas identificadas; algumas dependem de ferramentas externas |
+| Referências da árvore | **629 conferidas, 0 ausentes** | Integridade dos caminhos internos conferidos pela ferramenta |
 | Validação estrutural | `quick_validate` válido na árvore e no pacote | Formato e estrutura; não comprova acionamento no host |
 | MCP por stdio | Descoberta, chamada, negativa e encerramento conferidos | Ensaio local com SDK disponível; não comprova a integração em cada aplicativo |
 
-Fontes: [guia de entrega](entrega/README-ENTREGA.md), [matriz de hosts](entrega/MATRIZ-HOSTS-E-VERIFICACOES.md), [avaliações](entrega/avaliacoes/AVALIACOES.md) e [cenários da versão 1.7.9](entrega/avaliacoes/cenarios/RESULTADOS-versao-1.7.9.md).
+Fontes: [guia de entrega](entrega/README-ENTREGA.md), [matriz de hosts](entrega/MATRIZ-HOSTS-E-VERIFICACOES.md) e [avaliações](entrega/avaliacoes/AVALIACOES.md). O registro dos cenários da 1.7.9 e o das suítes desta entrega ficam nos registros da liberação, que não acompanham esta cópia; o último resultado de cenários publicado aqui é o da [versão 1.7.8](entrega/avaliacoes/cenarios/RESULTADOS-versao-1.7.8.md).
 
 **Conferência adicional da documentação da 1.4.5:** em Linux com Python 3.12.14, as três suítes coletaram 229 testes: **223 aprovados, 6 pulados e nenhuma falha**. Também foram conferidas 28 chamadas de CLI, incluindo negativas esperadas, instalação, atualização, criação de projeto/tarefa, backup e restauração. Esse ensaio não valida o acionamento da skill nos hosts. Ambiente, comandos e limites estão no [registro da revisão do README](docs/VERIFICACAO-README.md).
 

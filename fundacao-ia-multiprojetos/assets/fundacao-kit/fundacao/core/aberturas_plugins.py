@@ -9,7 +9,7 @@ Pasta `hooks/`, `.mcp.json`, executável ou script (pela extensão e, fora do Wi
 (`skills_com_scripts`, 1.7.11, lote S1; core/aberturas_scripts.py) valem; o resto de código recusa. Numa montagem 9p ou
 drvfs sem a opção metadata (o DrvFs do WSL, /mnt/<letra>), todo arquivo aparece 0777 e o bit não prova nada: lá vale o
 conteúdo (`#!`, ELF ou MZ no começo), sem recusar pelo bit (emenda E9; `bit_de_execucao_vale` lê o /proc/mounts, sem
-executar programa, e acha a montagem pelo objeto aberto, não pelo caminho); no ext4 e no Windows, a regra de antes.
+executar programa, e acha a montagem pelo objeto aberto, não pelo caminho); no ext4, o bit; no Windows, o conteúdo.
 Ligação, vínculo físico, dispositivo ou FIFO: recusa. Nome que não é UTF-8, nome forte e pasta de segredo da regra única
 (as listas de core/manutencao.py, comparadas como a regra única compara: NFKC, sem caixa, a barra invertida como
 separador): recusa sem ler, nem para o hash (item I16). Nome que muda entre o Windows e o Ubuntu (`_nome_que_muda`): com
@@ -251,9 +251,9 @@ def _percorrer(pasta: Pasta, partes: tuple, estado: dict, erro) -> None:
         if dados is None:
             erro(rel, "sumiu durante a conferência")
             continue
-        if estado["pelo_conteudo"] and executavel_pelo_conteudo(dados):
-            erro(rel, "executável ou script no plugin pelo conteúdo (#!, ELF ou MZ no começo; numa montagem 9p ou "
-                      "drvfs sem a opção metadata o bit de execução não prova nada): só na 1.7.11", "1.7.11")
+        if estado["pelo_conteudo"] and executavel_pelo_conteudo(dados) and not (os.name == "nt" and n.endswith(".py")):
+            erro(rel, "executável ou script no plugin pelo conteúdo (#!, ELF ou MZ no começo; no Windows e na montagem 9p ou "
+                      "drvfs sem metadata o bit de execução não prova nada): só na 1.7.11", "1.7.11")
             continue
         estado["bytes"] += len(dados)
         if estado["bytes"] > TETO_PLUGIN["bytes"] or len(estado["arquivos"]) >= TETO_PLUGIN["arquivos"]:
@@ -286,7 +286,7 @@ def _conferir_aberta(pasta: Pasta, nome: str | None, skills=None) -> dict:
     if not pasta.existe:
         erro("", "pasta do plugin ausente, ligação ou não é pasta")
     else:
-        estado["pelo_conteudo"] = os.name != "nt" and not bit_de_execucao_vale(pasta)  # emenda E9, pelo objeto aberto
+        estado["pelo_conteudo"] = os.name == "nt" or not bit_de_execucao_vale(pasta)  # emenda E9, pelo objeto aberto
         try:
             _percorrer(pasta, (), estado, erro)
         except _AcimaDoTeto:

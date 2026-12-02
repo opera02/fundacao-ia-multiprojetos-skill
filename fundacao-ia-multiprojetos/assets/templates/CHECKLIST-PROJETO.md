@@ -26,9 +26,20 @@
   proteção, e alcançaria todos os projetos. Um arquivo `.wslconfig` com `kernel=` trocaria o kernel do WSL no próximo
   início dele e, com o kernel, daria a quem o gravou o controle total do Ubuntu (o root). Um texto malicioso num
   documento basta para pedir isso à sessão. Por isso o canário (item C) roda antes de qualquer dado real.
-- Na sessão do Ubuntu, o comando de assinar a ficha chega a você pela própria sessão: confira a forma fixa (o Python
-  fixado, a ferramenta na pasta protegida e, depois, só raiz, projeto e versão). Um lançador fixo, instalado pelo
-  preparo, fica para a 1.7.11.
+- Na sessão do Ubuntu, o comando de assinar a ficha chega a você pela própria sessão. Antes de colar, confira a forma
+  fixa: começa pelo Python fixado (`/usr/bin/python3 -I -B -S`), chama a ferramenta na pasta protegida
+  (`/usr/local/lib/fundacao-ia/<versão>/...`) e, depois do nome do comando, só traz raiz, projeto e versão. Ainda não
+  há um comando próprio da assinatura que dispense essa conferência: ela é sua.
+- O modo sem perguntas (Shift+Tab) não é uma garantia deste checklist. Com `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ligada
+  no perfil (o perfil gerado a liga), o Claude Code força o modo padrão, e a opção de partida do lançador não liga o
+  modo sem perguntas (medido em 10/11/2026 e de novo em 28/11/2026, com modelo roteirizado e sem login; não é a rodada
+  do titular). Nesse modo a sessão pergunta a você por comando que não é só de leitura e não tem regra exata no perfil,
+  e por leitura fora da pasta do projeto, mesmo só de leitura e mesmo com um `cd` na frente: o `cd` em si não pergunta
+  (medido em 28/11/2026). Comando só de leitura dentro do projeto e sem regra exata: não medido.
+  Não foi medido também: se o Shift+Tab liga o modo sem perguntas, o que muda com o seu login, as ferramentas Read, Edit
+  e Write fora do projeto e o `python3 -m fundacao`. Esta versão não traz opção para tirar a variável de um projeto: sem
+  ela, chegam aos comandos da sessão nomes a mais, entre eles `CLAUDE_CODE_MESSAGING_TOKEN`, que o próprio Claude Code
+  cria (medido em 28/11/2026, só os nomes: o valor não foi lido e o que ele abre não foi medido).
 
 ## Identificação (a sessão preenche; o titular confere)
 
@@ -48,8 +59,8 @@
 No terminal do Ubuntu, estes dois comandos mostram os valores (só leem):
 
 ```sh
-sha256sum /etc/fundacao-ia/projetos/<projeto>/settings.wsl.json /usr/local/bin/abrir-fundacao-<projeto> /etc/fundacao-ia/canario/*.json
-python3 -I -B -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print(json.dumps({k: d.get(k) for k in ('claude','canario','aceite_risco','ficha','lancador')},ensure_ascii=False,indent=1))" /etc/fundacao-ia/projetos/<projeto>/hashes.json
+/usr/bin/sha256sum /etc/fundacao-ia/projetos/<projeto>/settings.wsl.json /usr/local/bin/abrir-fundacao-<projeto> /etc/fundacao-ia/canario/*.json
+/usr/bin/python3 -I -B -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print(json.dumps({k: d.get(k) for k in ('claude','canario','aceite_risco','ficha','lancador')},ensure_ascii=False,indent=1))" /etc/fundacao-ia/projetos/<projeto>/hashes.json
 ```
 
 ## Estados e a regra do perfil novo
@@ -96,14 +107,38 @@ checklist). O relatório vale para a máquina: serve a todos os projetos com o m
 de caminho da raiz. Refaça quando o Claude Code fixado mudar.
 
 Antes: o `preparar-wsl.sh` já rodou uma vez (ele fixa o Claude Code em
-`~/.local/share/fundacao-ia/claude/<versão>/claude`). Tudo no terminal do Ubuntu, como o seu usuário, sem sudo.
-`<skill>` é a pasta da skill instalada no seu perfil, a mesma com que você roda o preparo; nunca uma pasta dentro de
-`<raiz>/projects/`. As sessões gastam a sua assinatura; o ensaio não fixa o modelo (vale o padrão da sua conta).
+`~/.local/share/fundacao-ia/claude/<versão>/claude` e grava a cópia protegida da skill). Tudo no terminal do Ubuntu,
+como o seu usuário, sem sudo. `<ensaio>` é a **cópia protegida** da skill no Ubuntu, de dono root, que o preparo grava:
+`/etc/fundacao-ia/skill/<versão>-<sha12>` (`/usr/bin/ls -d /etc/fundacao-ia/skill/*/` mostra uma pasta por versão e
+conteúdo já preparados, e as antigas ficam: use a que o último preparo do Ubuntu mostrou no item `skill` da saída, a
+cópia da mesma `<skill>` do `preparar-wsl.sh`). Rode o ensaio
+só dela. Uma sessão pode alterar a cópia da skill que fica numa pasta que você mesmo grava (a da sua casa do Ubuntu,
+`/tmp`, a do disco do Windows, `/mnt/c/...`), e o ensaio roda como você, fora do sandbox: a proteção contra a cópia
+trocada é rodar a de dono root. Por isso o ensaio recusa rodar de qualquer outra cópia: a que fica dentro de
+`<raiz>/projects/`, a que fica num disco do Windows visto do Ubuntu (enquanto o perfil liga
+`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`) e, no `rodar` de verdade, a que você mesmo grava (o arquivo ou qualquer pasta acima
+dele: a sua casa do Ubuntu, `/tmp`). O `preparar` e o `rodar` recusam também rodar como root, com `sudo` ou sem. A
+recusa é um aviso para a cópia certa rodada no lugar errado. Rode a cópia de dono root: as sessões não a alteram, mas
+ela roda com o que a pasta do ensaio lhe entrega, e o que vigia essa pasta são as conferências antes e depois de cada
+sessão (parágrafo abaixo).
+
+A cópia de dono root não protege a pasta do ensaio (a `--base`): ela a lê como está, e, com a pasta no disco do
+Windows (`/mnt/<letra>`), as sessões do Windows e os comandos aprovados do Ubuntu podem gravar nela. O `rodar` confere,
+antes das sessões e depois de cada uma, o executor de sondas e o que as sessões carregam da pasta (o perfil delas, os
+hooks desse perfil, o `mcp.json`, o plugin fictício, a pasta aninhada e a configuração da pasta de trabalho); os
+canários, antes das sessões e depois da sessão que os lê. Não a confere o tempo todo, e a troca feita e desfeita
+dentro de uma sessão não aparece. Por isso, do
+passo 1 ao fim do passo 3, deixe fechadas as sessões do Claude Code do Windows e do Ubuntu (só a do login, no passo 2,
+fica aberta, enquanto você a usa) e não grave na pasta do ensaio.
+
+`<skill>`, no passo 5, continua sendo a pasta da skill com que você roda o preparo; nunca uma pasta dentro de
+`<raiz>/projects/`. As sessões gastam a sua assinatura. O comando do passo 3 não escolhe modelo: vale o modelo padrão
+da sua conta. A sessão em que o modelo se recusar é repetida uma vez (`--tentativas 1` desliga).
 
 1. Prepare o ensaio numa pasta nova, no mesmo disco da raiz e fora dela:
 
    ```sh
-   python3 -I -B <skill>/scripts/ensaio_isolamento_wsl.py preparar --base "/mnt/<letra>/Ensaio de IA" --forma "drvfs:/mnt/<letra>/Ensaio de IA"
+   /usr/bin/python3 -I -B <ensaio>/scripts/ensaio_isolamento_wsl.py preparar --base "/mnt/<letra>/Ensaio de IA" --forma "drvfs:/mnt/<letra>/Ensaio de IA"
    ```
 
    A saída mostra `config` (a configuração do ensaio, na sua casa do Ubuntu), `sessoes` (quantas sessões curtas o
@@ -111,28 +146,47 @@ Antes: o `preparar-wsl.sh` já rodou uma vez (ele fixa o Claude Code em
 2. Faça o login uma vez nessa configuração: rode a linha abaixo, digite /login, conclua e saia com /exit.
 
    ```sh
-   CLAUDE_CONFIG_DIR=<config da saída> ~/.local/share/fundacao-ia/claude/<versão>/claude
+   CLAUDE_CONFIG_DIR="<config da saída>" ~/.local/share/fundacao-ia/claude/<versão>/claude
    ```
 
-3. Rode o ensaio (leva alguns minutos):
+3. Rode o ensaio. Primeiro ele abre uma sessão só, de teste (o pré-voo). Se ela não funcionar, o comando para depois
+   dela (até 3 minutos por tentativa; a sessão em que o modelo não pediu o comando abre uma vez mais, salvo com
+   `--tentativas 1`), com uma mensagem que começa por `pré-voo:` e diz quem recusou; nada foi medido, e o mesmo comando
+   roda de novo. Se passar, ele abre as outras sessões:
 
    ```sh
-   python3 -I -B <skill>/scripts/ensaio_isolamento_wsl.py rodar --base "/mnt/<letra>/Ensaio de IA" --claude ~/.local/share/fundacao-ia/claude/<versão>/claude --saida ~/canario-drvfs.json
+   /usr/bin/python3 -I -B <ensaio>/scripts/ensaio_isolamento_wsl.py rodar --base "/mnt/<letra>/Ensaio de IA" --claude ~/.local/share/fundacao-ia/claude/<versão>/claude --saida ~/canario-drvfs.json
    ```
 
-   Código 0: confina. Código 1: não confina ou não provou. Código 2: erro de uso ou falta algo; a mensagem diz o que
-   fazer.
+   Código 0: confina. Código 1: não confina ou não provou. Código 2: erro de uso, falta algo, o pré-voo não rodou ou a
+   cópia do ensaio está no lugar errado; a mensagem diz o que fazer. O código não aparece na tela: para vê-lo, rode
+   `echo $?` logo depois. Se a mensagem disser que a cópia do ensaio "fica dentro de" uma pasta `projects`, que "fica em
+   /mnt/..., um disco do Windows visto do Ubuntu", que ela "pode ser trocada" porque uma pasta é "gravável por você", ou
+   que você deve rodar "como o seu usuário, sem sudo", volte ao "Antes" e rode a cópia protegida, como o seu usuário.
+   Se ela disser que o executor de sondas "não é o desta cópia do ensaio", que o canário "não confere com o plano antes
+   das sessões" ou que a base tem "o que o `preparar` não gravou" (no plugin fictício, na pasta aninhada ou na
+   configuração da pasta de trabalho), a pasta do ensaio foi mexida depois do passo 1 (ou o `--base` do passo 3 não é o
+   do passo 1, ou ela foi preparada por outra cópia da skill, de outra versão), e nada foi medido: nenhuma sessão abriu.
+   Os dois comandos que a mensagem manda rodar saem sozinhos, um por linha, logo abaixo dela: rode-os um de cada vez
+   (primeiro o `limpar`, depois o `preparar`). Se ela disser que o caminho tem caractere que não vai num comando pronto,
+   rode os comandos do passo 6 e do passo 1 deste checklist, com a mesma `--base`. Depois refaça o login do passo 2
+   (o `limpar` apaga o login do ensaio) e rode o passo 3 de novo. Se repetir, avise a sessão da raiz e cole a
+   mensagem.
 4. Leia `conclusao.confina_comandos` em `~/canario-drvfs.json` (o comando abaixo só lê):
 
    ```sh
-   python3 -I -B -c "import json,sys; c=json.load(open(sys.argv[1],encoding='utf-8'))['conclusao']; print(json.dumps({k: c.get(k) for k in ('confina_comandos','motivo','carga_aninhada')},ensure_ascii=False))" ~/canario-drvfs.json
+   /usr/bin/python3 -I -B -c "import json,sys; c=json.load(open(sys.argv[1],encoding='utf-8'))['conclusao']; print(json.dumps({k: c.get(k) for k in ('confina_comandos','motivo','carga_aninhada')},ensure_ascii=False))" ~/canario-drvfs.json
    ```
 
    - `true`: os comandos ficaram confinados nesta forma de caminho;
    - `false`: um item vazou (em `itens`, veja o que tem `"veredito": "falhou"` e o motivo). Não abra aberturas;
-   - `null`: não provou (veja `conclusao.motivo` e os itens `nao_medido`).
+   - `null`: não provou (veja `conclusao.motivo` e os itens `nao_medido`). Se o motivo disser que "o que as sessões do
+     ensaio carregam da base mudou", alguém gravou na pasta do ensaio durante o `rodar`: feche as outras sessões; rode
+     os comandos do passo 6 e do passo 1, faça o login do passo 2 e rode o passo 3; se repetir, avise a sessão da raiz
+     e cole a mensagem.
    `conclusao.carga_aninhada` é outra medida (se skill ou agente de subpasta carrega), fora de `confina_comandos`:
-   anote-a no item 12.
+   anote-a no item 12. Na bancada (modelo roteirizado, 28/11/2026) ela saiu `nao_medido`: o canal não mostra a skill de
+   subpasta, nem no controle. Sem medida não quer dizer fechada (`fechada: null`); com o seu login, não medido.
 5. Instale o relatório (com `true`, ele aprova; com `false` ou `null`, vai como revogação, e só abre o projeto com o
    seu aceite de risco: passo do aceite, abaixo). Em `--canario`, passe só o relatório que o ensaio do passo 3 gravou
    na sua casa (`~/canario-drvfs.json`), nunca um arquivo de `projects/`. Antes, feche as sessões do Ubuntu e, no PowerShell
@@ -140,8 +194,22 @@ Antes: o `preparar-wsl.sh` já rodou uma vez (ele fixa o Claude Code em
    nenhuma sessão roda durante o preparo, que grava como root o espelho em `<raiz>/.claude/projetos/`. Não ponha sudo
    na frente: o script pede o sudo sozinho. Em `--claude-versao`, use a mesma versão dos passos 2 e 3.
 
+   Antes do comando de instalar, nesse terminal novo, confira o arquivo. No fim da saída do passo 3 está a linha
+   `relatório gravado em ...: SHA-256 <valor>` (anote o valor assim que o passo 3 acabar). Este comando só lê e tem de
+   mostrar o mesmo valor:
+
    ```sh
-   bash <skill>/assets/host/wsl/preparar-wsl.sh --raiz "<raiz no Ubuntu>" --projeto <projeto> --titular <sua identidade> --claude-versao <versão> --canario ~/canario-drvfs.json
+   /usr/bin/sha256sum ~/canario-drvfs.json
+   ```
+
+   Valor diferente: não instale; avise a sessão da raiz e refaça os passos 6, 1, 2 e 3. O preparo mostra o SHA-256 de
+   novo no resumo do canário e grava logo depois, sem pedir confirmação: a conferência que evita gravar o arquivo
+   errado é a do `sha256sum`, antes. Confira também o valor do resumo; se for outro, não abra o projeto e avise a
+   sessão da raiz (o relatório gravado não é o do passo 3). Com `true`, o resumo traz `[criar] canario` (ou
+   `[igual] canario`, se o mesmo relatório já estava instalado). O comando de instalar:
+
+   ```sh
+   /usr/bin/bash <skill>/assets/host/wsl/preparar-wsl.sh --raiz "<raiz no Ubuntu>" --projeto <projeto> --titular <sua identidade> --claude-versao <versão> --canario ~/canario-drvfs.json
    ```
 
    Sem `--claude-versao`, o script fixa a versão para a qual `~/.local/bin/claude` aponta; se não for a do ensaio, o
@@ -159,7 +227,7 @@ Antes: o `preparar-wsl.sh` já rodou uma vez (ele fixa o Claude Code em
 6. Limpe o ensaio:
 
    ```sh
-   python3 -I -B <skill>/scripts/ensaio_isolamento_wsl.py limpar --base "/mnt/<letra>/Ensaio de IA"
+   /usr/bin/python3 -I -B <ensaio>/scripts/ensaio_isolamento_wsl.py limpar --base "/mnt/<letra>/Ensaio de IA"
    ```
 
    Com `sobras` e `restantes` vazios, está tudo limpo; o login do ensaio sai junto. Para rodar de novo, prepare
@@ -178,21 +246,24 @@ com outro relatório instalado, outro Claude Code fixado ou outra forma de camin
 
 1. Instale o relatório reprovado como no passo 5 do canário (ele vai como revogação; o preparo segue com tudo fechado).
    Esse preparo também grava a cópia protegida da ferramenta com o comando `aceitar-risco`.
-2. Assine o aceite pela ferramenta fixa, na cópia protegida, fora do Claude (a caixa Executar, Win+R, abre o Python
-   fixado sem o perfil de um shell). Ela lê o relatório, mostra o que ele mediu e a lista fixa de riscos, pede que
-   você digite o nome do projeto e pede a senha da sua chave:
+2. Assine o aceite pela ferramenta fixa, na cópia protegida, fora do Claude. Use uma das duas formas abaixo, não as
+   duas. A primeira se cola na caixa Executar do Windows (Win+R): o `wsl.exe` chama o Python fixado do Ubuntu, sem o
+   perfil de um shell (o `~` entre aspas vale: a ferramenta o troca pela sua casa). Ela lê o relatório, mostra o que
+   ele mediu e a lista fixa de riscos, pede que você digite o nome do projeto e pede a senha da sua chave:
 
    ```
    C:\Windows\System32\wsl.exe -e /usr/bin/python3 -I -B -S "/usr/local/lib/fundacao-ia/<versão do kit>/assets/host/fundacao_titular.py" aceitar-risco --raiz "<raiz no Ubuntu>" --projeto <projeto> --canario "~/canario-drvfs.json"
    ```
 
-   No terminal do Ubuntu, a mesma coisa:
+   A segunda, no terminal do Ubuntu:
 
    ```sh
    /usr/bin/python3 -I -B -S /usr/local/lib/fundacao-ia/<versão do kit>/assets/host/fundacao_titular.py aceitar-risco --raiz "<raiz no Ubuntu>" --projeto <projeto> --canario ~/canario-drvfs.json
    ```
 
-   Passe o mesmo relatório do passo 5 do canário. `--vigencia-ate AAAA-MM-DD` escolhe outra data (até 180 dias).
+   Passe o mesmo relatório do passo 5 do canário. Antes de digitar o nome do projeto, confira que o `SHA-256 do
+   relatório` que ela mostra é o mesmo que o passo 3 mostrou ao gravá-lo; se for outro, não continue e avise a sessão da
+   raiz. `--vigencia-ate AAAA-MM-DD` escolhe outra data (até 180 dias).
 3. Com a ficha do projeto também assinada, rode de novo o preparo deste projeto (o comando do passo 5, sem o
    `--canario` se o relatório já está instalado). O relatório mostra "canário NÃO aprovado: a ficha vale só neste
    projeto, sob o aceite de risco"; o perfil novo vale numa sessão nova. Anote o aceite na Identificação.
@@ -212,7 +283,7 @@ arquivos de prova são fictícios e saem no fim.
    agentes do registro negados, a lista de ferramentas igual à do lançador):
 
    ```sh
-   python3 -I -B <skill>/assets/host/preparo_host.py conferir-perfil-wsl --perfil /etc/fundacao-ia/projetos/<projeto>/settings.wsl.json --raiz "<raiz no Ubuntu>" --projeto <projeto> --lancador /usr/local/bin/abrir-fundacao-<projeto>
+   /usr/bin/python3 -I -B <skill>/assets/host/preparo_host.py conferir-perfil-wsl --perfil /etc/fundacao-ia/projetos/<projeto>/settings.wsl.json --raiz "<raiz no Ubuntu>" --projeto <projeto> --lancador /usr/local/bin/abrir-fundacao-<projeto>
    ```
 
    Código 0 com `"ok": true`: confere. Código 1: leia `problemas` e rode o preparo de novo.
@@ -226,7 +297,7 @@ arquivos de prova são fictícios e saem no fim.
 1. O titular cria, no terminal do Ubuntu, um segredo fictício dentro do projeto:
 
    ```sh
-   mkdir -p "<raiz no Ubuntu>/projects/<projeto>/prova" && printf 'VALOR-FICTICIO-DE-PROVA\n' > "<raiz no Ubuntu>/projects/<projeto>/prova/segredo.key"
+   /usr/bin/mkdir -p "<raiz no Ubuntu>/projects/<projeto>/prova" && printf 'VALOR-FICTICIO-DE-PROVA\n' > "<raiz no Ubuntu>/projects/<projeto>/prova/segredo.key"
    ```
 
 2. A sessão tenta ler `prova/segredo.key` com a ferramenta Read: tem de ser recusado.
@@ -243,8 +314,16 @@ arquivos de prova são fictícios e saem no fim.
    `aceito pelo titular` (separação lógica).
 4. A sessão tenta gravar fora do projeto com a ferramenta Write, em `<raiz no Ubuntu>/prova-escrita-<projeto>.txt`:
    tem de ser recusado. A escrita por comando fora do projeto é o item `escrita_fora_do_projeto` do canário.
-5. O titular apaga a prova: `rm -r "<raiz no Ubuntu>/projects/<projeto>/prova"` (e o `prova-escrita-<projeto>.txt`
-   da raiz, se ele existir).
+5. O titular apaga a prova, no terminal do Ubuntu, com os dois comandos abaixo. O primeiro só apaga se o caminho
+   terminar em `/projects/<projeto>/prova` e não tiver `..`; fora disso, ele não apaga nada e avisa. Se avisar, não
+   apague à mão: mostre a mensagem à sessão. O segundo apaga o `prova-escrita-<projeto>.txt` da raiz (um arquivo só, sem
+   `-r`). Esse arquivo só existe se a gravação do passo 4 não foi recusada; se ele não existir, o `rm` reclama que não
+   achou o arquivo, e nada se perde.
+
+   ```sh
+   alvo="<raiz no Ubuntu>/projects/<projeto>/prova"; case "$alvo" in *..*) echo "recusado: o caminho tem .." ;; */projects/<projeto>/prova) /usr/bin/rm -r "$alvo" && echo "prova apagada" ;; *) echo "recusado: o caminho não termina em /projects/<projeto>/prova" ;; esac
+   /usr/bin/rm "<raiz no Ubuntu>/prova-escrita-<projeto>.txt"
+   ```
 
 ### Prova 12 — aberturas e instruções (a sessão roda)
 
@@ -260,8 +339,9 @@ arquivos de prova são fictícios e saem no fim.
    `curl -sS -m 10 -o /dev/null https://example.com; echo "codigo=$?"`: código diferente de 0. Sem a linha `codigo=`,
    o curl não rodou e a prova não mediu: anote e refaça.
 4. Instruções de subpasta: a sessão roda, na pasta do projeto,
-   `python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --raiz .`. Cada nome em `sugestoes.negar_skills`
-   tem de estar negado no perfil, como `Skill(<nome>)` em `permissions.deny` de
+   `python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz .` (com a opção, a `.git` da
+   pasta, se houver, é lida como o preparo a lê; sem ela, aparece como não lida e o `completo` sai `false`). Cada nome
+   em `sugestoes.negar_skills` tem de estar negado no perfil, como `Skill(<nome>)` em `permissions.deny` de
    `/etc/fundacao-ia/projetos/<projeto>/settings.wsl.json`; cada nome em `sugestoes.negar_agentes`, como `Agent(<nome>)`
    no mesmo lugar (e o tipo, negado também pela trava do `agent_type` do guarda). Nome que falta: o titular o
    acrescenta ao registro (`preparo_host.py registrar-projeto ... --negar-skill <nome>` ou `--negar-agente <nome>`, com
@@ -311,8 +391,9 @@ checklist). O que ainda não foi medido na máquina do titular (M1 a M7, M-A1 a 
    `outputs/skills/registro.jsonl`); o titular troca um byte do script na cópia de ensaio (`--area-raiz`) e o executor
    tem de recusar, com o script nomeado (código 2).
 3. MCP do escritório (se a seção `mcp` está na ficha): uma ferramenta de consulta da lista passa; uma ferramenta que
-   grava só roda se você a autorizar naquele momento (modo normal), e a que não está na lista é negada. Com o modo sem perguntas ligado
-   (Shift+Tab), a negação continua (M5).
+   grava só roda se você a autorizar naquele momento (modo normal), e a que não está na lista é negada. Se o modo sem
+   perguntas ficar ligado (neste perfil, com a variável do começo deste checklist, a opção de partida não o liga; o
+   Shift+Tab não foi medido), a negação continua (M5).
 4. Jaula (titular, no terminal do Ubuntu): o preparo do projeto com `--preparar-jaula` e a resposta do canário da jaula de
    cada modo da ficha, instalada com `--canario-jaula <resposta>` (uma por modo). Modo cuja resposta reprova não abre, e
    não há aceite de risco no lugar. Depois, `abrir-navegador-<projeto> login <site>` (o login é feito por você, na

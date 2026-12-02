@@ -96,7 +96,7 @@ import stat
 import sys
 import types
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -177,8 +177,13 @@ MARCADORES_RECUSADOS = (".mcp.json", "CLAUDE.local.md")  # com conteúdo, o lan�
 # Só limpeza: o sandbox 2.1.302 deixou estes de 0 byte na pasta de trabalho nas sondas de 31/10/2026, fora da lista
 # obrigatória. Arquivo comum de 0 byte, sem ligação: apagado; com conteúdo, é do projeto e fica (sem recusar). O canário
 # confirma a lista na versão fixada.
+# 1.7.12 (canário de 10/11/2026, item marcadores_zero_byte, no 2.1.302 e no 2.1.316): os 7 `.env.*` e as duas pastas
+# que o sandbox deixa só com pastas vazias (node_modules com .bin; .claude com agents, commands e .cc-writes). Pasta: sai
+# só se tudo dentro dela for pasta vazia (sem arquivo, sem ligação, no mesmo disco); com conteúdo de verdade, fica.
 MARCADORES_LIMPEZA = (".npmrc", ".yarnrc", ".yarnrc.yml", ".env", "bunfig.toml", "package.json", "package-lock.json",
-                      "pnpm-lock.yaml", "yarn.lock")  # 1.7.11: o resto dos nomes vistos no relatório do canário de 02/11
+                      "pnpm-lock.yaml", "yarn.lock",  # 1.7.11: o resto dos nomes vistos no relatório do canário de 02/11
+                      ".env.development", ".env.development.local", ".env.local", ".env.production",
+                      ".env.production.local", ".env.test", ".env.test.local", "node_modules", ".claude")
 ESQUEMA_PROJETOS_HOST = "fundacao.projetos_host/2"  # 1.7.11 (lote A3): `agentes_negados`; o /1 ainda se lê
 ESQUEMA_PROJETOS_HOST_1 = "fundacao.projetos_host/1"
 AGENTES_EMBUTIDOS = ("general-purpose", "web-fetch", "Explore", "Plan")  # tipos que o guarda aceita na Agent
@@ -249,13 +254,13 @@ class Conflito(EntradaInvalida):
 
 # ------------------------------------------------------------------ peças comuns
 def identificador(valor: str, rotulo: str) -> str:
-    if not isinstance(valor, str) or not IDENTIFICADOR.match(valor) or ".." in valor:
+    if not isinstance(valor, str) or not IDENTIFICADOR.fullmatch(valor) or ".." in valor:
         raise EntradaInvalida(f"{rotulo} inválido: {valor!r} (use letras minúsculas, dígitos, '.', '_' ou '-')")
     return valor
 
 
 def e_projeto(valor) -> bool:
-    return (isinstance(valor, str) and bool(PROJETO_ID.match(valor)) and "--" not in valor
+    return (isinstance(valor, str) and bool(PROJETO_ID.fullmatch(valor)) and "--" not in valor
             and valor not in RESERVADOS_WINDOWS)
 
 
@@ -271,7 +276,7 @@ def caminho_wsl(caminho: str, montagem: str = MONTAGEM) -> str:
     """Unidade do Windows (`E:` e o resto, com qualquer barra) vira `/mnt/e/...`; caminho absoluto do Linux fica
     igual, sem a barra final. Relativo e caminho de rede são recusados."""
     texto = str(caminho).strip()
-    m = re.match(r"^([A-Za-z]):([/\x5c].*)?$", texto)
+    m = re.fullmatch(r"^([A-Za-z]):([/\x5c].*)?", texto)
     if m:
         resto = re.sub(r"[/\x5c]+", "/", m.group(2) or "").strip("/")
         return montagem.rstrip("/") + "/" + m.group(1).lower() + ("/" + resto if resto else "")
@@ -283,7 +288,7 @@ def caminho_wsl(caminho: str, montagem: str = MONTAGEM) -> str:
 def regra_windows(caminho: str) -> str:
     """Pasta do Windows (`D:\\Origem`) na forma das regras do Claude Code no Windows (`//d/Origem`): os caminhos das
     regras viram POSIX (C:\\ vira /c/) e `//` marca o absoluto (documentação de permissões, conferida em 31/10/2026)."""
-    m = re.match(r"^([A-Za-z]):[/\x5c](.*)$", str(caminho).strip())
+    m = re.fullmatch(r"^([A-Za-z]):[/\x5c](.*)", str(caminho).strip())
     if not m:
         raise EntradaInvalida(f"pasta do Windows com unidade esperada: {caminho!r}")
     resto = re.sub(r"[/\x5c]+", "/", m.group(2)).strip("/")
@@ -293,7 +298,7 @@ def regra_windows(caminho: str) -> str:
 def pasta_do_windows(caminho: str) -> str | None:
     """Caminho do registro na forma do Windows: `/mnt/<x>/...` vira `X:\\...`, e a unidade fica como está; o que fica só
     no Ubuntu (fora de /mnt/<x>, sem unidade) devolve None: o perfil do Windows não o alcança."""
-    m = re.match(r"^" + re.escape(MONTAGEM.rstrip("/")) + r"/([a-z])(?:/(.*))?$", caminho)
+    m = re.fullmatch(r"^" + re.escape(MONTAGEM.rstrip("/")) + r"/([a-z])(?:/(.*))?", caminho)
     if m:
         caminho = m.group(1).upper() + ":" + BARRA_INVERTIDA + (m.group(2) or "").replace("/", BARRA_INVERTIDA)
     return caminho if re.match(r"^[A-Za-z]:[/\x5c]", caminho) else None
@@ -359,7 +364,7 @@ def negar_skills(perfil: dict, nomes=()) -> dict:
     """Acrescenta `Skill(<nome>)` às negações (skill aninhada em pasta de dados: nenhuma configuração a exclui)."""
     negacoes = perfil.setdefault("permissions", {}).setdefault("deny", [])
     for nome in nomes:
-        if not NOME_DE_SKILL.match(str(nome)):
+        if not NOME_DE_SKILL.fullmatch(str(nome)):
             raise EntradaInvalida(f"nome de skill inválido: {nome!r}")
         if f"Skill({nome})" not in negacoes:
             negacoes.append(f"Skill({nome})")
@@ -674,8 +679,8 @@ def aberturas_da_ficha(resultado, projeto: str, hoje: date | None = None, skill=
         nome, origem, sha = p.get("nome"), p.get("origem"), p.get("manifesto_sha256")
         if (not {"nome", "origem", "manifesto_sha256"} <= set(p) <= {"nome", "origem", "manifesto_sha256", "agentes",
                                                                        "skills_com_scripts"}
-                or not isinstance(nome, str) or not IDENTIFICADOR.match(nome)
-                or not isinstance(sha, str) or not SHA256.match(sha) or not _relativo_simples(origem)):
+                or not isinstance(nome, str) or not IDENTIFICADOR.fullmatch(nome)
+                or not isinstance(sha, str) or not SHA256.fullmatch(sha) or not _relativo_simples(origem)):
             erros.append(f"plugin fora da forma: {str(nome)[:60]!r}")
             continue
         try:  # agentes de arquivo (lote A2): a forma que o perfil e o guarda usam; a regra da ficha é a do kit (acima)
@@ -759,7 +764,7 @@ def _nomes_da_ferramenta_mcp(valor, campo: str, minimo: int) -> list[str]:
     if not isinstance(valor, list) or not minimo <= len(valor) <= TETO_MCP_FERRAMENTAS:
         raise EntradaInvalida(f"mcp.{campo}: lista de {minimo} a {TETO_MCP_FERRAMENTAS} nomes exatos")
     for nome in valor:
-        if (not isinstance(nome, str) or not NOME_DA_FERRAMENTA_MCP.match(nome) or "__" in nome or nome.endswith("_")
+        if (not isinstance(nome, str) or not NOME_DA_FERRAMENTA_MCP.fullmatch(nome) or "__" in nome or nome.endswith("_")
                 or valor.count(nome) > 1):
             raise EntradaInvalida(f"mcp.{campo}: nome de ferramenta fora da forma ou repetido: {str(nome)[:60]!r}")
     return list(valor)
@@ -782,12 +787,12 @@ def mcp_da_ficha(aberturas) -> dict | None:
         servidor, url = servidor_do_conector(item.get("conector")), None
     elif origem == "url":
         url = item.get("url")
-        if not isinstance(url, str) or not URL_DO_MCP.match(url) or len(url) > 300:
+        if not isinstance(url, str) or not URL_DO_MCP.fullmatch(url) or len(url) > 300:
             raise EntradaInvalida("mcp: URL do servidor fora da forma (https, sem porta, usuário nem parâmetros)")
         servidor = nome
     else:
         raise EntradaInvalida("mcp: origem é conta ou url")
-    if not NOME_DO_SERVIDOR_MCP.match(servidor) or "__" in servidor:
+    if not NOME_DO_SERVIDOR_MCP.fullmatch(servidor) or "__" in servidor:
         raise EntradaInvalida("mcp: nome do servidor com '__' ou fora da forma")
     if "consulta" in item:
         raise EntradaInvalida('mcp: o campo "consulta" foi renomeado para "ferramentas" (a lista tem as de consulta e as '
@@ -845,13 +850,13 @@ def problemas_do_mcp_no_perfil(perfil, esperado=False) -> list[str]:
     else:
         conta = servidor.startswith(PREFIXO_DO_CONECTOR_DA_CONTA)
         prefixo = f"mcp__{servidor}__"
-        if not NOME_DO_SERVIDOR_MCP.match(servidor) or "__" in servidor:
+        if not NOME_DO_SERVIDOR_MCP.fullmatch(servidor) or "__" in servidor:
             problemas.append(f"env.{CHAVE_MCP_PERMITIDAS}: um só servidor, pelo nome exato (sem curinga nem vírgula)")
         if not nomes or len(nomes) > TETO_MCP_FERRAMENTAS or len(set(nomes)) != len(nomes):
             problemas.append(f"env.{CHAVE_MCP_FERRAMENTAS}: de 1 a {TETO_MCP_FERRAMENTAS} nomes exatos, sem repetir")
         for n in nomes:
             f = n[len(prefixo):]
-            if not n.startswith(prefixo) or not NOME_DA_FERRAMENTA_MCP.match(f) or "__" in f or f.endswith("_"):
+            if not n.startswith(prefixo) or not NOME_DA_FERRAMENTA_MCP.fullmatch(f) or "__" in f or f.endswith("_"):
                 problemas.append(f"env.{CHAVE_MCP_FERRAMENTAS}: '{n[:80]}' não é uma ferramenta exata do servidor liberado")
         if allow != nomes:
             problemas.append("permissions.allow com MCP diferente da lista exata de FUNDACAO_MCP_FERRAMENTAS")
@@ -904,10 +909,10 @@ def agentes_do_plugin(plugin: str, valor) -> list[dict]:
         if not isinstance(a, dict) or set(a) != {"nome", "sha256", "ferramentas", "modelo"}:
             raise EntradaInvalida(f"plugin {plugin}: agente fora da forma (nome, sha256, ferramentas e modelo)")
         nome, sha, ferramentas, modelo = a["nome"], a["sha256"], a["ferramentas"], a["modelo"]
-        if (not isinstance(nome, str) or not NOME_DO_AGENTE.match(nome) or nome in [x["nome"] for x in saida]
-                or not isinstance(sha, str) or not SHA256.match(sha) or modelo not in MODELOS_DO_AGENTE
+        if (not isinstance(nome, str) or not NOME_DO_AGENTE.fullmatch(nome) or nome in [x["nome"] for x in saida]
+                or not isinstance(sha, str) or not SHA256.fullmatch(sha) or modelo not in MODELOS_DO_AGENTE
                 or not isinstance(ferramentas, list) or not 1 <= len(ferramentas) <= TETO_FERRAMENTAS_DO_AGENTE
-                or any(not isinstance(f, str) or not FERRAMENTA_DO_AGENTE.match(f) or f in NUNCA_NO_AGENTE
+                or any(not isinstance(f, str) or not FERRAMENTA_DO_AGENTE.fullmatch(f) or f in NUNCA_NO_AGENTE
                        for f in ferramentas) or len(set(ferramentas)) != len(ferramentas)):
             raise EntradaInvalida(f"plugin {plugin}: agente {str(nome)[:40]!r} fora da forma (nome, SHA-256, de 1 a "
                                   f"{TETO_FERRAMENTAS_DO_AGENTE} ferramentas sem repetir, nunca Agent, Task, Skill ou "
@@ -922,7 +927,7 @@ def valor_dos_agentes(plugins) -> str:
     for p in _lista(plugins):
         p = _objeto(p)
         nome = p.get("nome")
-        if not isinstance(nome, str) or not NOME_NO_GUARDA.match(nome):
+        if not isinstance(nome, str) or not NOME_NO_GUARDA.fullmatch(nome):
             raise EntradaInvalida("agentes: nome de plugin fora da forma que o guarda lê")
         itens += [f"{nome}:{a['nome']}={'|'.join(a['ferramentas'])}" for a in agentes_do_plugin(nome, p.get("agentes"))]
     texto = ",".join(itens)
@@ -935,7 +940,7 @@ def valor_dos_agentes(plugins) -> str:
 def valor_das_skills(skills) -> str:
     """O FUNDACAO_SKILLS: cada `<plugin>:<skill>` na forma que o guarda lê, sem repetir; SEM_SKILLS ("-") sem skills."""
     itens = _lista(skills)
-    if not all(isinstance(i, str) and i.count(":") == 1 and all(NOME_NO_GUARDA.match(m) for m in i.split(":"))
+    if not all(isinstance(i, str) and i.count(":") == 1 and all(NOME_NO_GUARDA.fullmatch(m) for m in i.split(":"))
                for i in itens) or len(set(itens)) != len(itens):
         raise EntradaInvalida("skills dos plugins fora da forma <plugin>:<skill> (nomes sem espaço, sem repetir)")
     texto = ",".join(itens)
@@ -947,7 +952,7 @@ def valor_das_skills(skills) -> str:
 def skills_do_manifesto(plugin: str, manifesto) -> list[str]:
     """As skills de um plugin pelo manifesto {rel: ...}: `skills/<x>/SKILL.md` (a regra do kit), como `<plugin>:<x>`.
     Pasta de skill com nome que o guarda não lê fica de fora (não pode ser chamada)."""
-    return [f"{plugin}:{n}" for n in _pastas_de_skill(manifesto) if NOME_NO_GUARDA.match(n)]
+    return [f"{plugin}:{n}" for n in _pastas_de_skill(manifesto) if NOME_NO_GUARDA.fullmatch(n)]
 
 
 def _pastas_de_skill(manifesto) -> list[str]:
@@ -958,7 +963,7 @@ def _pastas_de_skill(manifesto) -> list[str]:
 def skills_fora_do_guarda(plugin: str, manifesto) -> list[str]:
     """As pastas de skill do plugin que `skills_do_manifesto` deixa de fora (nome que o guarda não lê): a skill não abre, e
     o titular não saberia por quê; o preparo avisa (lote A3)."""
-    return [f"{plugin}:{n}" for n in _pastas_de_skill(manifesto) if not NOME_NO_GUARDA.match(n)]
+    return [f"{plugin}:{n}" for n in _pastas_de_skill(manifesto) if not NOME_NO_GUARDA.fullmatch(n)]
 
 
 def skills_da_area(area, plugins) -> list[str]:
@@ -1036,7 +1041,7 @@ def forma_do_caminho(caminho: str, fs: str) -> str | None:
     do WSL2). Outra combinação: None (o canário não a prova; tudo fica fechado)."""
     caminho = posixpath.normpath(str(caminho))
     if fs in FS_DRVFS:
-        m = re.match(r"^/mnt/([a-z])(?:/|$)", caminho)
+        m = re.match(r"^/mnt/([a-z])(?:/|\Z)", caminho)
         return f"drvfs:/mnt/{m.group(1)}" if m else None
     return "ext4" if fs == "ext4" and not _dentro(caminho, "/mnt") else None
 
@@ -1157,6 +1162,13 @@ def conferir_relatorio_do_canario(relatorio, *, claude_versao: str | None = None
                           "o temp das sessões não foi o do lançador")):
         if falta:
             return "a conclusão recalculada pelos itens não confina: " + texto
+    # 1.7.12 (endurecimento do canário, consolidado da revisão, §8): o ensaio desta versão grava `sonda.integra` (o
+    # executor de sondas ficou o mesmo durante as sessões); sem ele verdadeiro (falso, ausente ou de um ensaio anterior
+    # à 1.7.12), o relatório não aprova. O hash do executor não é comparado aqui.
+    if _objeto(relatorio.get("sonda")).get("integra") is not True:
+        return ("a conclusão recalculada pelos itens não confina: o relatório não diz que o executor de sondas ficou o "
+                "mesmo durante as sessões (sonda.integra não é verdadeiro); rode `limpar`, `preparar` e o ensaio desta "
+                "versão de novo")
     return _canario_desta_raiz(relatorio, claude_versao=claude_versao, claude_sha256=claude_sha256, forma=forma)
 
 
@@ -1169,7 +1181,7 @@ def portao_do_canario(area_raiz, *, claude_versao, claude_sha256, raiz_wsl: str,
     não aprova (false ou null), do Claude Code fixado e da forma da raiz, sai também em `reprovado` (o SHA-256 do
     arquivo, a conclusão e o Claude Code): é só a ele que um aceite de risco do titular se prende (1.7.10.1)."""
     base = {"aprovado": False, "arquivo": None, "sha256": None, "forma": None}
-    if not (isinstance(claude_versao, str) and VERSAO_CLAUDE.match(claude_versao)):
+    if not (isinstance(claude_versao, str) and VERSAO_CLAUDE.fullmatch(claude_versao)):
         return {**base, "motivo": "sem a versão do Claude Code fixado na área (rode o preparo do Ubuntu)"}
     arquivo = Path(area_raiz) / "canario" / f"{claude_versao}.json"
     forma = forma_do_caminho(raiz_wsl, fs_raiz or tipo_de_fs(raiz_wsl))
@@ -1269,15 +1281,15 @@ def problemas_do_aceite(aceite, projeto: str, hoje: date) -> list[str]:
     c = aceite["canario"]
     if not isinstance(c, dict) or set(c) != CAMPOS_DO_CANARIO_ACEITO:
         return problemas + ["canario do aceite fora do esquema"]
-    if not (isinstance(c["relatorio_sha256"], str) and SHA256.match(c["relatorio_sha256"])
-            and isinstance(c["claude_versao"], str) and VERSAO_CLAUDE.match(c["claude_versao"])
-            and isinstance(c["claude_sha256"], str) and SHA256.match(c["claude_sha256"])
-            and isinstance(c["forma"], str) and FORMA_ACEITA.match(c["forma"]) and isinstance(c["data"], str)
+    if not (isinstance(c["relatorio_sha256"], str) and SHA256.fullmatch(c["relatorio_sha256"])
+            and isinstance(c["claude_versao"], str) and VERSAO_CLAUDE.fullmatch(c["claude_versao"])
+            and isinstance(c["claude_sha256"], str) and SHA256.fullmatch(c["claude_sha256"])
+            and isinstance(c["forma"], str) and FORMA_ACEITA.fullmatch(c["forma"]) and isinstance(c["data"], str)
             and len(c["data"]) <= 40 and (c["confina_comandos"] is False or c["confina_comandos"] is None)):
         problemas.append("canario do aceite fora da forma (relatório, Claude Code, forma, conclusão false ou null)")
     for chave in ("falhou", "nao_medido", "vazou"):
         lista = c[chave]
-        if not isinstance(lista, list) or len(lista) > 50 or not all(isinstance(i, str) and ITEM_DO_CANARIO.match(i)
+        if not isinstance(lista, list) or len(lista) > 50 or not all(isinstance(i, str) and ITEM_DO_CANARIO.fullmatch(i)
                                                                      for i in lista):
             problemas.append(f"canario.{chave} do aceite fora da forma")
     riscos = aceite["riscos"]
@@ -1294,7 +1306,10 @@ def _modulo_aberturas(skill: Path = SKILL):
     if not (kit / "fundacao" / "core" / "aberturas.py").is_file():
         return "o kit da skill não tem fundacao/core/aberturas.py (pacote ABERTURAS): tudo fechado"
     carregado = sys.modules.get("fundacao")
-    if carregado is not None and not str(getattr(carregado, "__file__", "")).startswith(str(kit)):
+    # 1.7.12 (B20): por componente de caminho; o prefixo de texto aceitava a pasta irmã `fundacao-kit-x`
+    arquivo = getattr(carregado, "__file__", None)
+    if carregado is not None and not (isinstance(arquivo, str) and arquivo
+                                      and Path(os.path.abspath(arquivo)).is_relative_to(Path(os.path.abspath(kit)))):
         return "outro pacote fundacao já carregado neste processo: tudo fechado"
     sys.dont_write_bytecode = True
     if str(kit) not in sys.path:
@@ -1379,7 +1394,8 @@ def instalar_aceite_de_risco(raiz: Path, projeto: str, area_proj: Path, canario:
         return {"acao": "sem-aceite-novo", "detalhe": "caixa de entrada sem aceite de risco"}
     r = conferir_aceite_de_risco(caixa, projeto, canario, hoje=hoje, skill=skill)
     if not r["valido"]:
-        return {"acao": "sem-aceite-novo", "detalhe": f"o aceite da caixa de entrada não foi instalado ({r['motivo']})"}
+        return {"acao": "sem-aceite-novo", "detalhe": f"o aceite da caixa de entrada não foi instalado ({r['motivo']})",
+                "nao_instalado": True}
     copia = _carregar_script("copia_segura")
     pares = ((ACEITE_NOME, r["sha256"]), (ACEITE_NOME + ".sig", r["sig_sha256"]))
     if all(os.path.lexists(destino / n) and _sha_ou_motivo(destino / n) == s for n, s in pares):
@@ -1389,7 +1405,7 @@ def instalar_aceite_de_risco(raiz: Path, projeto: str, area_proj: Path, canario:
         aviso = (f"o aceite da caixa de entrada é a v{r['versao']}, e a área do titular já tem a v{maior}: ele não foi "
                  "instalado (um aceite antigo não volta, e uma versão já instalada não é trocada); para mudar o aceite, "
                  "assine um novo (fundacao_titular.py aceitar-risco)")
-        return {"acao": "sem-aceite-novo", "detalhe": aviso, "aviso": aviso}
+        return {"acao": "sem-aceite-novo", "detalhe": aviso, "aviso": aviso, "nao_instalado": True}
     if simular:
         return {"acao": "instalar", "detalhe": f"o aceite de risco v{r['versao']} seria instalado na área do titular",
                 "previa": r}
@@ -1409,12 +1425,14 @@ def temp_do_projeto(temp_base: str, projeto: str) -> str:
 
 
 def leitura_negada_wsl(raiz_wsl: str, outros, perfil_windows: str, montagem: str = MONTAGEM, *,
-                       area_raiz: str = AREA_RAIZ, bin_dir: str = BIN_DIR, areas=None) -> list[str]:
+                       area_raiz: str = AREA_RAIZ, bin_dir: str = BIN_DIR, areas=None,
+                       temp_base: str = TEMP_BASE) -> list[str]:
     """As negações nominais do plano B (DESENHO §1.3, "defesa em profundidade"): cada outro projeto e o
-    `.claude/projetos/<outro>` da raiz, a área root e o lançador de cada outro projeto (`areas`: os de `outros` e os
-    registrados ou já preparados), as unidades do titular (salvo a da raiz), a pasta do Windows dele (salvo se a raiz
-    ficar nela), o /mnt/wslg e, na casa, transcrições, histórico, login do Codex, porteiro e configurações por projeto.
-    Uma regra Read em deny vira denyRead do sandbox: cobre a ferramenta e o shell (documentação, 31/10/2026)."""
+    `.claude/projetos/<outro>` da raiz, a área root, o lançador e a pasta temporária de cada outro projeto (`areas`: os
+    de `outros` e os registrados ou já preparados), as unidades do titular (salvo a da raiz), a pasta do Windows dele
+    (salvo se a raiz ficar nela), o /mnt/wslg e, na casa, transcrições, histórico, login do Codex, porteiro e
+    configurações por projeto. Uma regra Read em deny vira denyRead do sandbox: cobre a ferramenta e o shell
+    (documentação, 31/10/2026)."""
     regras = []
     for o in outros:
         regras += [f"Read(/{raiz_wsl}/projects/{o}/**)", f"Read(/{raiz_wsl}/.claude/projetos/{o}/**)"]
@@ -1428,6 +1446,11 @@ def leitura_negada_wsl(raiz_wsl: str, outros, perfil_windows: str, montagem: str
         # /mnt/<x> o isolamento é lógico, e a trava do executor (pasta e FUNDACAO_PROJECT) é a segunda camada
         regras += [f"Read(/{area}/projetos/{o}/**)", f"Read(/{binario}/abrir-fundacao-{o})",
                    f"Read(/{binario}/fundacao-skill-{o})"]
+    for o in (outros if areas is None else areas):
+        # 1.7.12 (canário de 10/11/2026, 2.1.316): com a variável do perfil ligada, a negação de /tmp do sandbox
+        # (SOQUETES_NEGADOS) não vale, e um comando lia o temp de outro projeto. A pasta é a do lançador
+        # (`temp_do_projeto`); com esta regra o canário do temp de outro projeto deixou de aparecer.
+        regras.append(f"Read(/{temp_do_projeto(temp_base, o)}/**)")
     for unidade in UNIDADES_NEGADAS:
         alvo = montagem.rstrip("/") + "/" + unidade
         if not _dentro(raiz_wsl, alvo):
@@ -1463,11 +1486,18 @@ def _montar_perfil_wsl(raiz_wsl: str, projeto: str, outros, perfil_windows: str,
     listas = {"OUTROS_PROJETOS": list(outros), "SOMENTE_LEITURA": list(somente_leitura),
               "SEGREDOS_DA_REGRA_UNICA": complemento_de_segredos(modelo, regras),
               "LEITURA_NEGADA": leitura_negada_wsl(raiz_wsl, outros, perfil_windows, montagem, area_raiz=area_raiz,
-                                                   bin_dir=bin_dir, areas=areas), "WEB_NEGADA": web,
+                                                   bin_dir=bin_dir, areas=areas, temp_base=temp_base),
+              "WEB_NEGADA": web,
               "WEBFETCH_PERMITIDO": [f"WebFetch(domain:{d})" for d in expandir_curingas(ab["webfetch"])],
               "REDE_PERMITIDA": expandir_curingas(ab["rede"])}
     perfil = renderizar(modelo, valores, listas)
     perfil.setdefault("sandbox", {}).setdefault("filesystem", {}).setdefault("denyRead", []).extend(SOQUETES_NEGADOS)
+    # 1.7.12: o temp de cada outro projeto também no denyRead do sandbox, com o mesmo caminho da regra Read (as duas
+    # formas foram medidas no 2.1.316, cada uma sozinha; aqui vão juntas, como defesa em profundidade). A gravação no
+    # temp do outro não vai para o denyWrite: não medida, e um ponto de montagem criado no /tmp para uma pasta que ainda
+    # não existe tomaria o lugar do temp do outro projeto.
+    perfil["sandbox"]["filesystem"]["denyRead"].extend(temp_do_projeto(temp_base, o)
+                                                       for o in (outros if areas is None else areas))
     env = perfil.setdefault("env", {})
     if ab["websearch"]:
         env["FUNDACAO_WEBSEARCH"] = "1"
@@ -1576,6 +1606,15 @@ def invariantes_perfil_wsl(perfil, raiz_wsl: str, projeto: str | None = None, ab
         if falta:
             problemas.append(f"a área root, o lançador e o executor de skills do projeto {o} legíveis pela sessão (falta Read de "
                              f"<área>/projetos/{o}/**, de <bin>/abrir-fundacao-{o} e de <bin>/fundacao-skill-{o})")
+    # 1.7.12: o temp de cada outro projeto negado (a base é a do temp do próprio projeto, o último do allowRead)
+    lidas = _lista(fs.get("allowRead"))
+    if lidas and isinstance(lidas[-1], str) and posixpath.basename(lidas[-1]) == "fundacao-ia-" + projeto:
+        base_temp = posixpath.dirname(lidas[-1])
+        negados_aqui = {r[len(prefixo):-len("/**)")] for r in negacoes if r.startswith(prefixo) and r.endswith("/**)")}
+        for o in sorted((negados_aqui | set(_vagas_da_area(negacoes, raiz, estrito=False)["areas"])) - {projeto}):
+            if f"Read(/{temp_do_projeto(base_temp, o)}/**)" not in negacoes:
+                problemas.append(f"o temp do projeto {o} legível pela sessão (falta "
+                                 f"Read(/{temp_do_projeto(base_temp, o)}/**))")
     if not _dentro(raiz, WSLG) and f"Read(/{WSLG}/**)" not in negacoes:  # revisão de segurança da 1.7.10, HOOK-F8
         problemas.append("o /mnt/wslg (outro caminho da raiz no ext4) legível pela Read, pelo Grep e pelo Glob (falta "
                          "Read(//mnt/wslg/**))")
@@ -1839,7 +1878,7 @@ def _absoluto_registrado(caminho) -> str:
 def _visao_local(caminho: str) -> Path:
     """O caminho do registro visto deste sistema (no Linux, `D:\\x` vira /mnt/d/x; no Windows, /mnt/d/x vira D:\\x)."""
     if os.name == "nt":
-        m = re.match(r"^/mnt/([a-z])(?:/(.*))?$", caminho)
+        m = re.fullmatch(r"^/mnt/([a-z])(?:/(.*))?", caminho)
         return Path(f"{m.group(1).upper()}:\\" + (m.group(2) or "").replace("/", "\\")) if m else Path(caminho)
     return Path(caminho_wsl(caminho)) if re.match(r"^[A-Za-z]:", caminho) else Path(caminho)
 
@@ -2017,13 +2056,26 @@ def fora_do_registro(registro: dict, somente_leitura=(), negar=(), negar_agente=
             "negar_agente": [n for n in _sem_repetir(negar_agente) if n not in agentes]}
 
 
+def _python_do_terminal(sistema: str | None = None) -> str:
+    """O Python da linha que o titular cola (lote s-pequenos, resto do HOST-4): no Ubuntu, o do sistema pelo caminho
+    (`/usr/bin/python3`, como o lançador e o executor), que o PATH do terminal não troca; no PowerShell, `python`."""
+    return "python" if (sistema or os.name) == "nt" else "/usr/bin/python3"
+
+
+def _na_tela(valor) -> str:
+    """R2-HOST-1 (lote s-pequenos): nome ou caminho do projeto que vai aos avisos da abertura, ao lado do comando que o
+    titular cola, sai por ascii() quando não é imprimível (a regra do `mostrar` da C25); o imprimível sai como é."""
+    texto = str(valor)
+    return texto if texto.isprintable() else ascii(texto)
+
+
 def _comando_do_registro(raiz, projeto: str, item: dict, skills, agentes) -> str | None:
     """O comando pronto do `registrar-projeto` com os nomes que faltam (as origens do projeto no registro, ou o aviso de
     que falta uma). None se algum valor não se cita com segurança no terminal do titular (aí vale o --registrar-aninhadas)."""
     try:
         citar = _carregar_script("codigo_do_plano").citar_no_terminal
         origens = [citar(o) for o in item.get("origens", [])] or ["'<pasta de origem do projeto>'"]
-        partes = ["python" if os.name == "nt" else "python3", citar(Path(__file__).resolve()), "registrar-projeto",
+        partes = [_python_do_terminal(), "-I", "-B", citar(Path(__file__).resolve()), "registrar-projeto",
                   "--raiz", citar(Path(raiz).resolve()), "--projeto", citar(projeto)]
         partes += [x for o in origens for x in ("--origem", o)]
         partes += [x for n in skills for x in ("--negar-skill", citar(n))]
@@ -2072,10 +2124,11 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
         if _carregar_script("gravacao_segura").com_ligacao(raiz, f"projects/{projeto}") or not (
                 raiz / "projects" / projeto).is_dir():
             raise EntradaInvalida("a pasta do projeto não existe ou passa por ligação")
-        inventario = _carregar_script("instrucoes_aninhadas").listar((raiz / "projects" / projeto).resolve())
+        inventario = _carregar_script("instrucoes_aninhadas").listar((raiz / "projects" / projeto).resolve(),
+                                                           ler_git_da_raiz=True)
     except (ValueError, OSError, RecursionError) as exc:
         res["avisos"].append(f"skills e agentes aninhados em projects/{projeto} NÃO conferidos ({type(exc).__name__}: "
-                             f"{str(exc)[:120]}): rode de novo antes de abrir uma sessão ali")
+                             f"{_na_tela(str(exc)[:120])}): rode de novo antes de abrir uma sessão ali")
         res["parcial"] = res["avisos"][0]
         return res
     projetos = registro["projetos"].values()
@@ -2126,18 +2179,18 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
             f"{len(nao_reg)} skill(s) ou agente(s) aninhados em projects/{projeto} com nome que o registro de negações "
             "recusa (com ':' ou de agente embutido: negá-lo pelo nome fecharia a skill ou o agente da ficha de outro "
             "projeto, ou o embutido em todos): neutralize o arquivo na cópia do projeto (tire-o dali): "
-            + ", ".join(f"{i['tipo']} {i['nome']} em {i['caminho']}" for i in nao_reg[:10]))
+            + ", ".join(f"{i['tipo']} {_na_tela(i['nome'])} em {_na_tela(i['caminho'])}" for i in nao_reg[:10]))
         res["avisos_de_recusa"].append(res["avisos"][-1])
     if res["fora_do_padrao"] or res["agentes_fora_do_padrao"]:
         res["avisos"].append(
             f"{len(res['fora_do_padrao'])} skill(s) e {len(res['agentes_fora_do_padrao'])} agente(s) aninhados com nome "
             "fora do padrão ou incerto: o registro não os aceita, e a negação pelo nome pode não cobri-los; antes de abrir "
             "uma sessão ali, neutralize (tire da cópia do projeto, como o importar.py faz com .claude/skills): "
-            + ", ".join(res["neutralizar"][:10]))
+            + ", ".join(_na_tela(n) for n in res["neutralizar"][:10]))
     if not res["completo"]:
         res["parcial"] = (f"inventário das instruções aninhadas de projects/{projeto} parcial (ligação não seguida, "
                           "teto, arquivo não lido ou pasta pulada): o que ficou de fora não foi conferido; rode "
-                          "scripts/instrucoes_aninhadas.py listar --raiz <pasta> para ver o quê")
+                          "scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz <pasta> para ver o quê")
         res["avisos"].append(res["parcial"])
     return res
 
@@ -2233,7 +2286,7 @@ def conferir_identidade(dados, titular: str, projeto: str | None = None) -> list
         return ["settings.local.json não é um objeto JSON"]
 
     def mostrar(valor) -> str:
-        return repr(valor) if isinstance(valor, str) and IDENTIFICADOR.match(valor) else "(ausente ou fora do formato)"
+        return repr(valor) if isinstance(valor, str) and IDENTIFICADOR.fullmatch(valor) else "(ausente ou fora do formato)"
 
     problemas = []
     extras = sorted(str(k) for k in dados if k != "env")
@@ -2262,7 +2315,7 @@ def ajustar_wsl_conf(texto: str) -> tuple[str, bool]:
         linhas.pop()
     preambulo, secoes = [], []  # secoes: [nome em minúsculas, linha do cabeçalho, corpo]
     for linha in linhas:
-        m = re.match(r"^\s*\[([^\]]+)\]\s*$", linha)
+        m = re.fullmatch(r"^\s*\[([^\]]+)\]\s*", linha)
         if m:
             secoes.append([m.group(1).strip().lower(), linha, []])
         elif secoes:
@@ -2443,7 +2496,7 @@ def kit_sha256(base, skill=SKILL) -> str:
         valor = funcao(str(base))
     except erros as exc:
         raise EntradaInvalida(f"árvore do kit em {base} recusada pela conta do porteiro: {exc}") from None
-    if not (isinstance(valor, str) and SHA256.match(valor)):
+    if not (isinstance(valor, str) and SHA256.fullmatch(valor)):
         raise EntradaInvalida("o sha256_do_kit do porteiro devolveu um valor fora do formato")
     return valor
 
@@ -2468,13 +2521,13 @@ def conferir_plugin_da_ficha(proj, item: dict, skill=SKILL) -> dict:
     manifesto = {}
     for a in _lista(res.get("arquivos")):
         rel, sha, n = _objeto(a).get("caminho"), _objeto(a).get("sha256"), _objeto(a).get("bytes")
-        if (not _rel_da_copia(rel) or rel in manifesto or not (isinstance(sha, str) and SHA256.match(sha))
+        if (not _rel_da_copia(rel) or rel in manifesto or not (isinstance(sha, str) and SHA256.fullmatch(sha))
                 or not isinstance(n, int) or isinstance(n, bool) or n < 0):
             erros.append(f"manifesto do validador fora da forma em {str(rel)[:80]!r}: nada copiado")
             continue
         manifesto[rel] = {"sha256": sha, "bytes": n}
     sha = res.get("manifesto_sha256")
-    if not erros and not (isinstance(sha, str) and SHA256.match(sha) and sha == sha256_do_plugin(manifesto, skill)):
+    if not erros and not (isinstance(sha, str) and SHA256.fullmatch(sha) and sha == sha256_do_plugin(manifesto, skill)):
         erros.append("o validador do kit não devolveu o manifesto do plugin na forma da receita única: nada copiado")
     return {"erros": erros, "manifesto": {} if erros else manifesto, "manifesto_sha256": None if erros else sha}
 
@@ -2525,7 +2578,7 @@ def _maior_versao(pasta: Path) -> int:
 
 
 def _fichas_na_pasta(pasta: Path) -> list[str]:
-    return sorted(n for n in (os.listdir(pasta) if pasta.is_dir() else []) if FICHA_NOME.match(n))
+    return sorted(n for n in (os.listdir(pasta) if pasta.is_dir() else []) if FICHA_NOME.fullmatch(n))
 
 
 def instalar_ficha(raiz: Path, projeto: str, area_proj: Path, vigente, *, simular: bool, raiz_dono: bool) -> dict:
@@ -2546,10 +2599,10 @@ def instalar_ficha(raiz: Path, projeto: str, area_proj: Path, vigente, *, simula
                 "detalhe": f"caixa de entrada sem ficha válida ({r.get('motivo_invalida') or 'nenhuma'})"}
     arquivo = Path(str(r.get("arquivo") or ""))
     arquivo = arquivo if arquivo.is_absolute() else caixa / arquivo
-    m = FICHA_NOME.match(arquivo.name)
+    m = FICHA_NOME.fullmatch(arquivo.name)
     versao, sha, sig_sha = r.get("versao"), r.get("sha256"), r.get("sig_sha256")
-    if (not m or int(m.group(1)) != versao or not isinstance(sha, str) or not SHA256.match(sha)
-            or not isinstance(sig_sha, str) or not SHA256.match(sig_sha)
+    if (not m or int(m.group(1)) != versao or not isinstance(sha, str) or not SHA256.fullmatch(sha)
+            or not isinstance(sig_sha, str) or not SHA256.fullmatch(sig_sha)
             or os.path.normcase(os.path.realpath(arquivo.parent)) != os.path.normcase(os.path.realpath(caixa))):
         raise EntradaInvalida("resultado do vigente fora da forma para a ficha da caixa de entrada: nada instalado")
     if versao < maior:
@@ -2719,7 +2772,7 @@ def plano_da_ferramenta(skill=SKILL, base: str | None = FERRAMENTA_BASE, python:
     if python is not None:
         caminho, sha = _objeto(python).get("caminho"), _objeto(python).get("sha256")
         if not (isinstance(caminho, str) and PYTHON_WINDOWS.fullmatch(caminho) and isinstance(sha, str)
-                and SHA256.match(sha)):
+                and SHA256.fullmatch(sha)):
             raise EntradaInvalida(f"Python da cópia do Windows fora da forma que o kit aceita: {str(caminho)[:120]!r}")
         hashes["python"] = {"caminho": caminho, "sha256": sha}
     dados = texto_json(hashes).encode("utf-8")
@@ -2849,7 +2902,7 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
     raiz = Path(os.path.abspath(raiz))
     projeto_valido(projeto)
     identificador(titular, "titular")
-    if not USUARIO_LINUX.match(str(usuario)):
+    if not USUARIO_LINUX.fullmatch(str(usuario)):
         raise EntradaInvalida(f"usuário do Linux inválido: {usuario!r}")
     raiz_wsl = raiz.as_posix()
     proj = raiz / "projects" / projeto
@@ -2879,7 +2932,7 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
                              "(atualizar_fundacao.py), para o porteiro não rodar um kit sem a trava de projeto")
     except EntradaInvalida as exc:
         problemas.append(f"kit da raiz ou da skill não conferido: {exc}")
-    if not SHA256.match(str(claude_sha256)) or not VERSAO_CLAUDE.match(str(claude_versao)):
+    if not SHA256.fullmatch(str(claude_sha256)) or not VERSAO_CLAUDE.fullmatch(str(claude_versao)):
         raise EntradaInvalida("versão ou SHA-256 do Claude Code fora do formato")
     try:
         sha_claude = _carregar_script("copia_segura").hash_conferido(claude)["sha256"]
@@ -2988,6 +3041,10 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
                  "sig_sha256": aberturas["sig_sha256"], "vigencia_ate": aberturas["vigencia_ate"]}
     rastreados = {**{(area / n).as_posix(): hashlib.sha256(b).hexdigest() for n, b in arquivos.items()}, **hooks,
                   claude_copia.as_posix(): claude_sha256}
+    # L3 (F4 da revisão da 1.7.11.1): o lançador também fica em `arquivos`; o hashes.json é gravado antes dele, e a
+    # abertura (a desta cópia e a das cópias antigas, pelo laço de `arquivos`) recusa o lançador que não é deste preparo.
+    lancador_caminho = (Path(bin_dir) / f"abrir-fundacao-{projeto}").as_posix()
+    rastreados[lancador_caminho] = hashlib.sha256(texto_lancador.encode("utf-8")).hexdigest()
     if executor:  # o conferir-abertura reconfere o executor instalado
         rastreados[executor["caminho"].as_posix()] = hashlib.sha256(executor["texto"].encode("utf-8")).hexdigest()
     if ficha:
@@ -3030,8 +3087,7 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
               "marcadores": marcadores, "seccomp": sec, "gerenciadas": Path(gerenciadas).as_posix(),
               "canario": canario, "aceite_risco": aberturas.get("aceite_risco"),
               "claude": {"versao": claude_versao, "sha256": claude_sha256, "origem_hash": origem_hash},
-              "lancador": {"caminho": (Path(bin_dir) / f"abrir-fundacao-{projeto}").as_posix(),
-                           "sha256": hashlib.sha256(texto_lancador.encode("utf-8")).hexdigest()}}
+              "lancador": {"caminho": lancador_caminho, "sha256": rastreados[lancador_caminho]}}
     if skills_scripts:  # lote S2: o interpretador de cada skill com scripts; a venv entra depois de montada
         hashes["skills"] = skills_mod.registro_dos_hashes(skills_scripts)
         hashes["executor"] = {"caminho": executor["caminho"].as_posix(),
@@ -3130,7 +3186,7 @@ def _com_aninhadas(relatorio: dict, aninhadas: dict) -> dict:
             f"projects/{aninhadas.get('projeto')}: com o inventário das instruções aninhadas parcial, o perfil, o "
             "lançador e o hashes.json saem SEM a ferramenta Agent (subagentes; 1.7.11.1): a sessão abre sem a ferramenta "
             "de subagentes, e o modelo não chama nela os agentes da ficha. Para ter a ferramenta de volta, tire do projeto o que "
-            "impede a leitura inteira (scripts/instrucoes_aninhadas.py listar --raiz <pasta> mostra o quê) e rode de "
+            "impede a leitura inteira (scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz <pasta> mostra o quê) e rode de "
             "novo o preparo")
     return relatorio
 
@@ -3365,6 +3421,28 @@ def _gravar_se_mudou(destino: Path, dados: bytes, modo: int, raiz_dono: bool, it
     return {"item": item, "caminho": destino.as_posix(), "acao": acao, "sha256": sha}
 
 
+def aceite_nao_instalado(risco) -> bool:
+    """O aceite da caixa de entrada existia e não foi instalado (`instalar_aceite_de_risco` marca `nao_instalado`): a
+    condição única do aviso no JSON e no relatório (revisão da 1.7.12: antes, os dois liam o texto do detalhe)."""
+    return isinstance(risco, dict) and risco.get("acao") == "sem-aceite-novo" and risco.get("nao_instalado") is True
+
+
+def aviso_do_aceite(canario: dict, aceite_da_area, risco) -> str | None:
+    """B17 (1.7.12): o que o titular precisa ler do aceite de risco mesmo num preparo que não mudou nada (o
+    preparar-wsl.sh imprime em linha própria, fora do JSON): o aceite da caixa de entrada que não foi instalado e, com o
+    canário reprovado, o aceite da área do titular que não vale (vencido, de outro relatório). Sem aceite nenhum, ou com
+    o aceite valendo: None."""
+    partes = []
+    if aceite_nao_instalado(risco):
+        partes.append(str(risco["detalhe"]))
+    area = _objeto(aceite_da_area)
+    motivo = area.get("motivo")
+    if (_objeto(canario).get("reprovado") and isinstance(motivo, str) and area.get("valido") is not True
+            and not motivo.startswith("sem aceite de risco")):
+        partes.append(f"o aceite de risco da área do titular não vale: {motivo}")
+    return "; ".join(partes) or None
+
+
 def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: dict | None = None) -> dict:
     """O que o titular lê depois do preparo. Os avisos de honestidade (contratos, §0) saem cada um por si: a raiz em
     /mnt/<x> sempre (revisão do lote 2: com o filtro instalado o aviso sumia), os sockets sem filtro, o canário sem
@@ -3388,7 +3466,7 @@ def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: di
         motivo = _objeto(plano.get("aceite")).get("motivo")
         if canario.get("reprovado") and motivo:
             avisos.append(f"aceite de risco do canário: {motivo}")
-    if risco and risco.get("acao") == "sem-aceite-novo" and "não foi instalado" in str(risco.get("detalhe")):
+    if aceite_nao_instalado(risco):
         avisos.append(str(risco["detalhe"]))
     gerenciadas = plano["hashes"]["arvores"].get("claude-code-gerenciado")
     if gerenciadas:
@@ -3436,6 +3514,7 @@ def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: di
             "mcp": plano["hashes"].get("mcp"), "jaula": plano["hashes"].get("jaula"),
             "canario": {k: canario.get(k) for k in ("aprovado", "motivo", "arquivo", "forma", "reprovado")},
             "aceite_risco": {"aplicado": aceite, "instalacao": {k: v for k, v in (risco or {}).items() if k != "previa"}},
+            "aviso_do_aceite": aviso_do_aceite(canario, plano.get("aceite"), risco),
             "gerenciadas": gerenciadas, "plugins": [p["nome"] for p in plano["plugins"]],
             "ferramentas": plano["hashes"]["ferramentas"], "seccomp": plano["seccomp"], "avisos": avisos,
             "ferramenta_titular": ferramenta, "acoes": acoes or [],
@@ -3501,6 +3580,59 @@ def _mostrar_no_stderr(linhas) -> None:
         pass
 
 
+LUGARES_DAS_SESSOES = ("/mnt", "/tmp", "/var/tmp", "/dev/shm")
+
+
+def relatorio_onde_a_sessao_grava(real: str) -> bool:
+    """B18 (1.7.12): a regra de lugar do `aceitar-risco` (fundacao_titular.onde_a_sessao_grava). O relatório não vem de
+    onde os comandos das sessões gravam: o disco do Windows (/mnt) e, com a variável do perfil ligada, o /tmp (o
+    /var/tmp e o /dev/shm, por cautela). A raiz da fundação no ext4 fica fora desta conta: o instalar-canario não a
+    recebe."""
+    caminho = posixpath.normpath(str(real))
+    return any(caminho == lugar or caminho.startswith(lugar + "/") for lugar in LUGARES_DAS_SESSOES)
+
+
+def _instante_do_relatorio(valor) -> datetime | None:
+    """O `data` do relatório do canário (ISO 8601 com fuso, como o ensaio grava), em UTC; fora disso, None."""
+    if not isinstance(valor, str) or not 10 <= len(valor) <= 40:
+        return None
+    texto = valor[:-1] + "+00:00" if valor.endswith("Z") else valor
+    try:
+        instante = datetime.fromisoformat(texto)
+    except ValueError:
+        return None
+    return instante.astimezone(timezone.utc) if instante.tzinfo is not None else None
+
+
+def data_do_canario_recusada(novo: dict, destino, agora: datetime | None = None) -> str | None:
+    """B05 (1.7.12): o motivo de não instalar `novo` por cima do relatório já instalado em `destino`, ou None. Um
+    relatório mais antigo que o instalado não o substitui (o aprovado antigo, reinstalado, desfaria a revogação; o
+    reprovado antigo desfaria a aprovação), nem um sem data legível quando o instalado tem data; data no futuro (mais de
+    um dia) não entra. A mesma data entra (o mesmo ensaio, ou o titular instalando de novo). Instalado ilegível: o novo
+    o substitui, como antes."""
+    agora = agora or datetime.now(timezone.utc)
+    instante = _instante_do_relatorio(_objeto(novo).get("data"))
+    if instante is not None and instante > agora + timedelta(days=1):
+        return f"a data do relatório ({instante.isoformat()}) fica no futuro: confira o relógio e rode o ensaio de novo"
+    if not os.path.lexists(destino):
+        return None
+    try:
+        instalado = json.loads(_ler_bytes_seguro(destino, TETO_JSON).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    antes = _instante_do_relatorio(_objeto(instalado).get("data"))
+    if antes is None:
+        return None
+    if instante is None:
+        return (f"o relatório não traz a data do ensaio (campo data, ISO 8601 com fuso), e o instalado é de "
+                f"{antes.isoformat()}: rode o ensaio de novo")
+    if instante < antes:
+        return (f"o relatório é mais antigo ({instante.isoformat()}) que o instalado ({antes.isoformat()}): um relatório "
+                "antigo não desfaz o mais novo (nem a aprovação, nem a revogação); rode o ensaio de novo e instale o "
+                "relatório novo")
+    return None
+
+
 def instalar_canario(relatorio, area_raiz=AREA_RAIZ, *, ensaio: bool = False, simular: bool = False,
                      mostrar=None) -> dict:
     """`instalar-canario` (titular, com sudo): confere o relatório do ensaio real do canário
@@ -3518,6 +3650,16 @@ def instalar_canario(relatorio, area_raiz=AREA_RAIZ, *, ensaio: bool = False, si
     if not simular and not raiz_dono and not ensaio:
         raise EntradaInvalida("a área do titular é de dono root: rode com sudo (o preparar-wsl.sh --canario <relatório> "
                               "faz isso)")
+    # A regra de lugar vale sempre que roda como root, mesmo com --area-raiz (revisão da 1.7.12: o ensaio não a desliga
+    # num sudo); só o ensaio sem root, que não grava a área real, a dispensa.
+    if (raiz_dono or not ensaio) and relatorio_onde_a_sessao_grava(os.path.realpath(relatorio)):
+        # Resíduo de texto do HOST-2 (1.7.12): a regra só recusa estes quatro lugares; a casa do Ubuntu passa, e os
+        # comandos das sessões também podem gravá-la (§8.4). A defesa que resta é o SHA-256 conferido pelo titular.
+        raise EntradaInvalida("o relatório do canário fica num lugar que as sessões gravam (/mnt, /tmp, /var/tmp ou "
+                              "/dev/shm), e a instalação recusa só esses quatro lugares. Passe o relatório que o ensaio "
+                              "gravou na sua casa do Ubuntu (~/canario-drvfs.json). A casa não é recusada, mas os comandos "
+                              "das sessões também podem gravar nela: a defesa é você conferir que o SHA-256 que a "
+                              "instalação mostra é o mesmo que o rodar do ensaio mostrou ao gravar o relatório")
     try:
         dados = _ler_bytes_seguro(relatorio, TETO_JSON)
     except OSError as exc:
@@ -3525,6 +3667,9 @@ def instalar_canario(relatorio, area_raiz=AREA_RAIZ, *, ensaio: bool = False, si
     cl = classificar_relatorio_do_canario(dados)
     versao, sha = cl["versao"], cl["sha256"]
     destino = Path(area_raiz) / "canario" / f"{versao}.json"
+    recusa = data_do_canario_recusada(cl["conteudo"], destino)  # B05 (1.7.12)
+    if recusa:
+        raise EntradaInvalida(f"relatório do canário recusado: {recusa}")
     proximo = ("rode de novo o preparar-wsl.sh de cada projeto: a ficha só vale com o canário da mesma versão do "
                "Claude Code e da forma da raiz" if cl["aprovado"] else
                "o relatório não aprova (false ou null) e vai como revogação: o preparo de cada projeto fecha as "
@@ -3585,16 +3730,16 @@ def lancador(valores: dict, modelo: str | None = None) -> str:
         if not str(valores[k]).startswith("/"):
             raise EntradaInvalida(f"{k} precisa ser caminho absoluto do Linux: {valores[k]!r}")
     for k in ("CLAUDE_SHA256", "PREPARO_SHA256", "PORTEIRO_SHA256"):
-        if not SHA256.match(str(valores[k])):
+        if not SHA256.fullmatch(str(valores[k])):
             raise EntradaInvalida(f"{k} não é um SHA-256 em hexadecimal minúsculo: {valores[k]!r}")
     projeto_valido(str(valores["PROJETO"]))
-    if not USUARIO_LINUX.match(str(valores["USUARIO"])):
+    if not USUARIO_LINUX.fullmatch(str(valores["USUARIO"])):
         raise EntradaInvalida(f"usuário do Linux inválido: {valores['USUARIO']!r}")
-    if not re.match(r"^[0-9]+\.[0-9]+\.[0-9]+$", str(valores["CLAUDE_VERSAO"])):
+    if not VERSAO_CLAUDE.fullmatch(str(valores["CLAUDE_VERSAO"])):
         raise EntradaInvalida(f"versão do Claude Code inválida: {valores['CLAUDE_VERSAO']!r}")
     if not re.fullmatch(r"[A-Za-z]+(,[A-Za-z]+)*", str(valores["FERRAMENTAS"])):
         raise EntradaInvalida("FERRAMENTAS fora da forma (nomes separados por vírgula)")
-    if not all(IDENTIFICADOR.match(n) for n in str(valores["PLUGINS"]).split()):
+    if not all(IDENTIFICADOR.fullmatch(n) for n in str(valores["PLUGINS"]).split()):
         raise EntradaInvalida("PLUGINS fora da forma (nomes de plugin separados por espaço)")
     if str(valores["MCP_ESTRITO"]) not in ("0", "1"):
         raise EntradaInvalida("MCP_ESTRITO é 0 ou 1")
@@ -3665,7 +3810,7 @@ def executor_skill(valores: dict, modelo: str | None = None) -> str:
         if not str(valores[k]).startswith("/"):
             raise EntradaInvalida(f"{k} precisa ser caminho absoluto do Linux: {valores[k]!r}")
     for k in shas:
-        if not SHA256.match(str(valores[k])):
+        if not SHA256.fullmatch(str(valores[k])):
             raise EntradaInvalida(f"{k} não é um SHA-256 em hexadecimal minúsculo: {valores[k]!r}")
     projeto_valido(str(valores["PROJETO"]))
     modelo = MODELO_EXECUTOR if modelo is None else modelo
@@ -3744,6 +3889,43 @@ def conferir_configuracoes_do_projeto(raiz: Path, projeto: str, ferramentas: set
     return problemas
 
 
+def _so_pastas_vazias(pasta: Path) -> list[Path] | None:
+    """1.7.12: a pasta (sem ligação, sem ponto de montagem, no mesmo disco) cujo conteúdo é só de pastas vazias, como o
+    sandbox as deixa na pasta de trabalho: as pastas, de baixo para cima, para o rmdir. Qualquer arquivo (até de 0
+    byte), ligação, outro tipo, outro disco, mais de 4 níveis ou mais de 64 pastas: None (é conteúdo e fica)."""
+    copia = _carregar_script("copia_segura")
+    saida: list[Path] = []
+
+    def visitar(p: Path, disco, nivel: int) -> bool:
+        try:
+            st = os.lstat(p)
+        except OSError:
+            return False
+        if (copia.e_ligacao(st) or not stat.S_ISDIR(st.st_mode) or nivel > 4 or len(saida) >= 64
+                or (disco is not None and st.st_dev != disco) or os.path.ismount(p)):
+            return False
+        try:
+            filhos = sorted(os.listdir(p))
+        except OSError:
+            return False
+        if not all(visitar(p / f, st.st_dev, nivel + 1) for f in filhos):
+            return False
+        saida.append(p)
+        return True
+    return saida if visitar(Path(pasta), None, 0) else None
+
+
+def _apagar_pastas_vazias(pastas) -> bool:
+    """Apaga de baixo para cima com rmdir, que não apaga pasta com conteúdo nem segue ligação: se algo surgiu no meio,
+    para ali e a pasta fica (False)."""
+    try:
+        for p in pastas:
+            os.rmdir(p)
+    except OSError:
+        return False
+    return True
+
+
 def _marcadores(raiz: Path, projeto: str, nomes, limpar: bool) -> tuple[list, list, list]:
     """Pontos de montagem de 0 byte que o sandbox deixa na pasta de trabalho (sandbox-runtime, 31/10/2026): arquivo
     comum de 0 byte, um nome só, sem ligação — apagado (com `limpar`); pasta de editor vazia — apagada; com conteúdo,
@@ -3764,13 +3946,17 @@ def _marcadores(raiz: Path, projeto: str, nomes, limpar: bool) -> tuple[list, li
             if limpar:
                 os.unlink(caminho)  # tira só o nome (apagar depende da pasta, não do modo do arquivo)
             limpos.append(nome)
-        elif stat.S_ISDIR(st.st_mode) and (nome in MARCADORES_PASTA or nome == ".claude"):
+        elif stat.S_ISDIR(st.st_mode) and nome in MARCADORES_PASTA:
             if not os.listdir(caminho):
                 if limpar:
                     os.rmdir(caminho)
                 limpos.append(nome + "/")
-            elif nome in MARCADORES_PASTA:
+            else:
                 avisos.append(f"projects/{projeto}/{nome}/ com conteúdo: mantido (o sandbox nega a escrita nela)")
+        elif stat.S_ISDIR(st.st_mode) and nome == ".claude":  # 1.7.12: também só com pastas vazias (agents, ...)
+            pastas = _so_pastas_vazias(caminho)
+            if pastas is not None and (not limpar or _apagar_pastas_vazias(pastas)):
+                limpos.append(nome + "/")
         elif nome in (*MARCADORES_OBRIGATORIOS, *MARCADORES_RECUSADOS):
             problemas.append(f"projects/{projeto}/{nome} com conteúdo ou de outro tipo: a sessão não abre com ele. "
                              f"Para arquivar: {_comando_de_arquivar(raiz, projeto, caminho)}")
@@ -3779,10 +3965,16 @@ def _marcadores(raiz: Path, projeto: str, nomes, limpar: bool) -> tuple[list, li
             st = os.lstat(proj / nome)
         except OSError:
             continue
-        if not copia.e_ligacao(st) and stat.S_ISREG(st.st_mode) and st.st_size == 0 and st.st_nlink == 1:
+        if copia.e_ligacao(st):
+            continue  # ligação: não é seguida nem apagada
+        if stat.S_ISREG(st.st_mode) and st.st_size == 0 and st.st_nlink == 1:
             if limpar:
                 os.unlink(proj / nome)
             limpos.append(nome)
+        elif stat.S_ISDIR(st.st_mode):  # 1.7.12: node_modules/.bin, .claude/agents...: só pastas vazias saem
+            pastas = _so_pastas_vazias(proj / nome)
+            if pastas is not None and (not limpar or _apagar_pastas_vazias(pastas)):
+                limpos.append(nome + "/")
     for pasta in (raiz, raiz / "projects"):  # conferidos sem apagar: limpeza pela Lixeira com o OK do titular
         achados = [n for n in MARCADORES_OBRIGATORIOS if os.path.lexists(pasta / n)]
         if achados:
@@ -3844,10 +4036,10 @@ def comando_de_preparar_wsl(area, hashes, projetos) -> str:
     valores = {
         "script": skill + "/assets/host/wsl/preparar-wsl.sh", "janelas": janelas,
         "raiz": ou_marcador(hashes.get("raiz"), _caminho_de_vaga, "<pasta da fundação, vista do Ubuntu>"),
-        "titular": ou_marcador(assinante, lambda v: bool(IDENTIFICADOR.match(v)), "<seu nome de titular>"),
+        "titular": ou_marcador(assinante, lambda v: bool(IDENTIFICADOR.fullmatch(v)), "<seu nome de titular>"),
         "versao": ou_marcador(claude.get("versao"), lambda v: bool(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", v)),
                               "<versão do Claude Code>"),
-        "sha": ou_marcador(claude.get("sha256"), lambda v: bool(SHA256.match(v)), "<hash do manifesto assinado>")}
+        "sha": ou_marcador(claude.get("sha256"), lambda v: bool(SHA256.fullmatch(v)), "<hash do manifesto assinado>")}
     # Valor que veio do disco: aspas simples de shell. Marcador para o titular trocar: aspas duplas.
     q = {k: ('"' + v + '"' if v.startswith("<") else shlex.quote(v)) for k, v in valores.items()}
     nomes = " ".join(f"--projeto {o}" for o in sorted(set(projetos)) if e_projeto(o))
@@ -3866,21 +4058,32 @@ def mensagem_de_projeto_sem_preparo(area, hashes, projeto: str, sem_perfil, sem_
     todos = sorted({*sem_perfil, *sem_area})
     novos = [o for o in todos if o not in com_area]  # nunca preparados no Ubuntu
     anteriores = [o for o in todos if o in com_area]  # preparados depois do perfil deste projeto
+    # HOST-3 (1.7.12): o nome de pasta de projects/ com caractere não imprimível (ESC, quebra de linha, invisível ou de
+    # direção) sai como ascii(): a mensagem manda colar um comando com sudo, e nela o nome não pode desenhar outro no
+    # lugar. Lote s-fecho: vale nesta mensagem e onde o nome passa por `_na_tela`; outra mensagem com nome de pasta que
+    # não passe por um dos dois não tem essa garantia (R2-HOST-1).
+    # O nome imprimível sai como é, mesmo fora da forma do kit (acento legível para o titular).
+    def mostrar(nomes) -> str:
+        return ", ".join(o if e_projeto(o) or o.isprintable() else ascii(o) for o in nomes)
     partes = []
     if novos:
-        partes.append(("o projeto " if len(novos) == 1 else "os projetos ") + ", ".join(novos)
+        partes.append(("o projeto " if len(novos) == 1 else "os projetos ") + mostrar(novos)
                       + (" ainda não foi preparado" if len(novos) == 1 else " ainda não foram preparados") + " no Ubuntu")
     if anteriores:
-        partes.append("o perfil desta sessão é anterior ao preparo de " + ", ".join(anteriores))
+        partes.append("o perfil desta sessão é anterior ao preparo de " + mostrar(anteriores))
     fora_da_forma = [o for o in todos if not e_projeto(o)]
     comando = comando_de_preparar_wsl(area, hashes, [projeto, *com_area, *todos])
     pasta = "da pasta dele" if len(todos) == 1 else "das pastas deles"
     texto = ("; ".join(partes) + ". Enquanto isso, nenhum lançador abre: o perfil desta sessão ainda não impede a "
              "leitura " + pasta + ". Nada foi perdido e os seus dados não "
-             "mudaram. Para liberar, copie este comando, cole no terminal do Ubuntu (ele pede a sua senha do sudo) e "
-             "depois abra a sessão de novo:" + NOVA_LINHA + "  " + comando)
+             "mudaram. O comando abaixo não reinstala o relatório do canário: vale o que já está instalado, se ele aprovar "
+             "o Claude Code fixado (versão e SHA-256), a forma da raiz e as sondas desta versão da skill (pelos "
+             "nomes; o programa que as rodou não é comparado). Para instalar outro, acrescente --canario <relatório "
+             "do ensaio> ao fim dele. Para liberar, "
+             "copie este comando, cole no terminal do Ubuntu (ele pede a sua senha do sudo) e depois abra a sessão de "
+             "novo:" + NOVA_LINHA + "  " + comando)
     if fora_da_forma:
-        texto += (NOVA_LINHA + "  Atenção: a pasta " + ", ".join(fora_da_forma) + " tem nome fora da forma do kit "
+        texto += (NOVA_LINHA + "  Atenção: a pasta " + mostrar(fora_da_forma) + " tem nome fora da forma do kit "
                   "(minúsculas, dígitos e '-'): o comando não a inclui; renomeie-a ou tire-a de projects/.")
     return texto
 
@@ -3977,7 +4180,9 @@ def conferir_abertura(raiz, projeto: str, area, *, limpar: bool = False, hoje: d
     cópia da skill, kit da raiz pela conta do porteiro, plugins e o relatório do canário que liberou a ficha), a ficha
     vencida, a trava de manutenção (só a existência de `state/manutencao.json`), as configurações e o `.mcp.json` do
     projeto, o `.mcp.json` de qualquer pasta acima dele (F4 da 1.7.11), as skills e os agentes aninhados fora do registro
-    de negações (F8) e os marcadores de 0 byte."""
+    de negações (F8) e os marcadores de 0 byte. Desde a 1.7.12, também o lançador contra o SHA-256 que o hashes.json
+    fixou (L3), e, antes de tudo, o disco da raiz (L6, `montagem_wsl`): caído ou com montagens empilhadas, a abertura
+    recusa só com essa mensagem."""
     raiz, area = Path(os.path.abspath(raiz)), Path(area)
     projeto_valido(projeto)
     problemas, avisos = [], []
@@ -3988,14 +4193,31 @@ def conferir_abertura(raiz, projeto: str, area, *, limpar: bool = False, hoje: d
     except (OSError, ValueError) as exc:
         return {"ok": False, "problemas": [f"hashes.json da área do titular ausente ou ilegível ({exc}): rode de novo "
                                            "o preparo do Ubuntu (preparar-wsl.sh)"], "avisos": [], "limpos": []}
+    # L6 (1.7.12): o disco da raiz caído, ou religado sem reiniciar o Ubuntu (montagens empilhadas), recusa com uma
+    # mensagem só, que diz o que fazer, sem a lista de "mudou desde o preparo" que a queda causaria.
+    disco = _carregar_script("montagem_wsl").diagnostico(
+        raiz, str(_objeto(hashes.get("parametros")).get("montagem") or MONTAGEM), projeto=projeto)
+    if not disco["ok"]:
+        return {"ok": False, "problemas": [disco["problema"]], "avisos": [], "limpos": []}
+    avisos += [disco["aviso"]] if disco["aviso"] else []
     if hashes.get("projeto") != projeto or hashes.get("raiz") != raiz.as_posix():
         problemas.append("o hashes.json da área é de outro projeto ou de outra raiz")
-    for caminho, esperado in sorted(_objeto(hashes.get("arquivos")).items()):
+    arquivos = _objeto(hashes.get("arquivos"))
+    for caminho, esperado in sorted(arquivos.items()):
         # Só caminho absoluto (o que o preparo grava): um relativo seria lido da pasta atual do titular.
         atual = _sha_ou_motivo(Path(caminho)) if os.path.isabs(caminho) else "(caminho relativo: não lido)"
         if atual != esperado:
             problemas.append(f"{caminho} mudou desde o preparo (esperado {str(esperado)[:12]}..., encontrado "
                              f"{atual[:40]}): se a mudança foi sua, rode de novo o preparar-wsl.sh; se não foi, não abra")
+    # L3 (F4): o lançador contra o SHA-256 que o hashes.json fixou (o hashes.json de um preparo anterior à 1.7.12 não o
+    # tem em `arquivos`): o preparo que parou entre as duas gravações recusa nos dois sentidos.
+    lanc = _objeto(hashes.get("lancador"))
+    lanc_caminho, lanc_sha = str(lanc.get("caminho") or ""), lanc.get("sha256")
+    if not (os.path.isabs(lanc_caminho) and isinstance(lanc_sha, str) and SHA256.fullmatch(lanc_sha)):
+        problemas.append("o hashes.json da área não fixa o lançador (caminho e SHA-256): rode de novo o preparar-wsl.sh")
+    elif arquivos.get(lanc_caminho) != lanc_sha and _sha_ou_motivo(Path(lanc_caminho)) != lanc_sha:
+        problemas.append(f"o lançador {lanc_caminho} não é o do último preparo (o preparo parou no meio, ou o lançador "
+                         "mudou): rode de novo o preparar-wsl.sh; se não foi você quem mexeu, não abra")
     for nome, arvore in sorted(_objeto(hashes.get("arvores")).items()):
         caminho = str(_objeto(arvore).get("caminho", ""))
         try:  # o kit pela conta do porteiro; plugins e managed settings: tudo conta, como no preparo
@@ -4042,7 +4264,15 @@ def conferir_abertura(raiz, projeto: str, area, *, limpar: bool = False, hoje: d
         except (OSError, ValueError) as exc:
             problemas.append(f"ficha de aberturas ilegível ({exc})")
     if os.path.lexists(raiz / "state" / "manutencao.json"):
-        problemas.append("a fundação está em manutenção (atualização ou cópia de segurança): espere terminar")
+        # Lote c-ponteiros: a saída para a trava que ficou. O `manutencao situacao` dentro do Ubuntu só mostra (não vê
+        # os processos do Windows): a conferência é no Windows, sem montar comando com a raiz do Ubuntu.
+        problemas.append("a fundação está em manutenção (atualização ou cópia de segurança): espere terminar. Se "
+                         "nenhuma atualização nem cópia está rodando, a trava pode ter ficado de uma que caiu no meio: "
+                         "confira-a no PowerShell do Windows, na pasta da fundação, com python -m fundacao manutencao "
+                         "situacao (só lê; dentro do Ubuntu ele só mostra), e siga o que ele disser. Se ele responder "
+                         "invalid choice: 'manutencao' (fundação de antes da 1.7.12), feche o Ubuntu (no PowerShell "
+                         "do Windows: wsl --shutdown) e rode a atualização de novo no Windows: ela para sem mudar nada "
+                         "e mostra o comando certo")  # lote s-pequenos (8b): com o Ubuntu aberto, o `aplicar` para
     gerenciadas = str(hashes.get("gerenciadas") or GERENCIADAS)
     if os.path.lexists(gerenciadas) and "claude-code-gerenciado" not in _objeto(hashes.get("arvores")):
         problemas.append(f"{gerenciadas} (managed settings, acima do perfil) apareceu depois do preparo: confira o "
@@ -4345,8 +4575,22 @@ def _entregar(texto: str, saida) -> None:
         sys.stdout.write(texto)
 
 
+def _escape_json(c: str) -> str:
+    """O caractere como escape do JSON (barra, u e quatro dígitos; acima de U+FFFF, o par substituto)."""
+    n = ord(c)
+    if n < 0x10000:
+        return "\\u%04x" % n
+    n -= 0x10000
+    return "\\u%04x\\u%04x" % (0xD800 + (n >> 10), 0xDC00 + (n & 0x3FF))
+
+
 def _imprimir(dados) -> None:
-    print(json.dumps(dados, ensure_ascii=False, default=str))
+    """O JSON da saída com acento legível e sem o que não se imprime: o `json` escapa só o C0, e nome de pasta ou de
+    arquivo do projeto (`neutralizar` e `nao_registraveis` do `aninhadas`) pode trazer direção do texto, C1, DEL ou
+    substituto solto. Esses saem como escape do próprio JSON; quem lê de volta tem o mesmo valor (revisão s-pequenos
+    r1-2 B1)."""
+    texto = json.dumps(dados, ensure_ascii=False, default=str)
+    print("".join(c if c.isprintable() else _escape_json(c) for c in texto))
 
 
 def fundacao_que_contem(arquivo) -> Path | None:
@@ -4378,12 +4622,16 @@ def recusa_de_dentro_de_projects(a, arquivo=__file__) -> str | None:
     contra_ela = a.cmd in ("instalar-projeto", "registrar-projeto") and _mesma_pasta(a.raiz, fundacao)
     if not (_e_root() or contra_ela):
         return None
+    # 1.7.12 (R2.8, item 6): o preparo e o ensaio do canário rodam de lugares diferentes, e a mensagem diz os dois
     return (f"este preparo_host.py fica dentro de {fundacao.as_posix()}/projects/, pasta que as sessões dos projetos "
-            "gravam: ele não roda daqui (nada foi alterado). Rode o da skill instalada, com o comando do modelo da "
-            "skill (nunca o de uma cópia que a sessão mostrou ou guardou num projeto): no Ubuntu, python3 /mnt/c/Users/<usuario>"
-            "/.claude/skills/fundacao-ia-multiprojetos/assets/host/preparo_host.py (troque <usuario> pelo seu "
-            "usuário do Windows); no "
-            "Windows, %USERPROFILE%\\.claude\\skills\\fundacao-ia-multiprojetos\\assets\\host\\preparo_host.py")
+            "gravam: ele não roda daqui (nada foi alterado). O preparo roda da skill instalada, com o comando do modelo "
+            "da skill (nunca o de uma cópia que a sessão mostrou ou guardou num projeto): no Ubuntu, python3 "
+            "/mnt/c/Users/<usuario>/.claude/skills/fundacao-ia-multiprojetos/assets/host/preparo_host.py (troque "
+            "<usuario> pelo seu usuário do Windows); no Windows, "
+            "%USERPROFILE%\\.claude\\skills\\fundacao-ia-multiprojetos\\assets\\host\\preparo_host.py. Rode o preparo "
+            "logo depois de instalar a skill, com as sessões fechadas. O ensaio do canário é outro programa e roda da "
+            "cópia protegida que o preparo grava, de dono root: /etc/fundacao-ia/skill/<versão>-<sha12>/ (nunca da skill "
+            "do perfil do Windows nem de uma cópia dentro da raiz)")
 
 
 def _parametros_confiaveis(a, area: Path) -> tuple[dict, list]:

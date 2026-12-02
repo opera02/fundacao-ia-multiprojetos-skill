@@ -4,9 +4,10 @@ chama `conferir_markdown` para cada Markdown do plugin.
 
 - Texto, em todo Markdown (também README, LICENSE e CHANGELOG da raiz): UTF-8; a marca U+FEFF (BOM) só no começo, onde
   é tirada antes do cabeçalho, como a leitura do cabeçalho do Claude Code 2.1.302 faz; fora do começo ela é caractere
-  invisível e recusa (emenda E8); sem controle, direção, CR sozinho, U+2028 nem U+2029, que esconderiam linhas de um
-  leitor que só quebra no LF, e sem contexto dinâmico (`` !`comando` `` e cerca de crases ou tils seguida de `!`, em
-  qualquer ponto), que roda um comando quando a skill ou o comando carrega (emenda E4).
+  invisível e recusa (emenda E8); sem controle, marca de direção (U+202A a U+202E, U+2066 a U+2069; não U+200E,
+  U+200F nem U+061C), etiqueta (U+E0000 a U+E007F), CR sozinho, U+2028 nem U+2029, que esconderiam linhas de um
+  leitor que só quebra no LF, e sem contexto dinâmico (`` !`comando` `` e cerca de crases ou tils seguida de `!`,
+  em qualquer ponto), que roda um comando quando a skill ou o comando carrega (emenda E4).
 - Cabeçalho, nos Markdown de skills/, agents/ e commands/ (também os de apoio): só as chaves de primeiro nível da lista
   positiva do tipo (CHAVES_DO_FRONTMATTER, conferida na documentação do Claude Code em 31/10/2026:
   code.claude.com/docs/en/skills e /sub-agents); `hooks` e `mcpServers` em qualquer nível, num valor ou numa chave
@@ -25,8 +26,8 @@ chama `conferir_markdown` para cada Markdown do plugin.
   (revisão da integração, rodada 2). Limite da regra, que só lê o arquivo: o argumento preenchido na invocação
   ($ARGUMENTS) pode trazer uma menção inteira, que o Claude Code colhe do texto já expandido; ali vale a negação de
   leitura do perfil (reconferência da integração, rodada 2).
-- A licença da raiz que não é Markdown (LICENSE, LICENSE.txt): texto UTF-8, sem controle, direção, CR sozinho, U+2028
-  nem U+2029 (`conferir_texto`; a regra do plugin_candidato), o que recusa também a mágica binária de um binfmt.
+- A licença da raiz que não é Markdown (LICENSE, LICENSE.txt): texto UTF-8, sem controle, marca de direção, CR
+  sozinho, U+2028 nem U+2029 (`conferir_texto`, a regra do plugin_candidato): recusa a mágica binária de um binfmt.
 """
 
 from __future__ import annotations
@@ -54,10 +55,10 @@ _CHAVE_DE_PRIMEIRO_NIVEL = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t].*)?")
 # o 2.1.302 roda /```!\s*\n?.../g e /(?<=^|\s)!`.../gm). A cerca só casa onde a sequência começa (o lookbehind), para
 # uma linha longa de crases não ser varrida a cada posição (tempo quadrático num arquivo de 1 MiB).
 _CONTEXTO_DINAMICO = re.compile(r"!`|(?<!`)`{3,}[ \t]*!|(?<!~)~{3,}[ \t]*!")
-# Controle e direção: o CONTROLE do scripts/plugin_candidato.py (emenda E4; reconferência do pacote, 01/11/2026). Pega
-# também o FF, o VT, o NEL e os separadores FS, GS e RS, em que str.splitlines (e um YAML) quebra a linha: um FF antes
-# de '---' fecharia o cabeçalho aqui e esconderia o resto. Ficam de fora o tab, o LF e o CR (o do CRLF; o CR sozinho é
-# o _QUEBRA_ESCONDIDA, abaixo).
+# Controle e marcas de direção: o CONTROLE do scripts/plugin_candidato.py (emenda E4; reconferência do pacote, 01/11).
+# De direção, só U+202A a U+202E, U+2066 a U+2069 e as etiquetas U+E0000 a U+E007F: U+200E, U+200F e U+061C NÃO (1.7.12,
+# H04; apertar é decisão à parte). Pega também FF, VT, NEL, FS, GS e RS, em que str.splitlines (e um YAML) quebra a
+# linha (um FF antes de '---' fecharia o cabeçalho aqui). Fora: tab, LF e o CR do CRLF (CR sozinho: _QUEBRA_ESCONDIDA).
 _CONTROLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\U0000202a-\U0000202e\U00002066-\U00002069"
                        "\U000e0000-\U000e007f]")
 # CR sozinho e os separadores de linha do Unicode (emenda E4): o YAML 1.2 lê o CR sozinho como quebra, e o 1.1 lê
@@ -81,14 +82,15 @@ SO_PELA_FICHA = ("bash", "powershell", "pwsh", "shell", "killshell", "killbash",
 # varreduras dele, abaixo, rodam à parte. A varredura é linear: a forma entre aspas para na aspa seguinte, que a próxima
 # menção entre aspas sempre traz.
 REFERENCIA = re.compile(r"(?<![\w.@/\\-])@(?:\"([^\"]+)\"|'([^']+)'|(\S+))")
-# A leitura das menções no Claude Code 2.1.302 (lida no binário em 01/11/2026: as funções yJr e KIn), com duas
-# varreduras independentes: (1) a forma entre aspas duplas, `(^|[\s。、？！])@"([^"]+)"`, que cruza quebra de linha; (2)
-# cada trecho sem espaço (`[^\s]+`), com a primeira '@' do começo dele ou logo depois de 。、？！, até o fim do trecho
-# sem os caracteres do fim que não são [0-9A-Za-z_]. Aspas simples não têm tratamento lá. O \s é o do JavaScript
-# (_ESPACO_JS: com o U+FEFF; sem o FS, o GS, o RS, o US e o NEL, que o \s do Python tem).
+# A leitura das menções no Claude Code 2.1.302 (lida em 01/11/2026 no binário do Linux: yJr e KIn são nomes minificados
+# dele; o do Windows usa outros), com duas varreduras independentes: (1) a forma entre aspas duplas,
+# `(^|[\s。、？！])@"([^"]+)"`, que cruza quebra de linha; (2) cada trecho sem espaço (`[^\s]+`), com a primeira '@' do
+# começo dele ou logo depois de 。、？！, até o fim do trecho sem os caracteres do fim que não são [0-9A-Za-z_]. Aspas
+# simples não têm tratamento lá. O \s é o do JavaScript (_ESPACO_JS: com o U+FEFF; sem o FS, o GS, o RS, o US e o NEL,
+# que o \s do Python tem).
 _ESPACO_JS = ("\t\n\x0b\x0c\r \xa0\U00001680\U00002000-\U0000200a\U00002028\U00002029"
               "\U0000202f\U0000205f\U00003000\U0000feff")
-_DEPOIS_DE = "\U00003002\U00003001\U0000ff1f\U0000ff01"  # os de FAe no 2.1.302
+_DEPOIS_DE = "\U00003002\U00003001\U0000ff1f\U0000ff01"  # os de FAe (nome do binário do Linux 2.1.302)
 _ENTRE_ASPAS = re.compile(f'(?<![^{_ESPACO_JS}{_DEPOIS_DE}])@"([^"]+)"')
 _TRECHO = re.compile(f"[^{_ESPACO_JS}]+")
 _FIM_SEM_PALAVRA = re.compile(r"[^0-9A-Za-z_]*")  # casado no trecho invertido: linear
@@ -247,8 +249,9 @@ def _conteudo(rel: str, dados: bytes, erro) -> str | None:
         erro(rel, "contexto dinâmico (!`comando` ou cerca de crases/tils seguida de !): roda um comando quando a skill "
                   "ou o comando carrega, sem pedido do modelo: só na 1.7.11", "1.7.11")
     if _CONTROLE.search(texto) or _QUEBRA_ESCONDIDA.search(texto):
-        erro(rel, "caractere de controle ou de direção, CR sozinho, U+2028 ou U+2029 no Markdown do plugin: o YAML do "
-                  "Claude Code veria linhas que esta conferência não vê (use LF ou CRLF): só na 1.7.11", "1.7.11")
+        erro(rel, "caractere de controle, marca de direção ou etiqueta (U+202A a U+202E, U+2066 a U+2069, U+E0000 a "
+                  "U+E007F), CR sozinho, U+2028 ou U+2029 no Markdown do plugin: o YAML do Claude Code veria linhas "
+                  "que esta conferência não vê (use LF ou CRLF): só na 1.7.11", "1.7.11")
         return None
     if BOM in texto:
         erro(rel, "U+FEFF (BOM) fora do começo do Markdown: caractere invisível que esconde texto do titular (só no "
@@ -268,8 +271,9 @@ def conferir_texto(rel: str, dados: bytes, erro) -> None:
         erro(rel, "a licença da raiz não é texto UTF-8")
         return
     if _CONTROLE.search(texto) or _QUEBRA_ESCONDIDA.search(texto):
-        erro(rel, "caractere de controle ou de direção, CR sozinho, U+2028 ou U+2029 na licença da raiz: pode esconder "
-                  "texto do titular (use LF ou CRLF)")
+        erro(rel, "caractere de controle, marca de direção ou etiqueta (U+202A a U+202E, U+2066 a U+2069, U+E0000 a "
+                  "U+E007F), CR sozinho, U+2028 ou U+2029 na licença da raiz: pode esconder texto do titular (use LF "
+                  "ou CRLF)")
 
 
 def conferir_python(rel: str, dados: bytes, erro) -> None:
@@ -288,8 +292,9 @@ def conferir_python(rel: str, dados: bytes, erro) -> None:
     elif dados.startswith((b"\x7fELF", b"MZ")):
         erro(rel, "script que começa como binário executável (ELF ou MZ)", "1.7.11")
     if _CONTROLE.search(texto) or _QUEBRA_ESCONDIDA.search(texto) or BOM in texto:
-        erro(rel, "caractere de controle ou de direção, CR sozinho, U+2028, U+2029 ou U+FEFF fora do começo no script: "
-                  "esconderia código de quem o lê")
+        erro(rel, "caractere de controle, marca de direção ou etiqueta (U+202A a U+202E, U+2066 a U+2069, U+E0000 a "
+                  "U+E007F), CR sozinho, U+2028, U+2029 ou U+FEFF fora do começo no script: esconderia código de quem "
+                  "o lê")
     for linha in texto.split("\n", 2)[:2]:
         achada = _CODIFICACAO.match(linha)
         if achada and achada.group(1).casefold().replace("_", "-") not in ("utf-8", "utf8"):
@@ -302,9 +307,10 @@ def _frontmatter(partes: tuple, texto: str, erro) -> None:
     âncora, mesclagem ou chave complexa; numa skill ou num comando, o valor de allowed-tools (item I16). Ele abre na
     primeira linha com conteúdo, no começo dela (sem recuo), que seja só `---` (`---yaml` e `  ---` recusam) e fecha SÓ
     numa linha cujo começo é `---` com, no máximo, espaço ou tab no fim (o `...` do YAML e um `---` recuado não encerram
-    a conferência); sem fechamento, recusa. O Claude Code 2.1.302, no hi com o Lk, fecha no primeiro `---` em qualquer
-    ponto (recuado ou no meio da linha); o cabeçalho que o kit confere vai até a primeira linha `---` e contém o dele:
-    mais estrito (reconferência da integração, rodada 2: o texto de antes dizia "leitor ancorado")."""
+    a conferência); sem fechamento, recusa. O Claude Code 2.1.302 (no binário do Linux: hi e Lk são nomes minificados
+    dele) fecha no primeiro `---` em qualquer ponto (recuado ou no meio da linha); o cabeçalho que o kit confere vai
+    até a primeira linha `---` e contém o dele: mais estrito (reconferência da integração, rodada 2: o texto de antes
+    dizia "leitor ancorado")."""
     rel, tipo = "/".join(partes), partes[0]
     linhas = texto.splitlines()  # recusados antes controle, CR sozinho, LS e PS: aqui só o LF e o CRLF quebram
     inicio = next((i for i, linha in enumerate(linhas) if linha.strip()), None)

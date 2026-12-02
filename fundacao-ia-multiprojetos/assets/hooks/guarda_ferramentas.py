@@ -25,6 +25,11 @@ só é lida na ferramenta de subagentes:
   Malformada (item sem `=`, nome sem uma `:`, ferramenta repetida, fora de uma lista curta de nomes, `Agent`, `Task`,
   `Skill`, `NotebookEdit`, `SubagentHandback` ou MCP, mais de 10 ferramentas ou 20 agentes): nenhum tipo de arquivo
   vale, e os embutidos seguem (falha fechada só no que é novo). O guarda não lê o arquivo do agente.
+- Sessão sem a ferramenta de subagentes (1.7.12, L1; F1 da revisão da 1.7.11.1): sem `Agent` nem `Task` na lista, o
+  evento que traz `agent_id` ou `agent_type` é negado em toda ferramenta, de qualquer tipo, o embutido inclusive: o
+  subagente nasceu por um caminho que a sessão não abriu (menção `@`, comando `/`, agente de pasta pulada). Fecha por
+  padrão; a sessão principal não muda (o evento dela não traz essas chaves). Se a menção e o comando chegam mesmo a este
+  hook com essas chaves é medida do canário.
 - Três travas valem para o evento que vem de um subagente (traz `agent_id` ou `agent_type`; na sessão principal não
   valem, porque um `cd` do Bash mudaria o `cwd` e travaria a sessão):
   1. `agent_type` tem de ser um tipo de TIPOS_DO_EVENTO (os embutidos) ou um agente de FUNDACAO_AGENTES; qualquer outro
@@ -48,8 +53,9 @@ só é lida na ferramenta de subagentes:
   que a ficha lista, separados por vírgula. PRESENTE (o perfil gerado a traz sempre, vazia sem a seção), só passa a
   ferramenta MCP cujo nome exato está nela: servidor liberado com ferramenta fora da lista, ferramenta nova ou renomeada,
   variável vazia ou malformada (item que não é `mcp__<servidor>__<ferramenta>` exato, repetido ou acima de 40) negam
-  toda MCP. Gravação ou consulta valem igual: o que decide é estar listada na ficha assinada. Ausente: o comportamento da
-  1.7.10 (servidor inteiro), que o preparo nunca gera e os invariantes do perfil recusam.
+  toda MCP. Gravação ou consulta valem igual: o que decide é estar listada na ficha assinada. Ausente (1.7.12, MS1):
+  nega toda MCP, como a vazia; antes valia o servidor inteiro (1.7.10). O preparo sempre a grava, e os invariantes do
+  perfil recusam o perfil sem ela: é defesa em camadas.
 - Qualquer outro nome é negado, inclusive ferramenta nova de uma versão do Claude Code (mensagens entre sessões,
   agendamentos, Artifact): o `--tools` fecha as conhecidas e este hook as que aparecerem (CRITICA-DESENHO, "ferramentas
   internas do Claude Code"; REESCOPO, item 5).
@@ -296,8 +302,14 @@ def decide(event: dict, env: dict) -> dict | None:
     if not ferramentas:
         return deny("lista de ferramentas da sessão ausente (FUNDACAO_FERRAMENTAS): tudo negado. Abra a sessão pelo "
                     "lançador do projeto, que define a lista junto com o --tools.")
+    subagente = "agent_id" in event or "agent_type" in event
+    if subagente and not ferramentas & AGENTE:  # 1.7.12, L1: a sessão abriu sem a ferramenta de subagentes
+        return deny(f"esta sessão abriu sem a ferramenta de subagentes (nem Agent nem Task em FUNDACAO_FERRAMENTAS): "
+                    f"toda ferramenta de subagente fica negada, '{_mostravel(nome)}' inclusive. O subagente nasceu por "
+                    "outro caminho (menção @, comando /, agente de pasta pulada). Faça o trabalho na sessão principal; "
+                    "se precisar de subagentes, peça ao titular.")
     agentes, bem_formada = agentes_de_arquivo(env.get("FUNDACAO_AGENTES"))
-    if "agent_id" in event or "agent_type" in event:  # evento de subagente: as travas do tipo, do cwd e do agente
+    if subagente:  # evento de subagente: as travas do tipo, do cwd e do agente
         negada = conferir_subagente(event, env, agentes, nome)
         if negada:
             return negada
@@ -309,14 +321,16 @@ def decide(event: dict, env: dict) -> dict | None:
             return deny(f"o servidor MCP '{_mostravel(servidor)}' não está liberado para este projeto "
                         "(FUNDACAO_MCP_PERMITIDAS). MCP de terceiro roda fora do sandbox: só abre com a ficha de "
                         "aberturas assinada pelo titular e a jaula (1.7.11).")
-        if CHAVE_MCP_FERRAMENTAS in env:  # lote L2: só as ferramentas que a ficha lista, pelo nome exato
-            liberadas, bem_formada = ferramentas_mcp_da_ficha(env[CHAVE_MCP_FERRAMENTAS])
-            if nome not in liberadas:
-                return deny(f"a ferramenta MCP '{_mostravel(nome)}' não está na lista da ficha de aberturas "
-                            f"({CHAVE_MCP_FERRAMENTAS}{'' if bem_formada else ', malformada: nenhuma MCP vale'}): só "
-                            "passam as ferramentas que a ficha assinada pelo titular lista pelo nome; ferramenta nova "
-                            "ou renomeada do servidor fica negada até a ficha nova. Se ela for necessária, peça ao "
-                            "titular.")
+        # Lote L2: só as ferramentas que a ficha lista, pelo nome exato. 1.7.12, MS1: sem a variável, nenhuma MCP.
+        texto = env.get(CHAVE_MCP_FERRAMENTAS)
+        liberadas, bem_formada = ferramentas_mcp_da_ficha(texto)
+        if nome not in liberadas:
+            defeito = (", ausente: nenhuma MCP vale" if texto is None
+                       else "" if bem_formada else ", malformada: nenhuma MCP vale")
+            return deny(f"a ferramenta MCP '{_mostravel(nome)}' não está na lista da ficha de aberturas "
+                        f"({CHAVE_MCP_FERRAMENTAS}{defeito}): só passam as ferramentas que a ficha assinada pelo "
+                        "titular lista pelo nome; ferramenta nova ou renomeada do servidor fica negada até a ficha "
+                        "nova. Se ela for necessária, peça ao titular.")
         return None
     if nome in AGENTE and ferramentas & AGENTE:
         return conferir_agente(event.get("tool_input"), agentes, bem_formada)

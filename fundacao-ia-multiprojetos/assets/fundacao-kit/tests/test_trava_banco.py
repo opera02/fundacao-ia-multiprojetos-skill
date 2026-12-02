@@ -13,6 +13,7 @@ import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 from helpers import FoundationTestCase
@@ -173,6 +174,94 @@ class TestAberturaDoBanco(TravaBancoCase):
         codigo, saida, erro = self.cli("status")
         self.assertEqual(codigo, 0, erro)
         self.assertIsNone(saida["projeto_travado"])
+
+
+class TestComandoComARaizConferida(TravaBancoCase):
+    """Ajuste 1.7.12 (revisão c-trava): a raiz que entra no comando mostrado ao titular passa pela mesma conferência do
+    `manutencao` (`cli_manutencao._citada`): raiz que o PowerShell ou o bash interpretaria entre aspas não vira comando."""
+
+    ESCRITA_A_MAO = "escreva-o à mão"
+
+    def comando(self, raiz) -> str:
+        return trava_banco._comando_destravar(Path(raiz) / "state")
+
+    def test_raiz_comum_continua_entre_aspas_duplas(self):
+        raiz = Path("E:/Raiz de exemplo")  # no Windows vira E:\Raiz de exemplo: o comando leva o texto do Path
+        self.assertEqual(self.comando(raiz), f'python -m fundacao --raiz "{raiz}" banco destravar --confirmar')
+
+    def test_raiz_que_nao_pode_ser_citada_nao_vira_comando(self):
+        raizes = ["E:/a$b", "E:/a`b", "E:/a!b", 'E:/a"b', "E:/a" + chr(0x201C) + "b", "E:/a" + chr(0x201E) + "b",
+                  "E:/a" + chr(1) + "b"]  # a barra dobrada ou no fim some no Path: ela é do `_citada`
+        for raiz in raizes:
+            with self.subTest(raiz=raiz):
+                comando = self.comando(raiz)
+                self.assertNotIn("python -m fundacao", comando)
+                self.assertNotIn("--confirmar", comando)
+                self.assertIn(self.ESCRITA_A_MAO, comando)
+
+    def test_o_banco_e_o_manutencao_citam_a_raiz_do_mesmo_jeito(self):
+        from fundacao import cli_manutencao
+        for raiz in ("E:/Raiz de exemplo", "E:/a$b", 'E:/a"b', "E:/a!b", "E:/a" + chr(0x2018) + "b"):
+            with self.subTest(raiz=raiz):
+                citada = cli_manutencao._citada(Path(raiz))
+                self.assertEqual(citada is None, self.ESCRITA_A_MAO in self.comando(raiz))
+                if citada is not None:
+                    self.assertIn(f"--raiz {citada} banco destravar", self.comando(raiz))
+
+    def test_marcador_em_raiz_com_dolar_recusa_e_mostra_sem_comando_pronto(self):
+        estado = self.root / "raiz$x" / "state"
+        estado.mkdir(parents=True)
+        (estado / trava_banco.MARCADOR).write_text(json.dumps(dados_do_marcador(OUTRO, trava_banco.VIVO_S + 5)),
+                                                   encoding="utf-8")
+        with self.assertRaises(trava_banco.BancoTravado) as ctx:
+            trava_banco.conferir(estado)
+        self.assertNotIn("python -m fundacao", str(ctx.exception))
+        self.assertIn(self.ESCRITA_A_MAO, str(ctx.exception))
+        r = trava_banco.descrever(estado)
+        self.assertNotIn("python -m fundacao", r["para_o_titular"] + r["o_que_fazer"])
+        self.assertIn(self.ESCRITA_A_MAO, r["o_que_fazer"])
+
+
+class TestFraseDaRaizQueNaoSeCita(TravaBancoCase):
+    """Revisão c-ajustes, rodada 1 (defeito 2): com raiz que não se cita, a frase que o titular lê tem forma própria: não
+    cola a explicação onde a frase espera o comando ("tira com: a raiz tem caractere ...")."""
+
+    RAIZ_RUIM = Path("E:/raiz$x")
+    PELO_COMANDO = "pelo comando `banco destravar --confirmar`"
+
+    def conferir_frase(self, texto: str):
+        self.assertIn(self.PELO_COMANDO, texto)
+        self.assertIn("escreva-o à mão", texto)
+        self.assertNotIn("python -m fundacao", texto)
+        self.assertFalse("com: a raiz" in texto, "a explicação não pode vir no lugar do comando: " + texto[:200])
+
+    def test_frases_do_o_que_fazer_cobrem_os_cinco_casos(self):
+        estado, marcador = self.RAIZ_RUIM / "state", dados_do_marcador(OUTRO, trava_banco.VIVO_S + 5)
+        casos = {"sem medida": None,
+                 "wsl nao medido": {"medido": False, "motivo": "o wsl.exe não respondeu"},
+                 "wsl ligado": {"medido": True, "em_execucao": ["Ubuntu"], "registradas": ["Ubuntu"]}}
+        for nome, wsl in casos.items():
+            with self.subTest(caso=nome):
+                self.conferir_frase(trava_banco._o_que_fazer(estado, marcador, "velho", wsl, None))
+        fechado = {"medido": True, "em_execucao": [], "registradas": ["Ubuntu"]}
+        for pode in (True, False):
+            with self.subTest(caso="wsl fechado", pode=pode), mock.patch.object(
+                    trava_banco, "avaliar_liberacao", return_value={"pode": pode, "motivo": "motivo de exemplo"}):
+                self.conferir_frase(trava_banco._o_que_fazer(estado, marcador, "velho", fechado, None))
+
+    def test_recusa_do_marcador_velho_e_do_ilegivel_usa_a_frase_propria(self):
+        estado = self.RAIZ_RUIM / "state"
+        for nome, marcador in (("velho", dados_do_marcador(OUTRO, trava_banco.VIVO_S + 5)),
+                               ("ilegivel", {"ilegivel": "não é JSON"})):
+            with self.subTest(marcador=nome):
+                self.conferir_frase(str(trava_banco._recusa(estado, marcador, trava_banco.lado_desta_maquina(), None)))
+
+    def test_raiz_comum_continua_com_o_comando_pronto(self):
+        raiz = Path("E:/Raiz de exemplo")
+        texto = trava_banco._o_que_fazer(raiz / "state", dados_do_marcador(OUTRO, trava_banco.VIVO_S + 5), "velho", None,
+                                         None)
+        self.assertIn(f'com: python -m fundacao --raiz "{raiz}" banco destravar --confirmar', texto)
+        self.assertNotIn("escreva-o à mão", texto)
 
 
 class TestDestravar(TravaBancoCase):

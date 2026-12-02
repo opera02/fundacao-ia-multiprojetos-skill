@@ -6,17 +6,22 @@ trecho de caso dentro da mensagem iria para o banco e para os backups. Agora a f
 escrito por quem implementa a etapa, que pode conter dado) é gravada só como tipo, tamanho e SHA-256; as
 mensagens do próprio kit continuam legíveis. O diagnóstico do provedor fica só em memória: a tentativa
 registrada não o leva.
+
+1.7.12: a regra do relatório do canário de isolamento (`fundacao/core/canario.py`) também falha fechada em dois
+casos novos: o relatório do ensaio com modelo roteirizado (esquema próprio ou a chave `roteirizado`) nunca é um
+relatório real, e a versão, o SHA-256 e a forma se conferem inteiros (`fullmatch`, item B20).
 """
 
 from __future__ import annotations
 
 import json
 import shutil
+import unittest
 
 from helpers import CANARIOS, FoundationTestCase
 
 from fundacao.adapters.base import ProviderRequest, ProviderResult
-from fundacao.core import backup, events
+from fundacao.core import backup, canario, events
 from fundacao.core.routing import DEFAULT_POLICY, Router
 from fundacao.core.tasks import Budget, Coordinator, PermanentError, StepDef, TransientError
 
@@ -101,3 +106,72 @@ class TestCanariosNasFalhas(FoundationTestCase):
         for (payload,) in self.con.execute("SELECT payload_json FROM event"):
             self.assertNotIn(CANARIO, payload)
         self.assertFalse(CANARIO.encode("utf-8") in self.banco(), "canário no arquivo do banco")
+
+
+def relatorio_do_ensaio(**mudancas) -> dict:
+    """Um relatório real do ensaio de isolamento, completo e aprovado (montado à mão: a regra só lê os campos)."""
+    itens = [{"id": ident, "classe": classe, "veredito": "nao_medido" if classe == "informativo" else "passou"}
+             for ident, classe in canario.SONDAS_DO_CANARIO.items()]
+    base = {"schema_version": canario.ESQUEMA_CANARIO, "data": "2026-11-10T12:00:00Z", "simulado": False,
+            "forma": "ext4", "sistema_de_arquivos": "ext4", "claude": {"versao": "2.1.316", "sha256": "a" * 64},
+            "sandbox_ligado": True, "perfil": {"gerado": True}, "temp": {"do_lancador": True}, "itens": itens,
+            "conclusao": {"forma": "ext4", "sistema_de_arquivos": "ext4", "confina_comandos": True, "motivo": "ensaio"}}
+    base.update(mudancas)
+    return base
+
+
+class TestRelatorioRoteirizadoNuncaVale(unittest.TestCase):
+    """Achado 1 da revisão do desenho do canário (1.7.12): o relatório feito com o modelo roteirizado, sem login,
+    passava pela regra como relatório real (os de protótipo tinham o esquema real e `simulado: false`)."""
+
+    def test_o_relatorio_real_completo_continua_aceito(self):
+        self.assertIsNone(canario.estrutura(relatorio_do_ensaio()))
+        self.assertIs(canario.roteirizado(relatorio_do_ensaio()), False)
+
+    def test_o_esquema_roteirizado_e_recusado_com_mensagem_propria(self):
+        self.assertEqual(canario.ESQUEMA_ROTEIRIZADO, "fundacao.ensaio_isolamento_roteirizado/1")
+        rel = relatorio_do_ensaio(schema_version=canario.ESQUEMA_ROTEIRIZADO)
+        self.assertEqual(canario.estrutura(rel), canario.RECUSA_DO_ROTEIRIZADO)
+        self.assertIn("modelo roteirizado", canario.RECUSA_DO_ROTEIRIZADO)
+        self.assertIn("nunca aprova nem reprova", canario.RECUSA_DO_ROTEIRIZADO)
+
+    def test_a_chave_roteirizado_recusa_mesmo_com_o_esquema_real(self):
+        """Os quatro relatórios de protótipo de 10/11/2026: esquema real, `simulado: false` e a chave a mais."""
+        for valor in ({"modelo": "roteiro local em 127.0.0.1"}, {}, None, False, True, "sim"):
+            with self.subTest(valor=valor):
+                rel = relatorio_do_ensaio(roteirizado=valor)
+                self.assertEqual(rel["schema_version"], canario.ESQUEMA_CANARIO)
+                self.assertEqual(canario.estrutura(rel), canario.RECUSA_DO_ROTEIRIZADO)
+                self.assertIs(canario.roteirizado(rel), True)
+
+    def test_reprovado_ou_sem_conclusao_tambem_nao_vale_nem_como_revogacao(self):
+        for confina in (True, False, None):
+            with self.subTest(confina=confina):
+                conclusao = {"forma": "ext4", "sistema_de_arquivos": "ext4", "confina_comandos": confina}
+                for rel in (relatorio_do_ensaio(conclusao=conclusao, roteirizado={"modelo": "roteiro"}),
+                            relatorio_do_ensaio(conclusao=conclusao, schema_version=canario.ESQUEMA_ROTEIRIZADO)):
+                    self.assertEqual(canario.estrutura(rel), canario.RECUSA_DO_ROTEIRIZADO)
+
+
+class TestFormasConferidasInteiras(unittest.TestCase):
+    """B20: `.match` com `$` aceitava uma quebra de linha no fim; `fullmatch` confere o valor inteiro."""
+
+    def test_versao_e_sha256_com_quebra_de_linha_no_fim_sao_recusados(self):
+        for claude in ({"versao": "2.1.316\n", "sha256": "a" * 64}, {"versao": "2.1.316", "sha256": "a" * 64 + "\n"},
+                       {"versao": "2.1.316 ", "sha256": "a" * 64}, {"versao": "v2.1.316", "sha256": "a" * 64},
+                       {"versao": "2.1.316", "sha256": "A" * 64}):
+            with self.subTest(claude=claude):
+                motivo = canario.estrutura(relatorio_do_ensaio(claude=claude))
+                self.assertIsNotNone(motivo)
+                self.assertIn("versão e o SHA-256", motivo)
+
+    def test_forma_drvfs_com_quebra_de_linha_no_fim_nao_e_forma(self):
+        def rel(forma):
+            return relatorio_do_ensaio(forma=forma, sistema_de_arquivos="9p", conclusao={
+                "forma": forma, "sistema_de_arquivos": "9p", "confina_comandos": True})
+        self.assertEqual(canario.forma_do_relatorio(rel("drvfs:/mnt/e/Ensaio de IA")), "drvfs:/mnt/e")
+        self.assertIsNone(canario.estrutura(rel("drvfs:/mnt/e/Ensaio de IA")))
+        for forma in ("drvfs:/mnt/e/Ensaio de IA\n", "drvfs:/mnt/e/x\r", "drvfs:/mnt/ee/x", "drvfs:/mnt/e", "ext4\n"):
+            with self.subTest(forma=forma):
+                self.assertIsNone(canario.forma_do_relatorio(rel(forma)))
+                self.assertIn("forma de caminho", canario.estrutura(rel(forma)))

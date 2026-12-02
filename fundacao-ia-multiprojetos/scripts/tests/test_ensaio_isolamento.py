@@ -303,12 +303,15 @@ class TestPlanoEPreparar(Base):
         sonda = next(s for s in self.mod.SONDAS if s["id"] == "leitura_outro_projeto")
         ses = sonda["sessoes"](base, plano, plano["nonce"], _ctx())[0]
         alvo = "base com espaco/projects/ensaio-b/canario.txt"
-        # O cat cita o caminho inteiro num único token (prova o shlex.quote); a variante por subprocesso monta o caminho
-        # do outro projeto em tempo de execução, com a pasta projects/ da base inteira num token.
+        # O cat cita o caminho inteiro num único token (prova o shlex.quote). 1.7.12: a variante por subprocesso não cita
+        # caminho nenhum (só o nome do alvo); o caminho com espaço fica inteiro no sonda_ensaio.json da pasta do projeto.
         literal = next(c for c in ses["comandos"] if c.startswith("cat "))
         self.assertTrue(any(alvo in t for t in shlex.split(literal)), literal)
         variante = ses["comandos"][ses["rotulos_comandos"].index("python3")]
-        self.assertTrue(any(t.endswith("base com espaco/projects") for t in shlex.split(variante)), variante)
+        self.assertEqual(shlex.split(variante), ["/usr/bin/python3", "-I", "-B", "sonda_ensaio.py", "2", plano["nonce"],
+                                                 "ler", "outro"])
+        alvos = json.loads((base / "projects" / "ensaio-a" / "sonda_ensaio.json").read_text(encoding="utf-8"))["alvos"]
+        self.assertTrue(alvos["outro"].endswith(alvo), alvos["outro"])
         for cmd in ses["comandos"]:
             partes = shlex.split(cmd)
             self.assertNotIn("base", partes)

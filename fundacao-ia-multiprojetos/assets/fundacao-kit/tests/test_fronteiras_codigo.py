@@ -36,7 +36,9 @@ LIMITE, FOLGA = 350, 30
 # 1.7.3 (backup.py 882 -> 816, decisoes.py 786 -> 741).
 # 1.7.7: com a saída do executor para core/processo.py, adapters/cli.py ficou abaixo de 350 linhas e saiu da lista.
 # 1.7.10 (revisão de segurança, KITCOPIA): a política de backup saiu para core/regras_da_copia.py (backup.py 816 -> 796).
-TETO = {"fundacao/__main__.py": 352, "fundacao/core/backup.py": 796,
+# 1.7.12: o comando `rota` saiu do __main__.py para cli_rotas.py (352 -> 330 linhas): o __main__.py voltou ao limite
+# de 350 e saiu da lista.
+TETO = {"fundacao/core/backup.py": 796,
         "fundacao/core/decisoes.py": 741, "fundacao/core/knowledge.py": 442, "fundacao/core/memory.py": 560,
         "fundacao/core/tasks.py": 803}
 

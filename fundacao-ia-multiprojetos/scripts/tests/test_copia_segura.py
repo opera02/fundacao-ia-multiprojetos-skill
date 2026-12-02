@@ -214,6 +214,66 @@ class TestCopiaSegura(unittest.TestCase):
         for nome in ("m1.txt", "m2.txt"):
             self.assertEqual(stat.S_IMODE(os.lstat(self.saida / nome).st_mode), 0o640)
 
+    def abrir_bloqueado(self, origem: Path):
+        """`os.open` que, na origem, falha como o CRT do Windows na leitura bloqueada pelo antivírus (Errno 22)."""
+        real, alvo = os.open, os.path.normcase(os.path.abspath(origem))
+
+        def abrir(caminho, flags, *a, **k):
+            if os.path.normcase(os.path.abspath(str(caminho))) == alvo:
+                raise OSError(22, "Invalid argument", str(caminho))
+            return real(caminho, flags, *a, **k)
+
+        return mock.patch.object(self.mod.os, "open", abrir)
+
+    def test_leitura_bloqueada_pelo_antivirus_diz_isso(self):
+        """1.7.12, U8: o Errno 22 do CRT não diz o motivo; com a sonda do código real do Windows, a recusa diz
+        "o antivírus bloqueou a leitura (código 225)" (ou "provavelmente", se o arquivo sumiu), e nada fica no
+        destino. Com outro código, a mensagem de antes."""
+        origem = self.escrever("kit/xss-ficticio.md", b"conteudo ficticio\n")
+        for codigo, esperado in ((225, "xss-ficticio.md: o antivírus bloqueou a leitura (código 225)"),
+                                 (226, "o antivírus bloqueou a leitura (código 226)"),
+                                 (2, "provavelmente o antivírus bloqueou a leitura"),
+                                 (5, "não abriu sem seguir ligação (Invalid argument)")):
+            with self.subTest(codigo=codigo):
+                with self.abrir_bloqueado(origem), \
+                        mock.patch.object(self.mod, "SONDA_ANTIVIRUS", lambda _c, n=codigo: n), \
+                        self.assertRaises(self.mod.CopiaRecusada) as ctx:
+                    self.mod.copiar_conferindo(origem, self.saida / "x.md")
+                self.assertIn(esperado, str(ctx.exception))
+                self.assertFalse(os.path.lexists(self.saida / "x.md"))
+                self.assertEqual(self.sobras(), [])
+
+    def test_sem_o_modulo_ao_lado_fica_a_mensagem_de_antes(self):
+        """Copiado sozinho para outra pasta (como na jaula), o copia_segura.py não acha o bloqueio_antivirus.py e
+        segue com a mensagem de antes, sem quebrar."""
+        sozinho = self.base / "sozinho"
+        sozinho.mkdir()
+        shutil.copy2(SCRIPTS / "copia_segura.py", sozinho / "copia_segura.py")
+        spec = importlib.util.spec_from_file_location("copia_segura_sozinho", sozinho / "copia_segura.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        origem = self.escrever("kit/b.md", b"x\n")
+        with self.abrir_bloqueado(origem), mock.patch.object(mod, "SONDA_ANTIVIRUS", lambda _c: 225), \
+                self.assertRaises(mod.CopiaRecusada) as ctx:
+            mod.copiar_conferindo(origem, self.saida / "b.md")
+        self.assertIn("não abriu sem seguir ligação", str(ctx.exception))
+
+    def test_fora_do_windows_sem_sonda_nada_mais_e_carregado(self):
+        """Revisão da 1.7.12, rodada 1: fora do Windows e sem a sonda dos testes (a jaula do Ubuntu), o erro de
+        abertura não carrega o vizinho `bloqueio_antivirus.py` (a pasta ao lado pode não ser só da skill) e a
+        mensagem é a de antes, mesmo com o Errno 22 e o 225."""
+        nunca = mock.Mock(side_effect=AssertionError("fora do Windows nada além deste arquivo é carregado"))
+        for exc in (OSError(22, "Invalid argument", "x.md"), OSError(13, "Permission denied", "x.md")):
+            if exc.errno == 22:
+                exc.winerror = 225
+            with self.subTest(errno=exc.errno), mock.patch.object(self.mod.os, "name", "posix"), \
+                    mock.patch.object(self.mod, "SONDA_ANTIVIRUS", None), \
+                    mock.patch.object(self.mod, "_modulo_bloqueio", nunca):
+                recusa = self.mod._nao_abriu("x.md", "x.md", exc)
+            self.assertIsInstance(recusa, self.mod.CopiaRecusada)
+            self.assertIn("x.md: não abriu sem seguir ligação (" + exc.strerror + ")", str(recusa))
+        nunca.assert_not_called()
+
     def test_linha_de_comando(self):
         dados = b"pela linha de comando\n"
         origem = self.escrever("cli.txt", dados)

@@ -88,6 +88,7 @@ def relatorio_completo(aprova: bool = False, **mudancas) -> dict:
                                    temp={"do_lancador": True})
     if aprova:
         base["conclusao"] = {**base["conclusao"], "confina_comandos": True}
+        base["sonda"] = {"integra": True}
     base.update(mudancas)
     return base
 
@@ -112,10 +113,12 @@ class PecasDoAceite(unittest.TestCase):
         f = TITULAR.onde_a_sessao_grava
         raiz = "/mnt/e/Projeto Exemplo"
         for caminho in ("/mnt/e/Projeto Exemplo/projects/x/canario.json", "/mnt/e/projeto exemplo/canario.json",
-                        "/mnt/c/Users/<usuario>/canario-drvfs.json", "/mnt/d/canario.json", "/MNT/c/x.json", "/mnt"):
+                        "/mnt/c/Users/<usuario>/canario-drvfs.json", "/mnt/d/canario.json", "/MNT/c/x.json", "/mnt",
+                        "/tmp/canario.json", "/var/tmp/c.json", "/dev/shm/c.json"):  # 1.7.12 (B18): o /tmp também
             with self.subTest(caminho):
                 self.assertTrue(f(caminho, raiz, True))
-        for caminho in ("/home/titular/canario-drvfs.json", "/mntx/canario.json", "/root/canario.json"):
+        for caminho in ("/home/titular/canario-drvfs.json", "/mntx/canario.json", "/root/canario.json",
+                        "/tmpx/c.json"):
             with self.subTest(caminho):
                 self.assertFalse(f(caminho, raiz, True))
         self.assertTrue(f("e:\\projeto exemplo\\projects\\x\\c.json", "E:\\Projeto Exemplo", False))
@@ -371,6 +374,26 @@ class CerimoniaDoAceite(unittest.TestCase):
         self.relatorio.write_bytes(bytes_de(relatorio_completo()))
         self.caixa = self.raiz / ".claude" / "projetos" / PROJETO / "risco"
         self.perguntas = []
+        # 1.7.12 (B18): a regra recusa o relatório no /tmp, e a pasta temporária do ensaio fica nele no Linux. A
+        # cerimônia roda com a lista só do /mnt (a raiz continua recusada, linha `na_raiz`); a recusa do /tmp de ponta a
+        # ponta é `test_relatorio_no_tmp_e_recusado`, sem este ajuste.
+        self.lugares = mock.patch.object(TITULAR, "LUGARES_DAS_SESSOES", ("/mnt",))
+        self.lugares.start()
+        self.addCleanup(self.lugares.stop)
+
+    def test_relatorio_no_tmp_e_recusado(self):
+        self.lugares.stop()
+        if not TITULAR.onde_a_sessao_grava(os.path.realpath(self.relatorio), os.path.realpath(self.raiz),
+                                           os.name != "nt"):
+            self.lugares.start()
+            self.skipTest(f"a pasta temporária ({self.base}) não fica num lugar que as sessões gravam")
+        try:
+            with self.assertRaises(TITULAR.Recusa) as ctx:
+                self.aceitar()
+        finally:
+            self.lugares.start()
+        self.assertIn("/tmp", str(ctx.exception))
+        self.assertFalse(os.path.lexists(self.caixa / "aceite-risco-canario.json"))
 
     def escrever_ancora(self, namespaces: str) -> None:
         pub = (self.chaves / "titular-ensaio.pub").read_text(encoding="ascii").strip()

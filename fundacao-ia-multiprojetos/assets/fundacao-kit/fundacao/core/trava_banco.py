@@ -38,6 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import wsl_estado
+from .comando_titular import SEM_COMANDO, citar_raiz
 from .contracts import FundacaoError, ValidationError
 from .wsl_estado import WSL_PRAZO_S
 
@@ -122,8 +123,25 @@ def situacao(marcador: dict | None, agora: datetime | None = None) -> str:
     return "vivo" if idade_s(marcador, agora) < VIVO_S else "velho"
 
 
+A_MAO = "pelo comando `banco destravar --confirmar`; " + SEM_COMANDO  # o motivo é o mesmo do `manutencao`
+
+
+def _comando(pasta: Path) -> str | None:
+    """O comando do titular, com a raiz conferida como a do `manutencao` (`comando_titular.citar_raiz`); None se a
+    raiz não pode ser citada com segurança."""
+    citada = citar_raiz(Path(pasta).parent)
+    return None if citada is None else f"python -m fundacao --raiz {citada} banco destravar --confirmar"
+
+
 def _comando_destravar(pasta: Path) -> str:
-    return f'python -m fundacao --raiz "{Path(pasta).parent}" banco destravar --confirmar'
+    """O comando para colar, ou, se a raiz não se cita, o texto de `manutencao` (o comando pronto ficou de fora)."""
+    return _comando(pasta) or SEM_COMANDO
+
+
+def _como_tirar(pasta: Path) -> str:
+    """O fim da frase "o titular tira o marcador ...": `com: <comando>`, ou a forma própria quando a raiz não se cita."""
+    comando = _comando(pasta)
+    return A_MAO if comando is None else f"com: {comando}"
 
 
 def wsl_em_execucao() -> dict:
@@ -200,7 +218,7 @@ def _recusa(pasta: Path, marcador: dict, lado: str, agora: datetime | None, nao_
     if s == "ilegivel":
         return BancoTravado(f"o marcador {arquivo} existe e não é legível ({marcador['ilegivel']}): o banco não abre "
                             "sem saber de que lado ele está em uso. Confira-o à mão; se nada usa o banco, o titular o "
-                            f"tira com: {_comando_destravar(pasta)}", situacao=s)
+                            f"tira {_como_tirar(pasta)}", situacao=s)
     detalhes = {k: marcador[k] for k in CAMPOS}
     idade = round(idade_s(marcador, agora) or 0)
     if s == "vivo":
@@ -211,8 +229,8 @@ def _recusa(pasta: Path, marcador: dict, lado: str, agora: datetime | None, nao_
     extra = {"nao_tirado_sozinho": nao_tirado} if nao_tirado else {}
     sufixo = f" (não saiu sozinho: {nao_tirado})" if nao_tirado else ""
     return BancoTravado(f"há um marcador antigo do {marcador['lado']} (host {marcador['host']}, sem renovação há "
-                        f"{idade} s): se nada usa o banco lá — feche as sessões e confira —, o titular o tira com: "
-                        f"{_comando_destravar(pasta)}{sufixo}", situacao=s, **detalhes, **extra)
+                        f"{idade} s): se nada usa o banco lá — feche as sessões e confira —, o titular o tira "
+                        f"{_como_tirar(pasta)}{sufixo}", situacao=s, **detalhes, **extra)
 
 
 def conferir(pasta, *, lado: str | None = None, agora: datetime | None = None,
@@ -273,22 +291,22 @@ def descrever(pasta, agora: datetime | None = None) -> dict:
 
 def _o_que_fazer(pasta: Path, marcador: dict, s: str, wsl: dict | None, agora: datetime | None) -> str:
     """Frase em português simples para o titular (marcador velho ou ilegível)."""
-    comando = _comando_destravar(pasta)
+    como = _como_tirar(pasta)  # "com: <comando>", ou a forma própria da raiz que não se cita
     if wsl is None:
-        return ("Confira se alguma sessão do Ubuntu usa o banco; se nenhuma usa, tire o marcador com: " + comando)
+        return "Confira se alguma sessão do Ubuntu usa o banco; se nenhuma usa, tire o marcador " + como
     if not wsl["medido"]:
         return (f"Não deu para ver se o Ubuntu está ligado ({wsl['motivo']}). Feche o Ubuntu (wsl --shutdown) e, só "
-                f"depois, tire o marcador com: {comando}")
+                f"depois, tire o marcador {como}")
     if wsl["em_execucao"]:
         return ("O Ubuntu está ligado (" + ", ".join(wsl["em_execucao"]) + "): feche as sessões de projeto e depois o "
                 "Ubuntu (wsl --shutdown) antes de tirar o marcador. Com ele fechado, o marcador velho sai sozinho na "
-                f"próxima abertura do banco, ou com: {comando}")
+                f"próxima abertura do banco, ou {como}")
     plano = avaliar_liberacao(pasta, marcador, agora=agora, wsl=wsl)
     if plano["pode"]:
         return ("O Ubuntu está fechado e o marcador é velho e deste computador: ele sai sozinho na próxima abertura "
-                f"do banco (e fica registrado no histórico), ou agora com: {comando}")
+                f"do banco (e fica registrado no histórico), ou agora {como}")
     return (f"O Ubuntu deste computador está fechado, mas o marcador não sai sozinho ({plano['motivo']}). Se tem "
-            f"certeza de que nada usa o banco, tire-o com: {comando}")
+            f"certeza de que nada usa o banco, tire-o {como}")
 
 
 def destravar(pasta, *, confirmar: bool, agora: datetime | None = None) -> dict:

@@ -121,7 +121,8 @@ class TestConteudoEmTodoSistema(Fundacao, unittest.TestCase):
     """Revisão da integração, rodada 2: a conferência pelo conteúdo (#!, ELF ou MZ no começo) vale na sessão em todo
     sistema; só o bit depende da montagem. Antes, a sessão do Windows (e a do ext4) dava conforme a um candidato que o
     kit no Ubuntu, que é o do instalador do host lendo a raiz pela /mnt/<letra>, recusa "pelo conteúdo": o titular
-    assinaria uma ficha que o host não instala. A sessão pode ser mais estrita que o kit (emenda E4)."""
+    assinaria uma ficha que o host não instala. A sessão pode ser mais estrita que o kit (emenda E4); no Windows,
+    desde a 1.7.12, o kit também recusa."""
 
     SONDADOS = {"skills/ola/referencias/guia.md": "#!important: texto fictício que começa como script.\n",
                 "commands/resumo.md": "MZ-1000 é o modelo fictício do relatório.\n"}
@@ -138,9 +139,12 @@ class TestConteudoEmTodoSistema(Fundacao, unittest.TestCase):
             MOD.manifesto(pasta)
         self.assertIn("executável pelo conteúdo", str(ctx.exception))
         self.assertFalse(MOD.revisar(pasta)[1]["conforme"])
-        # O kit fora do DrvFs sem metadata (o Windows, o ext4 destes testes) aceita o mesmo candidato: a sessão é a
-        # mais estrita, e o kit lendo pela /mnt/<letra> (no Ubuntu) recusaria.
-        if os.name == "nt" or not MOD._sem_prova_do_bit(pasta):
+        # Desde a 1.7.12 (D22) o kit também confere o conteúdo no Windows: recusa o mesmo candidato, como o kit lendo
+        # pela /mnt/<letra> no Ubuntu. No ext4, onde o bit vale, ele ainda o aceita (a sessão é a mais estrita).
+        if os.name == "nt":
+            erros = plugins.conferir_pasta_do_plugin(pasta, pasta.name)["erros"]
+            self.assertTrue(any("pelo conteúdo" in e["motivo"] for e in erros), erros)
+        elif not MOD._sem_prova_do_bit(pasta):
             self.assertEqual(plugins.conferir_pasta_do_plugin(pasta, pasta.name)["erros"], [])
 
     def test_montar_recusa_antes_de_copiar(self):

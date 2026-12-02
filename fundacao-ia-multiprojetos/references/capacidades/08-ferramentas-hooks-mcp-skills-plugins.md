@@ -206,7 +206,8 @@ de ficar em `projects/<p>` ou no temp do projeto; (3) `FUNDACAO_SKILLS` (`<plugi
 ferramenta Skill só passa com o nome exato, o que fecha a skill embutida e a de plugin embutido (o perfil sem ficha
 válida a leva com `-`, e a ficha sem skill também: nenhuma skill abre); (4)
 `FUNDACAO_MCP_FERRAMENTAS`: a ferramenta MCP só passa com o nome completo `mcp__<servidor>__<ferramenta>` na lista da
-ficha (§3). Lista malformada falha fechada só no que é novo. O `regras_codigo.py` entra só no Ubuntu e só com o campo
+ficha (§3). Sem a variável no ambiente, nenhuma MCP passa (1.7.12; antes valia o servidor inteiro). Lista malformada
+falha fechada só no que é novo. O `regras_codigo.py` entra só no Ubuntu e só com o campo
 `regras_codigo` do projeto. O que o 2.1.302 manda como `agent_type` em cada caminho de subagente, a forma da entrada
 da Skill no hook, se o hook `agent.spawn` de um plugin escapa ao guarda e quem preenche `projectAgentsElsewhere`
 **não foram medidos** (M-A1 a M-A6 e M-S6 do canário, `../seguranca-isolamento.md` §8.7): a trava nega o que não reconhece.
@@ -614,4 +615,8 @@ uma subpasta é carregada quando a sessão lê ou edita ali, sem configuração 
 (`Skill(<nome>)`, opção `--negar-skill` de `assets/host/preparo_host.py perfil-windows|perfil-wsl`) a partir de
 `python <skill>/scripts/instrucoes_aninhadas.py listar --raiz <pasta>` (só lê; lista instruções, skills, agentes,
 comandos, regras, MCP e configurações aninhados, com as negações sugeridas; não segue ligação e tem tetos — código 1
-quando o inventário fica parcial) [auditoria Codex Security da 1.7.6, #7].
+quando o inventário fica parcial) [auditoria Codex Security da 1.7.6, #7]. Desde a 1.7.12, a entrada que não se
+consegue examinar (`lstat` com erro) vai para `nao_lidos` e deixa o inventário parcial; só a que sumiu durante a
+varredura fica sem registro. Com `--ler-git-da-raiz`, a `.git` da raiz da pasta é lida pelo conteúdo, sob os mesmos
+tetos; a `.git` aninhada, `node_modules`, `.venv` e `venv` (fora de `.claude` e `.codex`) seguem pulados e vão para
+`nao_lidos` (`scripts/instrucoes_aninhadas.py:171-176`, `:180-188`, `:443`).

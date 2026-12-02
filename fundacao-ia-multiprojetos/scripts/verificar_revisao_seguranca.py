@@ -36,6 +36,27 @@ recuo: um ou mais espaços, ou tab) fica fora com ele, salvo quando é ela mesma
 do hash abreviado é a sequência hexadecimal colada às reticências, salvo a só de letras a-f que continua numa palavra
 ("a1b2c3…fim", "a1b2c3…do", "a1b2c3…fé": confere-se só o começo). Limite: a palavra colada só de letras a-f e
 terminada ali ("a1b2c3…de", "…cada") entra como fim.
+Desde a 1.7.12 (E1, pré-filtro do que não é achado e portão de aceite), três regras novas, só quando o relatório traz a
+seção "## Pré-filtro e portão de aceite" (relatório sem a seção dá o mesmo resultado de antes): (1) a seção descreve
+método, como Escopo e Cobertura, e não passa pela regra de alcance; (2) nas pendências, o campo "Fora do modelo
+(pré-filtro)" é isento de "só/somente/apenas/único" (como os de endurecimento e hipótese), mas cada item dele
+(a linha do campo e os subitens de lista recuados) começa por um código NA1 a NA9 seguido de dois-pontos e do motivo,
+ou o campo diz "nenhum"; (3) cada achado traz "- Portão de aceite:" com P1 a P5, cada um com sim ou não, e a Situação da
+observação (confirmada ou a validar): confirmada exige os cinco sim; a validar admite P3 não e exige os outros sim.
+É filtro de forma: não decide se o motivo do NA ou o P marcado sim são verdadeiros. A ferramenta de liberação ainda não
+exige a seção: o conferidor liga as regras quando o relatório a traz, e sem ela confere como antes. O resultado traz
+`portao_conferido`: verdadeiro só quando este conferidor achou a seção (fora de bloco de código e de comentário) e
+rodou as regras; a exigência da seção na liberação, que leria essa chave, não está implementada. A Situação da
+observação tem de aparecer uma só vez por achado, e só o rótulo inteiro "Fora do modelo (pré-filtro)" é isento de "só".
+Desde a leva C da 1.7.12 (METODO-1), com a seção do pré-filtro o portão vale para todo bloco com cara de achado: linha de
+campo de achado (Severidade, Confiança e Situação da observação) fora da seção "## Achados", ou dentro dela antes do
+primeiro título "###" (segunda seção "Achados ...", título "####"), é recusada com o motivo, em vez de passar sem ser
+conferida. O campo escrito em subitem recuado (4 ou mais espaços) conta também, em qualquer lugar fora de um grupo "###"
+da seção "## Achados" (nos grupos, o recuado continua isento). Formas lidas como campo: marcador de lista (-, * ou +,
+número com . ou )), citação (>) e linha de tabela (|), um ou mais juntos; "Confiança (complemento):"; "Confiança" em
+itálico de um asterisco ("*Confiança*:", como os outros dois rótulos, que já o liam); e o cabeçalho de
+tabela cuja primeira célula é um dos três rótulos. Não lê: rótulo no meio de uma tabela com o valor em outra célula, nem
+campo com outra grafia. Filtro de forma: não decide se o bloco recusado é mesmo um achado.
 """
 from __future__ import annotations
 
@@ -76,8 +97,18 @@ POSITIVA = re.compile(r'o que esta bem|pontos (?:fortes|positivos)|aspectos posi
                       r'|sem achados? comprovados? (?:nestas|nas|em outras) areas')
 # Seções do modelo (título sem acento, por prefixo) e como a regra de alcance as confere; outra seção, linha a linha.
 SECOES = (('regras de escrita', None), ('escopo', None), ('cobertura', None), ('comandos executados', None),
-          ('quadro de afirmacoes', 'quadro'), ('achados', 'achados'), ('conferencia', None),
+          ('pre-filtro', None), ('quadro de afirmacoes', 'quadro'), ('achados', 'achados'), ('conferencia', None),
           ('pendencias', 'pendencias'))
+# 1.7.12 (E1): a seção do pré-filtro liga as regras novas; sem ela, nada muda. Título sem acento, por prefixo.
+PREFIXO_PRE_FILTRO = 'pre-filtro'
+# Item do campo "Fora do modelo (pré-filtro)": começa pelo código NA1 a NA9, dois-pontos e o motivo; ou a declaração de
+# que nada foi separado. Texto já normalizado por _normal.
+# Sem dois `[ \t]*` separados por um opcional (retrocesso quadrático numa linha de espaços; R1 do e1, 10/11/2026).
+ITEM_FORA_DO_MODELO = re.compile(r'na[1-9][ \t]*:[ \t]*\S|nenhum[a]?(?:[ \t]+candidato(?:[ \t]+separado)?)?'
+                                 r'[ \t]*(?:\.[ \t]*)?$')
+# Rótulo inteiro do campo das pendências (normalizado): é ele, e não qualquer rótulo que comece assim, que a regra de
+# alcance isenta e que _fora_do_modelo confere. Uma só definição para as duas leituras (R1 do e1, defeito 4).
+ROTULO_FORA_DO_MODELO = 'fora do modelo (pre-filtro)'
 # Nas pendências, quantificador restritivo descreve o que foi feito ("só X foi lido"): recusado mesmo com cobertura.
 RESTRITIVO = re.compile(r'\b(?:só|somente|apenas|[uú]nicos?|[uú]nicas?)\b')
 MODELO = re.compile(r'arquivo:linha e revisao|ids do quadro de afirmacoes, comando e trecho|demonstrados \| condicionais'
@@ -106,6 +137,17 @@ REGRA_DO_QUADRO = re.compile(r'atribua o mecanismo[ \t]+somente[ \t]+com\b')
 # da Correção fica fora com ela, mas um "  - Impacto: ..." recuado debaixo dela continua conferido.
 CAMPOS_DO_ACHADO = re.compile(r'(?:severidade|confianca|situacao|alcance|impacto|origem|local|evidencia|quem consegue'
                               r'|cenario|contraevidencia|correcao)')
+# Linha de campo de achado (texto normalizado): "Severidade" com ou sem complemento, "Confiança" só com o rótulo inteiro
+# ou com um complemento entre parênteses ("Confiança (revisor):"; "Confiança geral no método" é texto) e "Situação da
+# observação". Marcadores opcionais, um ou mais: lista (-, * ou +; número com . ou )), citação (>) e tabela (|).
+# Linear: cada alternativa termina em "[^:\n]*" ou em classe própria, sem classe vizinha que a repita antes do ":" (a
+# regex da rodada 1 tinha "[^:\n]*[ \t]*:", quadrática numa linha sem ":").
+_MARCA = r'(?:(?:[-*+]|\d{1,9}[.)]|>|\|)[ \t]*)*'
+CAMPO_DE_ACHADO = re.compile(r'^[ \t]*' + _MARCA + r'(?:severidade\b[^:\n]*|confianca(?:[ \t]*\([^)\n:]*\))?\*?[ \t]*'
+                             r'|situacao da observacao\b[^:\n]*):')  # `\*?`: itálico de um asterisco, "*Confiança*:"
+# Cabeçalho de tabela: a primeira célula é um dos três rótulos, sem ":" ("| Severidade | Confiança | ... |").
+CABECALHO_DE_ACHADO = re.compile(r'^[ \t]*\|[ \t]*(?:severidade|confianca|situacao da observacao)[ \t]*(?:\||$)')
+GRUPO_DE_ACHADO = re.compile(r'^\s*###\s+\S')
 TITULO_RECUADO = re.compile(r'[ \t]*#{1,6}(?:[ \t]|$)')  # o validar() conta o "###" recuado (^\s*###) como achado
 MAX_ERROS = 50
 
@@ -241,11 +283,17 @@ def _valor(corpo: str, padrao: str) -> str:
     return m[1].strip(' \t') if m else ''
 
 
+def _e_fora_do_modelo(rotulo: str) -> bool:
+    """O rótulo (já normalizado) é o do campo "Fora do modelo (pré-filtro)", inteiro, com espaços colapsados.
+    Usada por _alcance (isenção de "só") e por _fora_do_modelo (forma dos itens): as duas leem o mesmo campo."""
+    return ' '.join(rotulo.split()) == ROTULO_FORA_DO_MODELO
+
+
 def _celulas(linha: str) -> list:
     return [c.strip() for c in linha.strip().strip('|').split('|')]
 
 
-def _alcance(texto: str, erros: _Erros | None = None) -> _Erros:
+def _alcance(texto: str, erros: _Erros | None = None, pre_filtro: bool = False) -> _Erros:
     """Afirmação de alcance sem cobertura declarada, onde o relatório põe afirmações; seção fora do modelo, toda.
 
     Recebe o texto de _com_acento. Antes da primeira seção, confere o título e o texto fora de citação (o aviso
@@ -255,6 +303,8 @@ def _alcance(texto: str, erros: _Erros | None = None) -> _Erros:
     espaços, ou tab), salvo a que é ela mesma outro campo do achado (CAMPOS_DO_ACHADO) ou título de achado
     (TITULO_RECUADO); a linha na margem encerra o campo.
     Acrescenta a `erros` (com teto: o resto só é contado, F4).
+    `pre_filtro` (1.7.12): o relatório traz a seção do pré-filtro; só então o campo "Fora do modelo" das pendências é
+    isento de "só/somente/apenas/único" (a forma dos itens dele é conferida em _fora_do_modelo).
     """
     erros = _Erros() if erros is None else erros
     modo, rotulo_pendencia, rotulo_achado, no_item, vazia = 'preambulo', '', '', False, False
@@ -297,8 +347,11 @@ def _alcance(texto: str, erros: _Erros | None = None) -> _Erros:
         elif modo == 'pendencias':
             if not linha.startswith((' ', '\t')):  # linha recuada continua o campo de cima; as outras, não
                 rotulo_pendencia = _normal(campo[0]).strip() if campo is not None else ''
-            if rotulo_pendencia.startswith(('endurecimento', 'hipotese')):
-                continue  # recomendação e hipótese rotulada, com as linhas que as continuam
+            if rotulo_pendencia.startswith(('endurecimento', 'hipotese')) or (
+                    pre_filtro and _e_fora_do_modelo(rotulo_pendencia)):
+                # recomendação, hipótese e (1.7.12, com o pré-filtro) o campo "Fora do modelo (pré-filtro)", rótulo
+                # inteiro (a mesma leitura de _fora_do_modelo), e as linhas que os continuam
+                continue
             achado = RESTRITIVO.search(ISENTOS_PENDENCIAS.sub(' ', linha))
             if achado:
                 erros.append(f'pendência descreve o que foi feito ("{achado[0]}") em "{linha.strip()[:80]}": diga o que '
@@ -367,14 +420,133 @@ def _hashes_abreviados(texto: str, erros: _Erros | None = None):
     return erros, ocultos
 
 
-def _resultado(erros, achados=0, recibo=None, ocultos=0):
+def _zonas(texto: str):
+    """(linha, titulo, dentro, grupo) de cada linha: a leitura única de seção e grupo, do `validar` e de `_campos_soltos`.
+
+    `titulo` é o título "##" da linha, ou None. `dentro`: a linha está numa seção de nome exato "## Achados" (a linha do
+    próprio título já conta, e a de outro título zera). `grupo`: a linha está num grupo "###" dessa seção (a do próprio
+    "###" já conta). O grupo termina no título "##" seguinte. Se o conferidor passar a aceitar outro formato de título de
+    achado, é aqui que muda."""
+    dentro = grupo = False
+    for linha in texto.splitlines():
+        titulo = _titulo(linha)
+        if titulo is not None:
+            dentro, grupo = titulo == 'achados', False
+        elif dentro and GRUPO_DE_ACHADO.match(linha):
+            grupo = True
+        yield linha, titulo, dentro, grupo
+
+
+def _campos_soltos(formal: str, com_subitens: str) -> list:
+    """Linhas de campo de achado que o portão não confere (METODO-1, leva C; só com a seção do pré-filtro).
+
+    `formal` é o texto de _formal; `com_subitens`, o de _limpo com os subitens, já normalizado. O grupo conferido é o que
+    vem depois de um título "###" dentro da seção de nome exato "## Achados" (a leitura de `_zonas`, a mesma do
+    `validar`). Campo de achado (Severidade, Confiança, Situação da observação, nas formas de CAMPO_DE_ACHADO) em qualquer
+    outro lugar é "solto". O subitem recuado de 4 ou mais espaços é lido em todo lugar fora de um grupo "###"."""
+    soltos = []
+    for linha, titulo, dentro, grupo in _zonas(formal):
+        if titulo is None and not grupo and (CAMPO_DE_ACHADO.match(linha) or CABECALHO_DE_ACHADO.match(linha)):
+            soltos.append(linha.strip())
+    for linha, titulo, dentro, grupo in _zonas(com_subitens):
+        if (titulo is None and not grupo and linha.expandtabs(4).startswith('    ')
+                and (CAMPO_DE_ACHADO.match(linha) or CABECALHO_DE_ACHADO.match(linha))):
+            soltos.append(linha.strip())
+    return soltos
+
+
+def _fora_do_modelo(texto: str, erros: _Erros) -> None:
+    """Itens do campo "Fora do modelo (pré-filtro)" das pendências (1.7.12, E1; só com a seção do pré-filtro).
+
+    O item é a linha do campo (o valor depois dos dois-pontos) e cada subitem de lista recuado debaixo dele; a linha
+    recuada que não é de lista continua o item de cima. Cada item começa por NA1 a NA9, dois-pontos e o motivo, ou o
+    campo diz "nenhum". Campo sem item é erro: subitem na margem não é do campo (a regra das pendências), então o campo
+    ficaria vazio. Filtro de forma: não confere se o código NA descreve o caso.
+    O campo é o de rótulo inteiro igual a ROTULO_FORA_DO_MODELO, como em _alcance (_e_fora_do_modelo): as duas leituras
+    têm de continuar iguais. Cada item guarda as partes numa lista e junta no fim: tempo linear."""
+    nas_pendencias, rotulo, itens, abertos = False, '', [], 0
+
+    def encerrar():
+        nonlocal abertos
+        if abertos and not itens:
+            erros.append('campo "Fora do modelo (pré-filtro)" sem item: liste um subitem recuado por item, "NAn: motivo" '
+                         '(n de 1 a 9), ou escreva nenhum')
+        for partes in itens:
+            item = ' '.join(partes)
+            if not ITEM_FORA_DO_MODELO.match(item):
+                erros.append(f'item fora do modelo sem código NA em "{item[:80]}": comece por NA1 a NA9, dois-pontos e o '
+                             'motivo (NAn: motivo)')
+        itens.clear()
+        abertos = 0
+
+    for linha in _normal(_limpo(texto, subitens=True)).splitlines():
+        titulo = _titulo(linha)
+        if titulo is not None:
+            encerrar()
+            nas_pendencias, rotulo = titulo.startswith('pendencias'), ''
+            continue
+        if not nas_pendencias or not linha.strip():
+            continue
+        if not linha.startswith((' ', '\t')):  # a linha na margem encerra o campo, como na regra das pendências
+            encerrar()
+            campo = _campo(linha)
+            rotulo = campo[0].strip() if campo is not None else ''
+            if _e_fora_do_modelo(rotulo):
+                abertos = 1
+                if campo[1].strip():
+                    itens.append([campo[1].strip()])
+        elif _e_fora_do_modelo(rotulo):
+            if ITEM_DE_LISTA.match(linha) or not itens:
+                itens.append([ITEM_DE_LISTA.sub('', linha, count=1).strip()])
+            else:
+                itens[-1].append(linha.strip())
+    encerrar()
+
+
+def _portao_de_aceite(corpo: str, i: int) -> list:
+    """Portão de aceite do achado `i` (1.7.12, E1; só com a seção do pré-filtro). `corpo` é o texto do achado já
+    normalizado. P1 a P5 com sim ou não, uma vez cada, na linha do campo; confirmada exige os cinco sim; a validar
+    admite P3 não e exige os outros sim. Filtro de forma: não confere o que cada P afirma."""
+    declaracoes = re.findall(r'^[ \t]*-[ \t]+portao de aceite\b[^:\n]*:', corpo, re.MULTILINE)
+    if len(declaracoes) != 1:
+        return [f'achado {i}: declare exatamente um "Portão de aceite" com P1 a P5, cada um com sim ou não, na mesma '
+                'linha do campo (seção Pré-filtro e portão de aceite)']
+    valor, notas, sem_nota = _valor(corpo, 'portao de aceite'), {}, []
+    for p in ('p1', 'p2', 'p3', 'p4', 'p5'):
+        # O separador opcional leva o espaço depois dele junto: dois `[ \t]*` soltos fariam retrocesso quadrático.
+        marcas = re.findall(r'(?<![a-z0-9])' + p + r'\b[ \t]*(?:[:=][ \t]*)?(sim|nao)\b', valor)
+        if len(marcas) == 1:
+            notas[p] = marcas[0]
+        else:
+            sem_nota.append(p.upper())
+    if sem_nota:
+        return [f'achado {i}: Portão de aceite sem um único sim ou não em {", ".join(sem_nota)}']
+    linhas_situacao = len(re.findall(r'^[ \t]*-[ \t]+situacao da observacao\b[^:\n]*:', corpo, re.MULTILINE))
+    if linhas_situacao > 1:  # _valor pega a primeira: uma segunda, "confirmada", passaria o achado a validar sem P3
+        return [f'achado {i}: declare a Situação da observação uma só vez (há {linhas_situacao} linhas)']
+    situacao = _valor(corpo, 'situacao da observacao')
+    confirmada, a_validar = re.search(r'\bconfirmad[ao]\b', situacao), re.search(r'\ba validar\b', situacao)
+    if bool(confirmada) == bool(a_validar):
+        return [f'achado {i}: com o Portão de aceite, declare a Situação da observação: confirmada ou a validar (uma só)']
+    faltam = [p.upper() for p in notas if notas[p] != 'sim' and (confirmada or p != 'p3')]
+    if faltam:
+        return [f'achado {i}: Situação "{"confirmada" if confirmada else "a validar"}" com {", ".join(faltam)} não: '
+                + ('confirmada exige P1 a P5 sim; sem P3, é a validar' if confirmada
+                   else 'a validar admite só P3 não; os outros itens do portão precisam de sim')]
+    return []
+
+
+def _resultado(erros, achados=0, recibo=None, ocultos=0, portao=False):
+    """`portao_conferido` (1.7.12, R1 do e1): verdadeiro só quando o conferidor achou a seção do pré-filtro (fora de
+    bloco de código e de comentário) e rodou as três regras novas; é a detecção dele, e quem exige o portão (a
+    liberação) deve ler esta chave, sem procurar a seção por conta própria. Entrada recusada: falso."""
     ocultos += getattr(erros, 'ocultos', 0)  # os que a lista com teto só contou (F4)
     erros = list(erros)
     if len(erros) + ocultos > MAX_ERROS:
         erros = erros[:MAX_ERROS] + [f'mais {len(erros) + ocultos - MAX_ERROS} erros: corrija estes e confira de novo']
     return {'preenchimento_ok': not erros, 'merito_verificado': False,
             'achados_conferidos': achados, 'recibo_observado': recibo,
-            'erros': erros, 'alcance': ALCANCE}
+            'portao_conferido': bool(portao), 'erros': erros, 'alcance': ALCANCE}
 
 
 def validar(dados) -> dict:
@@ -385,22 +557,19 @@ def validar(dados) -> dict:
     if not isinstance(texto, str) or not texto.strip() or len(texto.encode('utf-8')) > MAX_ENTRADA:
         return _resultado(['relatorio deve ser texto não vazio dentro do teto'])
     formal = _formal(texto)
-    dentro, secoes, linhas = False, 0, []
-    for linha in formal.splitlines():
-        titulo = _titulo(linha)
+    secoes, linhas, grupos, pre_filtro = 0, [], [], False
+    for linha, titulo, dentro, grupo in _zonas(formal):
         if titulo is not None:
-            dentro = titulo == 'achados'
             secoes += dentro
+            pre_filtro = pre_filtro or titulo.startswith(PREFIXO_PRE_FILTRO)  # 1.7.12: liga as regras do portão
         elif dentro:
             linhas.append(linha)
+            if GRUPO_DE_ACHADO.match(linha):
+                grupos.append([])
+            elif grupos:
+                grupos[-1].append(linha)
     if secoes != 1:
         erros.append('use exatamente uma seção ## Achados')
-    grupos = []
-    for linha in linhas:
-        if re.match(r'^\s*###\s+\S', linha):
-            grupos.append([])
-        elif grupos:
-            grupos[-1].append(linha)
     if not grupos and not re.search(r'^[ \t]*nenhum achado comprovado(?: no escopo)?\.?[ \t]*$',
                                     '\n'.join(linhas), re.MULTILINE):
         erros.append('declare achados ou Nenhum achado comprovado no escopo')
@@ -420,7 +589,18 @@ def validar(dados) -> dict:
         local = _valor(corpo, 'local')
         if local and not LOCAL_OK.search(local):
             erros.append(f'achado {i}: o local precisa de arquivo:linha, registro ou "metadado"')
-    _alcance(_com_acento(texto), erros)
+        if pre_filtro:
+            erros.extend(_portao_de_aceite(corpo, i))
+    if pre_filtro:
+        soltos = _campos_soltos(formal, _normal(_limpo(texto, subitens=True)))
+        if soltos:
+            quantas = '1 linha' if len(soltos) == 1 else f'{len(soltos)} linhas'
+            erros.append(f'{quantas} de campo de achado (Severidade, Confiança ou Situação da observação) fora da seção '
+                         f'"## Achados" ou antes do primeiro título "###" dela (a primeira: "{soltos[0][:80]}"): o portão só '
+                         'confere o achado dessa seção, com título "###"; mova o achado para lá, ou retire os campos')
+    _alcance(_com_acento(texto), erros, pre_filtro)
+    if pre_filtro:
+        _fora_do_modelo(texto, erros)
     _, ocultos = _hashes_abreviados(texto, erros)
     hashes = [h.strip(' \t') for h in re.findall(r'^[ \t]*-[ \t]+recibo sha-256:(.*)$', formal, re.MULTILINE)]
     quantidades = [q.strip(' \t') for q in re.findall(r'^[ \t]*-[ \t]+operacoes no recibo:(.*)$', formal,
@@ -452,7 +632,7 @@ def validar(dados) -> dict:
                 erros.append('quantidade em Operações no recibo difere do literal recebido')
     elif hashes or quantidades:
         erros.append('recibo declarado sem literal recebido: conferência não medida')
-    return _resultado(erros, len(grupos), observado, ocultos)
+    return _resultado(erros, len(grupos), observado, ocultos, pre_filtro)
 
 
 def processar(bruto: bytes) -> dict:

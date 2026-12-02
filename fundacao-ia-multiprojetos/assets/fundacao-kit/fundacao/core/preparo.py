@@ -35,6 +35,7 @@ import stat
 import time
 from pathlib import Path
 
+from . import antivirus
 from .canon import sha256_file
 from .contracts import FundacaoError, ValidationError
 
@@ -53,6 +54,7 @@ ESPERAS_PROMOCAO = (1, 2, 4, 8, 15, 30)  # segundos entre as tentativas: cerca d
 _PASSAGEIROS = frozenset({5, 32, 33})  # acesso negado, violação de compartilhamento e de trava (WinError)
 _renomear = os.rename  # injetáveis nos testes: trava passageira simulada em qualquer sistema
 _esperar = time.sleep
+_WINDOWS = os.name == "nt"  # F09 (1.7.12): injetável, para o teste da listagem rodar também fora do Windows
 
 
 class PromocaoRecusada(FundacaoError):
@@ -89,12 +91,13 @@ def ligacao_no_caminho(caminho: Path) -> str | None:
     return None
 
 
-def percorrer(base: Path, ignorar=frozenset(), podar=None) -> list[tuple[Path, bool, os.stat_result]]:
+def percorrer(base: Path, ignorar=frozenset(), podar=None, fora=None) -> list[tuple[Path, bool, os.stat_result]]:
     """Itens sob `base` (pastas também), ordenados, sem atravessar ligação: (caminho, é ligação, `lstat` da listagem).
     Pasta com nome em `ignorar` fica fora. A ligação vem marcada e o que há do outro lado não é listado nem lido; cada
     pasta é conferida depois de listada — trocada por ligação ou por outra pasta no meio, ValidationError. Item ou
     pasta que some durante a listagem fica fora, como no `os.walk` (que sozinho entraria na junção do Windows). Pasta
-    para a qual `podar(caminho)` (função opcional) é verdade fica listada, mas não é percorrida (BAIXO #5)."""
+    para a qual `podar(caminho)` (função opcional) é verdade fica listada, mas não é percorrida (BAIXO #5). F09 (1.7.12):
+    no Windows, o nome com espaço ou ponto no fim vai para `fora` (se dada), sem `lstat`: o Win32 abriria outro nome."""
     itens = []
     pilha = [(Path(base), _identidade(os.lstat(base)))]
     while pilha:
@@ -110,6 +113,9 @@ def percorrer(base: Path, ignorar=frozenset(), podar=None) -> list[tuple[Path, b
                                   pasta=str(pasta))
         for nome in nomes:
             caminho = pasta / nome
+            if fora is not None and _WINDOWS and nome != nome.rstrip(" ."):
+                fora.append(caminho)
+                continue
             try:
                 st = os.lstat(caminho)
             except FileNotFoundError:
@@ -128,8 +134,8 @@ def _abrir(origem: Path, listado: os.stat_result) -> tuple[int, os.stat_result]:
     try:
         fd = os.open(origem, _LEITURA)
     except OSError as exc:
-        if exc.errno != errno.ELOOP:  # arquivo sumido ou sem permissão: erro de arquivo, como antes
-            raise
+        if exc.errno != errno.ELOOP:  # sumido ou sem permissão: como antes; barrado pelo antivírus: E_ANTIVIRUS (1.7.12)
+            raise antivirus.bloqueio(exc, origem) or exc
         raise ValidationError("arquivo trocado por ligação durante a leitura: repita", caminho=str(origem)) from None
     st = os.fstat(fd)
     if not stat.S_ISREG(st.st_mode) or _identidade(st) != _identidade(listado):
@@ -208,9 +214,9 @@ def criar_pasta(pasta: Path, criadas: set) -> None:
 
 def espelhar(origem: Path, destino: Path, pular=()) -> dict:
     """Copia a árvore `origem` para `destino` (pasta nova) pelo `copiar`, recriando as pastas com exclusividade. Devolve
-    as ligações (e o que não é arquivo comum) encontradas — não copiadas — e os arquivos pulados pelo nome (`pular`)."""
+    as ligações (e o que não é arquivo comum) encontradas — não copiadas —, os pulados pelo nome (`pular`) e os barrados."""
     os.mkdir(destino)
-    achados = {"ligacoes": [], "pulados": []}
+    achados = {"ligacoes": [], "pulados": [], "bloqueados": []}
     for caminho, ligacao, st in percorrer(origem):
         rel = caminho.relative_to(origem)
         if stat.S_ISDIR(st.st_mode) and not ligacao:
@@ -220,7 +226,10 @@ def espelhar(origem: Path, destino: Path, pular=()) -> dict:
         elif caminho.name in pular:
             achados["pulados"].append(rel.as_posix())
         else:
-            copiar(caminho, destino / rel, st)
+            try:
+                copiar(caminho, destino / rel, st)
+            except antivirus.LeituraBloqueada:
+                achados["bloqueados"].append(str(caminho))
     return achados
 
 
@@ -239,7 +248,7 @@ def trazer_copia(origem: Path, espelho: Path, pular=()) -> dict:
     else:
         espelhado = espelhar(origem / "files", espelho / "files", pular)
         achados["ligacoes"] += espelhado["ligacoes"]
-        achados["pulados"] = espelhado["pulados"]
+        achados.update(pulados=espelhado["pulados"], bloqueados=espelhado["bloqueados"])
     return achados
 
 

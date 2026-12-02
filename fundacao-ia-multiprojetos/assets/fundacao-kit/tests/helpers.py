@@ -15,6 +15,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -159,6 +160,20 @@ def _conferir_molde() -> list[str]:
     return alterados
 
 
+def _remover_raiz(pasta: Path, tentativas: int = 3, espera: float = 0.3) -> None:
+    """Apaga a raiz do ensaio (1.7.12, A07): se o Windows ainda segura o SQLite (antivírus, indexador), repete o rmtree
+    até `tentativas` vezes, com espera curta só no Windows; se ainda sobrar, escreve o caminho no stderr, sem falhar o
+    teste (a pasta que ficou não é o que o teste prova). Antes, o rmtree com ignore_errors deixava a pasta sem aviso."""
+    for n in range(tentativas):
+        shutil.rmtree(pasta, ignore_errors=True)
+        if not os.path.lexists(pasta):
+            return
+        if os.name == "nt" and n + 1 < tentativas:
+            time.sleep(espera)
+    sys.stderr.write(f"AVISO: o tearDown não apagou a pasta do ensaio: {pasta} "
+                     "(a limpeza própria do teste, se houver, a apaga depois)\n")
+
+
 class FoundationTestCase(unittest.TestCase):
     """Cria raiz descartável com dois projetos e identidades de ensaio.
 
@@ -225,7 +240,7 @@ class FoundationTestCase(unittest.TestCase):
             self.con.close()
         finally:
             gc.collect()
-            shutil.rmtree(self.root, ignore_errors=True)
+            _remover_raiz(self.root)
             alterados = [] if self.CODIGO_PROPRIO else _conferir_molde()
             if alterados:
                 raise AssertionError(f"o teste alterou no lugar o código compartilhado do molde {alterados[:3]}: "

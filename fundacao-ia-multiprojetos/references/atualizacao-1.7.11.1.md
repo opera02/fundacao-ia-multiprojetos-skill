@@ -35,6 +35,7 @@ tire pastas do projeto.
 
 **O guarda.** O `guarda_ferramentas.py` não muda: sem `Agent` e `Task` em `FUNDACAO_FERRAMENTAS`, a ferramenta de
 subagentes e o `SubagentHandback` caem na negação da lista fechada. O `--tools` do lançador também não a oferece.
+Desde a 1.7.12, o guarda também nega as ferramentas de todo subagente nessa sessão.
 
 ## Ordem numa fundação em uso
 
@@ -73,10 +74,14 @@ volta a não abrir. Nada no banco muda.
   - F2 eram estes textos, corrigidos na versão.
 - Ficam para a 1.7.12:
   - no guarda, negar o evento de subagente quando a lista não tem `Agent` nem `Task` (F1), o que pede o preparo de todos
-    os projetos, porque o lançador confere os hooks da raiz;
-  - medir no canário a carga de agente e de skill de pasta pulada, a menção `@` e o comando `/` (F1 e F5);
-  - o `lstat` que falha como não lido (F3);
-  - o lançador gravado antes do `hashes.json`, ou comparado com ele (F4);
+    os projetos, porque o lançador confere os hooks da raiz — feito na 1.7.12 (`guarda_ferramentas.py`, `decide`);
+  - medir no canário a carga de agente e de skill de pasta pulada, a menção `@` e o comando `/` (F1 e F5) — movido para
+    a 1.7.13 (a 1.7.12 não pôs sonda nova no canário);
+  - o `lstat` que falha como não lido (F3) — feito na 1.7.12 (`instrucoes_aninhadas.py`, `percorrer`);
+  - o lançador gravado antes do `hashes.json`, ou comparado com ele (F4) — feito na 1.7.12: a abertura compara o
+    lançador com o SHA-256 que o `hashes.json` fixou (`preparo_host.py`, `conferir_abertura`);
   - conferir a `.git` da pasta do projeto pelo conteúdo, em vez de pulá-la (ela costuma ser pequena), o que devolveria a
-    `Agent` aos projetos que só têm o Git próprio;
-  - uma opção do titular para pedir o perfil sem `Agent` mesmo com o inventário completo.
+    `Agent` aos projetos que só têm o Git próprio — feito na 1.7.12 (`instrucoes_aninhadas.py`, `ler_git_da_raiz`,
+    ligado no preparo do Ubuntu);
+  - uma opção do titular para pedir o perfil sem `Agent` mesmo com o inventário completo — movido para a 1.7.13 (pede
+    esquema novo no registro dos projetos).

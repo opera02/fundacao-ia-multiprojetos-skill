@@ -44,6 +44,12 @@ REGISTROS_PADRAO = ("docs", "evidence", "ferramentas", "tests", "RETOMADA.md")
 POLITICA_BACKUP = "backup_policy.json"
 PROTEGIDOS = ("state", ".git")
 MINIMO_DO_GIT = ("objects", "refs", "refs/heads", "refs/tags")  # o que o `git init` cria e o git exige (com HEAD)
+# 1.7.12 (A14): a recusa do destino ocupado diz o que é o --destino (a cópia, a cifrada e o `backup cifrar` usam a mesma).
+DESTINO_OCUPADO = (f"o --destino é a pasta NOVA desta cópia (por exemplo <pasta das cópias>{os.sep}<rótulo>), não a pasta "
+                   "das cópias; a pasta informada já tem conteúdo, e uma cópia anterior não é substituída")
+# 1.7.12 (F09): nome com espaço ou ponto no fim não entra na cópia no Windows (preparo.percorrer, com `fora`).
+AVISO_NOMES_FORA = ("{n} arquivo(s) ou pasta(s) com espaço ou ponto no fim do nome não entram na cópia no Windows (lista em "
+                    "nomes_fora_da_copia, no manifest.json): renomeie-os no projeto dono")
 
 
 # ------------------------------------------------------------------ política (KIT-F2)

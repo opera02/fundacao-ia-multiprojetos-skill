@@ -52,7 +52,9 @@ PASTA_SH = "orig $(touch INJ-a) `touch INJ-b` \u201c; touch INJ-c; \u201d \"x\" 
 HOSTIL, PASTA_HOSTIL = (HOSTIL_PS, PASTA_PS) if NO_WINDOWS else (HOSTIL_SH, PASTA_SH)
 VALORES_HOSTIS = ["a b", "$(id)", "`id`", "'", "it's", '"', "\\", "x\\", "!$&|;<>(){}*?[]#~%", "\u2019",
                   "\u2018x\u201b", "\u201a\u201a", "D:\\Pasta de IA\\x", "/tmp/a b/c", "ç ã ñ 日本"]
-PERMITIDOS = {"python", "python3", "-I", "-B", "conferir", "criar", "--raiz", "--saida", "--git", "listar", "ignorar",
+# Lote s-pequenos, item 7: os comandos do `importar.py` que o titular cola no Ubuntu abrem com `/usr/bin/python3`.
+PYTHON_FIXO = "/usr/bin/python3"
+PERMITIDOS = {"python", "python3", PYTHON_FIXO, "-I", "-B", "conferir", "criar", "--raiz", "--saida", "--git", "listar", "ignorar",
               "incluir", "--pasta-segredo", "--incluir-pasta-ignorada", "--excluir", "--incluir-fraco",
               "--texto-canonico", "registrar-projeto", "--projeto", "--origem", "copiar", "--plano", "--plano-sha256"}
 SEPARADORES_SH = {"&&"}
@@ -171,7 +173,8 @@ def analisador_do_powershell(comando: str) -> tuple[int, list[list[str]]]:
 
 def rodar_no_terminal(comando: str, pasta: Path) -> subprocess.CompletedProcess:
     """O comando como o titular o cola: no sh (Linux) ou no PowerShell (Windows), na `pasta`, com o Python dos testes
-    no começo do PATH (o comando chama `python3` ou `python`)."""
+    no começo do PATH (no Windows o comando chama `python`; no Linux, desde o lote s-pequenos da 1.7.12, o
+    `/usr/bin/python3` do sistema, pelo caminho, que o PATH não troca)."""
     env = {**ENV, "PATH": os.path.dirname(sys.executable) + os.pathsep + ENV.get("PATH", "")}
     if NO_WINDOWS:
         script = base64.b64encode((comando + "; exit $LASTEXITCODE").encode("utf-16-le")).decode("ascii")
@@ -323,7 +326,7 @@ class TestComandoDoImportar(_Importacao):
         (origem / "a.txt").write_text("a\n", encoding="utf-8")
         comando = self.plano(origem=origem, codigo=2)["erro"].split("No terminal do titular: ", 1)[1]
         self.assertEqual(argvs(comando, powershell=NO_WINDOWS),
-                         [["python" if NO_WINDOWS else "python3", str(IMP.PREPARO_HOST), "registrar-projeto", "--raiz",
+                         [["python" if NO_WINDOWS else PYTHON_FIXO, "-I", "-B", str(IMP.PREPARO_HOST), "registrar-projeto", "--raiz",
                            str(raiz), "--projeto", "proj-a", "--origem", str(origem)]])
         terminal = self.base / "terminal"  # a pasta atual do shell: os INJ-* cairiam aqui
         terminal.mkdir()
@@ -357,7 +360,7 @@ class TestComandoDoImportar(_Importacao):
         (origem / "a.txt").write_text("a\n", encoding="utf-8")
         erro = self.plano(origem=origem, codigo=2)["erro"]
         comando = erro.split("No terminal do titular: ", 1)[1]
-        esperado = ["python" if NO_WINDOWS else "python3", str(IMP.PREPARO_HOST), "registrar-projeto", "--raiz",
+        esperado = ["python" if NO_WINDOWS else PYTHON_FIXO, "-I", "-B", str(IMP.PREPARO_HOST), "registrar-projeto", "--raiz",
                     str(self.raiz), "--projeto", "proj-a", "--origem", str(origem)]
         self.assertEqual(argvs(comando, powershell=NO_WINDOWS), [esperado])
         if POWERSHELL:
@@ -375,7 +378,7 @@ class TestComandoDoImportar(_Importacao):
     def test_proximo_passo_do_plano_cita_o_caminho_do_plano(self):
         self.plano_arq = self.base / "planos" / (PASTA_HOSTIL + ".json")
         dados = self.plano()
-        esperado = ["python" if NO_WINDOWS else "python3", "-I", "-B", str(Path(IMP.__file__).resolve()), "copiar",
+        esperado = ["python" if NO_WINDOWS else PYTHON_FIXO, "-I", "-B", str(Path(IMP.__file__).resolve()), "copiar",
                     "--plano", str(self.plano_arq), "--plano-sha256", dados["sha256"]]
         self.assertEqual(argvs(dados["proximo_passo"], powershell=NO_WINDOWS), [esperado])
         self.plano_arq = self.base / "planos" / "plano\u202e.json"

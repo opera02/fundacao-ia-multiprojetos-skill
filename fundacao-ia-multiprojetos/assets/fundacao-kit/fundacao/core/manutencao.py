@@ -2,12 +2,16 @@
 
 - Trava de manutenção (`state/manutencao.json`: motivo, pid, host, desde): o `backup criar` trava no início e destrava
   no fim, também na falha, e o lançador do Ubuntu não abre sessão com ela. Trava que já existia (o atualizador trava o
-  `aplicar` e chama o backup) não é trocada nem removida por quem não a criou.
+  `aplicar` e chama o backup) não é trocada nem removida por quem não a criou. 1.7.12 (lote s-pequenos, R2-COPIA-1):
+  a trava que já existia e é velha (core/trava_velha.py) faz a cópia recusar antes de copiar; os avisos da trava
+  tratam o conteúdo dela como dado (`desde_legivel`, `descrever_trava`) e apontam o `manutencao situacao`.
 - Última cópia (`registry/ultima-copia.json`, fundacao.ultima_copia/1): gravada pelo `backup criar` e pelo `backup
   verificar` com sucesso, por temporário e troca atômica (publicacao.publicar), em LF. Fica em registry/ para o aviso de
   início de sessão do Windows ler sem abrir state/. `situacao` junta o registro e o livro de cópias (state/copias.jsonl,
   lido com teto e sem seguir ligação) e avisa quando a última cópia passa de LIMITE_DIAS. É lembrete, não prova: quem
   grava state/ e registry/ forja os dois; a prova é o `backup verificar` com o sha256_manifesto guardado fora.
+  1.7.12 (DESENHO-OPERACAO, O4): a chave `ultima_tentativa` (core/tentativa_copia.py) sobrevive à reescrita só quando é
+  posterior à cópia registrada; `situacao` a mostra, com a frase fixa do código em `aviso_tentativa`.
 - O que a cópia leva a mais: o `.git` dos projetos, pela `RegraDaCopia` (git_na_copia.py; saiu daqui nas correções da
   revisão 1 do grupo KITCOPIA, revisão de segurança da 1.7.10), que lê aqui o teto de leitura (TETO_CONFIG). Com cara
   de segredo (a regra única de scripts/regras_de_segredo.py, NFKC e sem caixa: há teste do resultado, KIT-F6) entra
@@ -28,6 +32,7 @@ from pathlib import Path, PurePath
 
 from . import preparo, publicacao
 from .ancora_copia import LIVRO_COPIAS
+from .comando_titular import SEM_COMANDO, citar_raiz
 from .config_git import motivo_do_config  # noqa: F401 — a regra do config saiu para lá (KIT-F3)
 from .contracts import FundacaoError, ValidationError
 from .db import utcnow
@@ -110,11 +115,32 @@ def destravar(raiz, trava: dict | None = None) -> bool:
     return True
 
 
+def _recusar_trava_velha(raiz, sondas=None) -> None:
+    """R2-COPIA-1 (lote s-pequenos da 1.7.12): com trava que já existia, a cópia a avalia (core/trava_velha.py). Velha:
+    recusa antes de copiar, porque quem a tirasse no meio (`manutencao destravar`, que a diz "pode tirar") deixaria a
+    cópia sem trava, e o lançador do Ubuntu voltaria a abrir sessões com ela lendo a raiz. Viva ou indeterminada (o
+    `aplicar` do atualizador que chama a cópia): segue como antes, sem trocá-la. `sondas` só para ensaio."""
+    from . import trava_velha  # tardio: trava_velha importa este módulo
+    r = trava_velha.avaliar(raiz, sondas)
+    if r["estado"] != "velha":
+        return
+    citada = citar_raiz(raiz)
+    tirar = (f"python -m fundacao --raiz {citada} manutencao destravar --confirmar" if citada else
+             "o `manutencao destravar --confirmar` da fundação, escrito à mão (" + SEM_COMANDO + ")")
+    raise ValidationError("já há uma trava de manutenção velha em state/manutencao.json (" + "; ".join(r["motivos"])
+                          + "): a cópia não começa sob ela, porque quem a tirasse no meio deixaria a cópia sem trava. "
+                          "Nada foi copiado. Tire a trava velha antes e repita a cópia. O comando só tira a trava "
+                          "velha, e só a mesma que acabou de ler: " + tirar, estado="velha")
+
+
 @contextmanager
-def travada(raiz, motivo: str):
+def travada(raiz, motivo: str, sondas=None):
     """Trava durante o bloco e destrava no fim, também na falha — só a trava que o bloco criou. Se tirá-la falhar, ela
-    fica (o lançador continua recusando: o lado seguro) e o motivo vai em `nao_removida` da trava entregue."""
+    fica (o lançador continua recusando: o lado seguro) e o motivo vai em `nao_removida` da trava entregue. Trava que
+    já existia e é velha recusa antes do bloco (`_recusar_trava_velha`; `sondas` só para ensaio)."""
     trava = travar(raiz, motivo)
+    if trava is None:
+        _recusar_trava_velha(raiz, sondas)
     try:
         yield trava
     finally:
@@ -146,9 +172,14 @@ def registrar_copia(raiz, *, rotulo, criada_em: str, destino: str, verificada_em
     `cifrada` (cópia em partes .gpg) e `sem_cifra` (o motivo de uma cópia em claro com a chave instalada) entram só
     quando existem; o registro de uma cópia comum não muda."""
     arquivo = _sem_ligacao(Path(raiz) / ULTIMA_COPIA)
+    from .tentativa_copia import tentativa_valida  # tardio: tentativa_copia importa este módulo
+    tentativa = (ler_ultima_copia(raiz) or {}).get("ultima_tentativa")  # 1.7.12 (O4): só a posterior a esta cópia fica
+    if not (tentativa_valida(tentativa) and _data(criada_em) and _data(tentativa["iniciada_em"]) > _data(criada_em)):
+        tentativa = None
     registro = {"schema_version": SCHEMA_ULTIMA_COPIA, "rotulo": rotulo, "criada_em": criada_em,
                 "verificada_em": verificada_em, "destino": destino,
-                **({"cifrada": True} if cifrada else {}), **({"sem_cifra": sem_cifra} if sem_cifra else {})}
+                **({"cifrada": True} if cifrada else {}), **({"sem_cifra": sem_cifra} if sem_cifra else {}),
+                **({"ultima_tentativa": tentativa} if tentativa else {})}
     publicacao.publicar(arquivo, (json.dumps(registro, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
@@ -195,14 +226,51 @@ def copias_do_livro(raiz) -> dict:
         **({"primeira_cifrada": min(cifradas, key=_data)} if cifradas else {})}
 
 
+# A data e hora da trava: a do kit (`utcnow`, ou ISO com fuso) e a do atualizador (20261120T093005Z), só dígitos ASCII.
+_DESDE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?"
+                    r"|[0-9]{8}T[0-9]{6}Z")
+
+
+def desde_legivel(trava) -> str:
+    """O `desde` da trava como dado (lote s-pequenos, 8e): a trava é arquivo que quem tem o disco grava; só o que tem a
+    forma de data e hora aparece no aviso; o resto vira "data ilegível"."""
+    desde = trava.get("desde") if isinstance(trava, dict) else None
+    return desde if isinstance(desde, str) and _DESDE.fullmatch(desde) else "data ilegível"
+
+
+def descrever_trava(trava) -> str:
+    """Motivo, pid, host e desde da trava para um aviso, como dado: o que não se imprime vira "?", com teto."""
+    t = trava if isinstance(trava, dict) else {}
+    dado = lambda v: "".join(c if c.isprintable() else "?" for c in str(v)[:80])  # noqa: E731
+    return (f"motivo: {dado(t.get('motivo'))}, pid: {dado(t.get('pid'))}, host: {dado(t.get('host'))}, "
+            f"desde: {desde_legivel(t)}")
+
+
+def como_conferir(raiz) -> str:
+    """1.7.12 (lotes c-ponteiros e s-pequenos): não manda apagar a trava à mão; aponta o `manutencao situacao`
+    (cli_manutencao.py), que diz, só lendo, se ela é velha, com o comando no fim da frase (nada colado a ele) e a raiz
+    conferida (`citar_raiz`); raiz que não se cita: conferir à mão, sem comando pronto."""
+    citada = citar_raiz(raiz)
+    if citada is None:
+        return ("confira à mão o pid e o host dela, ou rode o `manutencao situacao` da fundação, que só lê ("
+                + SEM_COMANDO + ")")
+    return ("confira se ela é velha e siga o que ele disser (o comando só lê): python -m fundacao --raiz " + citada
+            + " manutencao situacao")
+
+
+def _aviso_trava(raiz, trava: dict) -> str:
+    """O aviso da trava no `backup situacao`: o `desde` como dado e o `manutencao situacao` (como_conferir)."""
+    return (f"há uma trava de manutenção desde {desde_legivel(trava)}: se a operação dela já terminou ou caiu no meio, "
+            "não tire a trava à mão; " + como_conferir(raiz))
+
+
 def situacao(raiz, agora: datetime | None = None) -> dict:
     """Idade da última cópia — a mais nova entre o registro e o livro — e o aviso quando passa de LIMITE_DIAS."""
     agora = agora or datetime.now(timezone.utc)
     livro, registro = copias_do_livro(raiz), ler_ultima_copia(raiz)
     res = {"limite_dias": LIMITE_DIAS, "livro": livro, "registro": registro, "trava_de_manutencao": ler(raiz)}
     if res["trava_de_manutencao"]:  # #3: trava de outra operação (o atualizador?) que não saiu
-        res["aviso_trava"] = (f"há uma trava de manutenção desde {res['trava_de_manutencao'].get('desde')}: se a "
-                              "operação dela já terminou, apague state/manutencao.json depois de conferir")
+        res["aviso_trava"] = _aviso_trava(raiz, res["trava_de_manutencao"])
     candidatas = [c for c in (livro["ultima"], registro) if isinstance(c, dict) and _data(c.get("criada_em"))]
     if not candidatas:
         return {**res, "ultima_copia": None, "idade_dias": None, "em_dia": False,
@@ -214,11 +282,21 @@ def situacao(raiz, agora: datetime | None = None) -> dict:
     res.update(ultima_copia={"rotulo": ultima.get("rotulo"), "criada_em": ultima["criada_em"],
                              "destino": ultima.get("destino"), "verificada_em": verificada,
                              **{k: ultima[k] for k in ("cifrada", "sem_cifra") if ultima.get(k)}},
-               idade_dias=max(idade.days, 0), em_dia=idade <= timedelta(days=LIMITE_DIAS))
+               idade_dias=max(idade.days, 0), em_dia=idade <= timedelta(days=LIMITE_DIAS), **_tentativa(registro, ultima))
     if not res["em_dia"]:
         res["aviso"] = (f"a última cópia de segurança tem {idade.days} dias (mais de {LIMITE_DIAS}): faça uma cópia "
                         "nova (comando em proxima_copia)")
     return res
+
+
+def _tentativa(registro, ultima: dict) -> dict:
+    """1.7.12 (O4): `ultima_tentativa` válida e posterior à última cópia, com a frase fixa do código em
+    `aviso_tentativa` (campo JSON da `situacao`; nenhum texto do registro vai à frase)."""
+    from .tentativa_copia import aviso_da_tentativa, tentativa_valida  # tardio: tentativa_copia importa este módulo
+    t = registro.get("ultima_tentativa") if isinstance(registro, dict) else None
+    if not tentativa_valida(t) or _data(t["iniciada_em"]) <= _data(ultima["criada_em"]):
+        return {}
+    return {"ultima_tentativa": t, "aviso_tentativa": aviso_da_tentativa(t)}
 
 
 # ------------------------------------------------------------------ segredos (e o teto da RegraDaCopia)

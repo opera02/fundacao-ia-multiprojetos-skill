@@ -22,6 +22,11 @@ principal o registra com `cmd_backup`, no lugar do bloco próprio.
 - `backup verificar` reconhece a cifrada: confere âncora, partes e destinatário sem a senha (o conteúdo só com a senha:
   conferir-copia); `backup restaurar` com origem cifrada recusa e diz o comando do decifrar-copia.
 - `backup situacao` avisa W_COPIA_EM_CLARO e W_CONTEUDO_NAO_CONFERIDO (35 dias sem conferir com a senha).
+
+1.7.12 (desenho DESENHO-COPIA-ATUALIZADOR-1.7.12, K5 a K7): `backup criar` avisa W_NOME_FORA_DA_COPIA, W_DESTINO_NA_NUVEM
+(core/destino_nuvem.py; `backup situacao` repete) e W_PROTEGER_PASTA_DAS_COPIAS (primeira cópia nesta pasta das cópias).
+O antivírus que barra a leitura sai como E_ANTIVIRUS, com a lista `bloqueados` (core/antivirus.py). DESENHO-OPERACAO, O2 a
+O4: E_DISCO_SUMIU, `ultima_tentativa` e sobras antigas (core/tentativa_copia.py); destino e espaço (core/destino_disco.py).
 """
 from __future__ import annotations
 
@@ -31,7 +36,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .core import backup, backup_cifrado, copia_cifrada, limpeza, livro_assinado, manutencao, politica_cifra, preparo, regras_da_copia
+from .core import (backup, backup_cifrado, copia_cifrada, destino_nuvem, limpeza, livro_assinado, manutencao, politica_cifra,
+                   preparo, regras_da_copia, tentativa_copia)
 from .core.auth import Policy, principal_from_env
 from .core.ancora_copia import _fundacao_viva, dentro_da_copia
 from .core.comando_titular import _aspas_bash, _aspas_powershell
@@ -173,13 +179,14 @@ def _escrever_aviso(codigo: str, mensagem: str) -> None:
 def _criar(args) -> dict:
     destino = Path(os.path.abspath(args.destino))
     decisao = politica_cifra.decidir(args.sem_cifra)  # chave instalada e não protegida: recusa antes de travar e copiar
-    with manutencao.travada(args.raiz, f"backup criar ({args.rotulo})") as trava:
+    with tentativa_copia.registrada(args.raiz, destino, _escrever_aviso) as do_disco, \
+            manutencao.travada(args.raiz, f"backup criar ({args.rotulo})") as trava:  # destino conferido antes da trava
         if decisao["modo"] == "cifrada":
             res = _avisando_sobra(copia_cifrada.criar_cifrada, args.raiz, destino, args.rotulo, decisao["chave"],
                                   preparo_local=args.preparo_local)
         else:
             res = _avisando_sobra(backup.create_backup, args.raiz, destino, args.rotulo)
-        avisos = list(res.get("avisos") or [])
+        avisos = list(res.get("avisos") or []) + do_disco
         if decisao["modo"] == "claro" and args.preparo_local:
             avisos.append("--preparo-local só vale para a cópia cifrada: esta cópia foi em claro, direto no destino")
         if decisao.get("sem_cifra"):
@@ -191,6 +198,7 @@ def _criar(args) -> dict:
                     "sha256_manifesto": res["sha256_manifesto"], "sem_cifra": decisao["sem_cifra"]})
             except (OSError, FundacaoError) as exc:
                 avisos.append(f"o motivo de --sem-cifra não foi anotado no livro de cópias ({type(exc).__name__})")
+        avisos += _avisos_do_destino(destino, res, manutencao.ler_ultima_copia(args.raiz))  # antes de trocar o registro
         try:  # o registro que o aviso de início de sessão lê (sem abrir state/)
             manutencao.registrar_copia(args.raiz, rotulo=res.get("label"), criada_em=res["created_at"],
                                        destino=str(destino.resolve()), cifrada=res.get("cifrada"),
@@ -198,14 +206,14 @@ def _criar(args) -> dict:
         except (OSError, FundacaoError) as exc:
             avisos.append(f"o registro da última cópia (registry/ultima-copia.json) não foi gravado "
                           f"({type(exc).__name__}): a cópia vale; `backup situacao` usa o livro de cópias")
-    if trava is None:  # já havia uma trava (não desta operação): o backup correu sem trocá-la (#3)
-        atual = manutencao.ler(args.raiz) or {}
-        avisos.append(f"já havia uma trava de manutenção (motivo: {atual.get('motivo')}, pid: {atual.get('pid')}, "
-                      f"host: {atual.get('host')}, desde: {atual.get('desde')}): não foi trocada nem removida; se a "
-                      "operação dela já terminou, apague state/manutencao.json depois de conferir")
+    if trava is None:  # já havia uma trava viva ou indeterminada (a velha recusa antes): correu sem trocá-la (#3)
+        avisos.append("já havia uma trava de manutenção (" + manutencao.descrever_trava(manutencao.ler(args.raiz))
+                      + "): não foi trocada nem removida; se a operação dela já terminou, não a tire à mão; "
+                      + manutencao.como_conferir(args.raiz))  # lote s-pequenos (8d e 8e)
     if trava and trava.get("nao_removida"):
         avisos.append("a trava de manutenção (state/manutencao.json) não saiu (" + trava["nao_removida"] + "): "
-                      "as sessões do Ubuntu não abrem enquanto ela existir; apague-a depois de conferir")
+                      "as sessões do Ubuntu não abrem enquanto ela existir; não a tire à mão; "
+                      + manutencao.como_conferir(args.raiz))
     if getattr(args, "detalhar", False):
         return {**res, "avisos": avisos}
     files, git = res.get("files") or [], res.get("git") or {}
@@ -213,9 +221,24 @@ def _criar(args) -> dict:
             "bytes": sum(f.get("size", 0) for f in files), "db": res.get("db"), "retiradas": res.get("retiradas"),
             "sha256_manifesto": res.get("sha256_manifesto"), "guarde_a_ancora": res.get("guarde_a_ancora"),
             "avisos": avisos, "ligacoes_nao_seguidas": res.get("ligacoes_nao_seguidas", []),
+            "nomes_fora_da_copia": res.get("nomes_fora_da_copia", []), "destino_nuvem": res.get("destino_nuvem"),
             "git_levados": len(git.get("levados", [])), "segredos_incluidos": res.get("segredos_incluidos", 0),
             **_campos_da_cifrada(res),
             "detalhes": "a lista de arquivos e o relatório do .git ficam no manifest.json da cópia (ou use --detalhar)"}
+
+
+def _avisos_do_destino(destino: Path, res: dict, anterior) -> list[str]:
+    """1.7.12: W_NOME_FORA_DA_COPIA (F09), W_DESTINO_NA_NUVEM (K6; `res["destino_nuvem"]` guarda a detecção) e
+    W_PROTEGER_PASTA_DAS_COPIAS (K7: primeira cópia nesta pasta das cópias), no stderr e na lista de avisos."""
+    res["destino_nuvem"] = deteccao = destino_nuvem.detectar(destino)
+    avisos = [("W_NOME_FORA_DA_COPIA", regras_da_copia.AVISO_NOMES_FORA.format(n=len(res["nomes_fora_da_copia"])))
+              if res.get("nomes_fora_da_copia") else None,
+              ("W_DESTINO_NA_NUVEM", destino_nuvem.aviso_nuvem(deteccao, cifrada=bool(res.get("cifrada")),
+                                                               chave_instalada=politica_cifra.chave_instalada() is not None)),
+              ("W_PROTEGER_PASTA_DAS_COPIAS", destino_nuvem.aviso_pasta_nova(anterior, destino))]
+    for codigo, texto in (a for a in avisos if a and a[1]):
+        _escrever_aviso(codigo, texto)
+    return [a[1] for a in avisos if a and a[1] and a[0] != "W_NOME_FORA_DA_COPIA"]  # o F09 já está nos avisos da cópia
 
 
 def _campos_da_cifrada(res: dict) -> dict:
@@ -284,6 +307,14 @@ def _situacao(args) -> dict:
                                                    conferencias=politica_cifra.ler_conferencias())
     for aviso in res["avisos_da_cifra"]:
         _escrever_aviso(aviso["code"], aviso["message"])
+    if isinstance(destino := (res.get("ultima_copia") or {}).get("destino"), str) and destino:  # K6 (1.7.12)
+        texto = destino_nuvem.aviso_nuvem(destino_nuvem.detectar(Path(destino)), cifrada=bool(res["ultima_copia"].get(
+            "cifrada")), chave_instalada=politica_cifra.chave_instalada() is not None)
+        if texto:
+            res["aviso_nuvem"] = texto
+            _escrever_aviso("W_DESTINO_NA_NUVEM", texto)
+    if texto := tentativa_copia.sobras_da_ultima(res):  # O2 (1.7.12): preparo que não terminou, só pelo nome
+        _escrever_aviso("W_SOBRA_DE_COPIA_ANTERIOR", texto)
     if not res["em_dia"]:
         sys.stderr.write(json.dumps({"aviso": {"code": "W_COPIA_ANTIGA", "message": res["aviso"]}},
                                     ensure_ascii=False) + "\n")

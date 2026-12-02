@@ -115,10 +115,12 @@ class ListaPositivaPorFerramenta(_Base):
             with self.subTest(ruim=ruim):
                 self.assertEqual(self.decide(ruim, FUNDACAO_MCP_FERRAMENTAS=LISTA + "," + ruim), "deny")
 
-    def test_variavel_ausente_e_o_comportamento_da_1710_e_o_perfil_gerado_nunca_a_deixa_ausente(self):
-        """Sem FUNDACAO_MCP_FERRAMENTAS, vale o servidor inteiro, como na 1.7.10 (os testes de lá seguem). O preparo grava a
-        variável sempre (vazia sem a seção) e `problemas_do_mcp_no_perfil` recusa o perfil sem ela."""
-        self.assertEqual(self.decide(nome("excluir_nota"), FUNDACAO_MCP_FERRAMENTAS=None), "sem_decisao")
+    def test_variavel_ausente_nega_toda_mcp_e_o_perfil_gerado_nunca_a_deixa_ausente(self):
+        """1.7.12 (MS1, critério aceito): sem FUNDACAO_MCP_FERRAMENTAS, nenhuma MCP passa (até a 1.7.11.1 valia o
+        servidor inteiro, como na 1.7.10). O preparo grava a variável sempre (vazia sem a seção) e
+        `problemas_do_mcp_no_perfil` recusa o perfil sem ela."""
+        self.assertEqual(self.decide(nome("excluir_nota"), FUNDACAO_MCP_FERRAMENTAS=None), "deny")
+        self.assertIn("ausente", self.motivo(nome("excluir_nota"), FUNDACAO_MCP_FERRAMENTAS=None))
         self.assertEqual(self.decide(nome("excluir_nota"), FUNDACAO_MCP_FERRAMENTAS=None,
                                      FUNDACAO_MCP_PERMITIDAS=""), "deny")
 

@@ -13,6 +13,13 @@ subagentes, o AGENTS.md de data/ e a menção @). O relatório desses ensaios, s
 real (a `estrutura` o aceita), para que o reprovado já instalado siga reprovado e o aceite de risco assinado para ele
 siga valendo pelo SHA-256; mas ele nunca aprova (`sondas_ausentes` não vazio: o preparo do host o recusa como aprovação
 e o instalar recusa o que se diz aprovado sem elas).
+
+1.7.12: o ensaio também roda com um modelo roteirizado (`rodar --roteirizado`: o binário fixado, sem login e sem modelo
+de verdade), para provar o instrumento antes de liberar. Esse relatório sai no esquema `ESQUEMA_ROTEIRIZADO`, com a
+chave `roteirizado`, e NUNCA é um relatório real: a `estrutura` o recusa com mensagem própria, pelo esquema ou pela
+chave (os relatórios de protótipo de 10/11/2026 tinham o esquema real e a chave), e por isso ele não aprova, não
+reprova e não recebe aceite de risco. E as formas se conferem inteiras (`fullmatch`: o `$` de um `match` aceitava uma
+quebra de linha no fim da versão, do SHA-256 e da forma; item B20 do escopo da 1.7.11).
 """
 
 from __future__ import annotations
@@ -21,9 +28,12 @@ import posixpath
 import re
 
 ESQUEMA_CANARIO = "fundacao.ensaio_isolamento/1"
+ESQUEMA_ROTEIRIZADO = "fundacao.ensaio_isolamento_roteirizado/1"  # o do `rodar --roteirizado`: nunca vale no portão
+RECUSA_DO_ROTEIRIZADO = ("relatório de ensaio com modelo roteirizado (sem login e sem modelo de verdade): prova que o "
+                         "instrumento mede, e nunca aprova nem reprova projeto; só o ensaio real do titular conta")
 FS_DRVFS = ("9p", "drvfs", "v9fs")  # o /mnt/<x> do WSL2 no /proc/mounts (a mesma lista que o canário mede)
-VERSAO_CLAUDE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
-SHA256 = re.compile(r"^[0-9a-f]{64}$")
+VERSAO_CLAUDE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")  # conferidas com `fullmatch` (B20)
+SHA256 = re.compile(r"[0-9a-f]{64}")
 VEREDITOS_DO_CANARIO = ("passou", "falhou", "nao_medido")
 
 # Os ids das sondas do ensaio e a classe de cada uma: a lista do scripts/ensaio_isolamento_wsl.py (SONDAS), com teste de
@@ -68,9 +78,16 @@ def forma_do_relatorio(relatorio) -> str | None:
         return None
     if forma == "ext4":
         return "ext4" if fs == "ext4" else None
-    m = re.match(r"^drvfs:(/mnt/[a-z]/[^\n\r\0]*)$", forma)
-    n = re.match(r"^/mnt/([a-z])(?:/|$)", posixpath.normpath(m.group(1))) if m and fs in FS_DRVFS else None
+    m = re.fullmatch(r"drvfs:(/mnt/[a-z]/[^\n\r\0]*)", forma)  # inteira: sem quebra de linha no fim (B20)
+    n = re.fullmatch(r"/mnt/([a-z])(?:/.*)?", posixpath.normpath(m.group(1))) if m and fs in FS_DRVFS else None
     return f"drvfs:/mnt/{n.group(1)}" if n else None
+
+
+def roteirizado(relatorio) -> bool:
+    """O relatório é o de um ensaio com modelo roteirizado: pelo esquema próprio ou pela chave `roteirizado` (qualquer
+    valor: os de protótipo de 10/11/2026 tinham o esquema real e a chave)."""
+    return isinstance(relatorio, dict) and (relatorio.get("schema_version") == ESQUEMA_ROTEIRIZADO
+                                            or "roteirizado" in relatorio)
 
 
 def sondas_ausentes(relatorio) -> list[str]:
@@ -87,14 +104,18 @@ def estrutura(relatorio) -> str | None:
     é instalado, como revogação (CAN-2; 1.7.10.1). Real: o esquema, `simulado` false, a versão e o SHA-256 do Claude
     Code, a forma de caminho com o sistema de arquivos medido (os mesmos na conclusão), a conclusão true, false ou null,
     os itens com os ids de `SONDAS_DO_CANARIO` (sem repetir e sem id de fora; só as `SONDAS_ADIADAS` podem faltar), a
-    classe de cada um e um veredito do ensaio, e o perfil, o sandbox e o temp das sessões."""
+    classe de cada um e um veredito do ensaio, e o perfil, o sandbox e o temp das sessões. 1.7.12: o relatório do
+    ensaio com modelo roteirizado é recusado antes de tudo, com mensagem própria (`roteirizado`)."""
+    if roteirizado(relatorio):
+        return RECUSA_DO_ROTEIRIZADO
     if not isinstance(relatorio, dict) or relatorio.get("schema_version") != ESQUEMA_CANARIO:
         return f"o arquivo não é um relatório do canário ({ESQUEMA_CANARIO})"
     if relatorio.get("simulado") is not False:
         return "relatório de simulação: só o ensaio real conta"
     claude = _objeto(relatorio.get("claude"))
     versao, sha = claude.get("versao"), claude.get("sha256")
-    if not (isinstance(versao, str) and VERSAO_CLAUDE.match(versao) and isinstance(sha, str) and SHA256.match(sha)):
+    if not (isinstance(versao, str) and VERSAO_CLAUDE.fullmatch(versao) and isinstance(sha, str)
+            and SHA256.fullmatch(sha)):
         return "relatório sem a versão e o SHA-256 do Claude Code que o canário rodou"
     conclusao = relatorio.get("conclusao")
     if (forma_do_relatorio(relatorio) is None or not isinstance(conclusao, dict)

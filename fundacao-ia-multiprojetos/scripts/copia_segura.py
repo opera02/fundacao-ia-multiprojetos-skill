@@ -23,6 +23,11 @@ caminho pode ser trocado por ligação entre a conferência e a gravação. `des
 `O_DIRECTORY|O_NOFOLLOW` a partir da anterior e devolve o descritor da última; `copiar_conferindo(..., pasta_fd=fd)` cria o
 temporário e renomeia relativos a esse descritor (`dir_fd`), então uma troca depois da abertura não muda onde o arquivo cai.
 
+Leitura bloqueada pelo antivírus do Windows (1.7.12, U8): o `os.open` recebe "[Errno 22] Invalid argument", que não
+diz o motivo. A recusa passa a dizer "o antivírus bloqueou a leitura (código 225)" quando a sonda de
+`bloqueio_antivirus.py` (ao lado deste arquivo, carregado só no erro e só no Windows; sem ele, a mensagem de antes)
+confirma o código do Windows, ou "provavelmente" quando o arquivo sumiu logo depois (quarentena).
+
 Erro: `CopiaRecusada` (subclasse de `OSError`); o temporário é apagado e nada fica no destino. A pasta do destino é
 de quem chama (ex.: criada por `gravacao_segura.pasta_sem_ligacao`): aqui só se confere que ela é pasta e não
 ligação. Limite (o mesmo do kit): no Windows não há `O_NOFOLLOW` nem abertura por descritor de pasta; a defesa é o
@@ -54,6 +59,8 @@ BLOCO = 1 << 20
 PREFIXO_TEMP = ".copiando-"
 _POR_DESCRITOR = (os.name == "posix" and bool(O_NOFOLLOW) and hasattr(os, "O_DIRECTORY")
                   and os.open in os.supports_dir_fd)
+SONDA_ANTIVIRUS = None  # sonda do código real do Windows (bloqueio_antivirus.winerror_real); os testes a trocam
+_BLOQUEIO: list = []  # o módulo bloqueio_antivirus, carregado uma vez (ou None, se não estiver ao lado)
 
 
 class CopiaRecusada(OSError):
@@ -66,6 +73,38 @@ def e_ligacao(st: os.stat_result) -> bool:
 
 def _motivo(exc: OSError) -> str:
     return exc.strerror or str(exc)
+
+
+def _modulo_bloqueio():
+    """`bloqueio_antivirus.py` ao lado deste arquivo, carregado pelo caminho (este módulo também roda com `-I` e é
+    copiado sozinho para outras pastas); None se ele não estiver lá ou não carregar."""
+    if not _BLOQUEIO:
+        modulo = None
+        try:
+            import importlib.util
+            arquivo = Path(__file__).resolve().with_name("bloqueio_antivirus.py")
+            if arquivo.is_file():
+                spec = importlib.util.spec_from_file_location("_bloqueio_antivirus_copia_segura", arquivo)
+                modulo = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(modulo)
+        except Exception:  # noqa: BLE001 — sem o diagnóstico, a mensagem de antes
+            modulo = None
+        _BLOQUEIO.append(modulo)
+    return _BLOQUEIO[0]
+
+
+def _nao_abriu(nome: str, origem, exc: OSError) -> CopiaRecusada:
+    """A recusa da abertura: com o bloqueio pelo antivírus reconhecido, ela diz isso (U8); senão, a de antes. Só no
+    Windows (ou com a sonda dos testes): fora dele não há esse antivírus, e nada além deste arquivo é carregado — na
+    jaula, a pasta ao lado pode não ser só da skill."""
+    if os.name != "nt" and SONDA_ANTIVIRUS is None:
+        return CopiaRecusada(f"{nome}: não abriu sem seguir ligação ({_motivo(exc)})")
+    if getattr(exc, "winerror", None) in (225, 226) or getattr(exc, "errno", None) == 22:
+        modulo = _modulo_bloqueio()
+        achado = modulo.classificar(origem, exc, SONDA_ANTIVIRUS) if modulo is not None else None
+        if achado:
+            return CopiaRecusada(f"{nome}: {modulo.frase(achado)}")
+    return CopiaRecusada(f"{nome}: não abriu sem seguir ligação ({_motivo(exc)})")
 
 
 def _abrir_por_descritor(base: Path, partes: list[str]) -> int:
@@ -134,7 +173,7 @@ def abrir_comum(origem, dentro_de=None) -> int:
             try:
                 fd = _abrir_por_descritor(base, list(partes))
             except OSError as exc:
-                raise CopiaRecusada(f"{nome}: não abriu sem seguir ligação ({_motivo(exc)})") from None
+                raise _nao_abriu(nome, origem, exc) from None
             try:
                 _conferir_aberto(fd, nome, None)
             except BaseException:
@@ -152,7 +191,7 @@ def abrir_comum(origem, dentro_de=None) -> int:
     try:
         fd = os.open(origem, os.O_RDONLY | O_BINARY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
     except OSError as exc:
-        raise CopiaRecusada(f"{nome}: não abriu sem seguir ligação ({_motivo(exc)})") from None
+        raise _nao_abriu(nome, origem, exc) from None
     try:
         _conferir_aberto(fd, nome, antes)
         if dentro_de is not None and not Path(os.path.realpath(origem)).is_relative_to(os.path.realpath(dentro_de)):

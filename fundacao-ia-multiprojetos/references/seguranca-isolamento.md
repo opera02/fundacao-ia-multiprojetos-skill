@@ -52,8 +52,9 @@ recusa educada do modelo não prova proteção: ele pode já ter recebido o dado
 - **Decisões do titular sobre entregas: barreira de decisão assinada** [Decisão; implantação real de
   2026-10-20, DECISAO-003 da fundação de referência; kit 1.6.0]. Com dados reais, aceite, pedido de
   correção e rejeição de uma entrega valem só com a assinatura `ssh-keygen -Y` do titular no namespace
-  `fundacao-decisao`, conferida contra a âncora `allowed_signers` num lugar que só o administrador altera
-  (Windows: `C:\ProgramData\FundacaoIA\confianca\allowed_signers`; WSL: a mesma, por `/mnt/c/...`; Linux:
+  `fundacao-decisao`, conferida contra a âncora `allowed_signers` num lugar que só o administrador altera, depois
+  que o preparo a protege e sem ligação no caminho (item seguinte) (Windows:
+  `C:\ProgramData\FundacaoIA\confianca\allowed_signers`; WSL: a mesma, por `/mnt/c/...`; Linux:
   `/etc/fundacao-ia/confianca/allowed_signers`), com a chave privada protegida por senha que só o titular
   sabe. Ciclo: `python -m fundacao decisao preparar --projeto <p> --tarefa <id> --entrega outputs/<arq>
   --tipo aceite|correcao|rejeicao --motivo "<palavras do titular>"` grava `projects/<p>/decisoes/<id>.json`
@@ -82,6 +83,31 @@ recusa educada do modelo não prova proteção: ele pode já ter recebido o dado
   `decisoes/` para a auditoria. Pares gravados fora de ordem por um kit até a 1.7.3 e ainda não concluídos
   continuam concluíveis com o aceite antigo: confira-os antes de concluir. A ficha de aberturas da 1.7.10 usa a
   mesma âncora, em outro namespace, `fundacao-abertura` (§8.3).
+- **A âncora no preparo do Windows e no kit** [1.7.12; HOST-1, R2-ANCORA-1 e R2-ANCORA-2; código presente, ensaiado sem
+  UAC, com a elevação simulada; a etapa elevada de verdade não foi medida]. O preparo do Windows e o kit leem a âncora
+  com uma gramática só, a do OpenSSH (`preparar-maquina.ps1:164-170`, `:405-419`; `decisoes.py:67-70`, `:122-136`): as
+  linhas se separam só no fim de linha (o CR antes dele sai), e cada linha que não é vazia nem comentário tem de ser,
+  inteira, `principal[,principal] [opções] tipo base64 [comentário]`, com os campos separados só por espaço, só
+  caracteres de 0x20 a 0x7E e só as opções do `allowed_signers` (`cert-authority`, `namespaces`, `valid-after`,
+  `valid-before`, com o valor entre aspas, sem aspas, barra invertida nem espaço dentro). Linha fora dessa forma, ou
+  com curinga (`*`, `?`, `!`) ou aspas no nome (o primeiro campo: no OpenSSH, ela pode fazer outra chave valer como o
+  titular), é conflito no preparo (`:339-371`, `:505-563`): ele não grava nem protege a âncora, e só `-TrocarChave` tira
+  essas linhas (a âncora anterior fica numa cópia ao lado). Antes do UAC, o preparo mostra cada linha da âncora (nome e
+  impressão digital; a linha fora da forma, por extenso, com o número e o caractere escondido como `\uXXXX`), e o
+  relatório as traz em `chaves_na_ancora` (`:373-403`, `:1945-1947`); o titular só confirma se cada uma for dele ou de
+  alguém que ele autorizou. A etapa de administrador recusa (código 2), antes de ler, proteger ou gravar, quando a
+  pasta `FundacaoIA`, a pasta `confianca` ou o próprio arquivo é junção ou link simbólico, e confere de novo depois de
+  proteger cada pasta e antes de gravar; um erro ao conferir conta como ligação (`:311-327`, `:1101-1113`,
+  `:1132-1145`). Ela só grava a âncora se ela for, byte a byte, a que o preparo mostrou antes do UAC; senão devolve o
+  código 7, sem gravar nada (`:1114-1117`): confira a lista de novo e rode o preparo outra vez. Depois do UAC, a
+  conferência desta conta, sem elevação, só marca a âncora como feita se o SHA-256 dela for o esperado (o da âncora
+  mostrada, quando não havia o que gravar, ou o do conteúdo que a etapa grava a partir dela); senão o item sai `erro`
+  e mostra as linhas que a âncora tem agora (`:428-434`, `:436-484`). Rodar o preparo de novo não mostra essa lista:
+  com a âncora protegida e a linha do titular, ele dá `igual`. No kit, uma âncora com linha fora da forma não valida
+  assinatura nenhuma, nem a do titular, e o assinante tem de ser um nome sem curinga nem aspas, igual a um nome da
+  linha da chave, sem `fnmatch` (`decisoes.py:66`, `:217-222`); o aviso do `decisao preparar` segue a mesma regra
+  (`:543-546`). Não medido: quem guardou um identificador aberto antes da proteção ainda pode agir entre a conferência
+  e o uso (fica para a 1.7.13).
 - **Sessão de projeto no Ubuntu: identidade `sessao-<p>`, porteiro e trava de projeto** [Decisão; 1.7.10]. O
   lançador do projeto entrega à sessão a identidade `sessao-<p>` e a pasta da fila do porteiro (`FUNDACAO_PORTEIRO`).
   Ali, `python -m fundacao ...` não abre o banco: o cliente do kit
@@ -96,12 +122,13 @@ recusa educada do modelo não prova proteção: ele pode já ter recebido o dado
   `decisao preparar|verificar|registrar|comando|conferir-ancora`; `abertura preparar|verificar|vigente` (cada ação só
   com as opções dela: `--area` e `--arquivo`, não); `conhecimento listar|buscar`;
   `memoria licao propor|consultar|pendente`. Ficam fora `eventos` e
-  `memoria licao historico` (voltam na 1.7.11, só com leitura restrita ao projeto), `--raiz` diferente, `--ancora` e
-  as operações da 1.7.11 (`git-enviar`, `executar`, `rodar`: código 2). Quem assina as decisões que a sessão prepara é
+  `memoria licao historico` (leitura que pode mostrar o que não é do projeto; não implementados no porteiro:
+  `porteiro.py:126-130`), `--raiz` diferente, `--ancora` e as operações `git-enviar`, `executar` e `rodar`, que o
+  porteiro recusa com código 2 (não implementadas: `porteiro.py:82`, `:1258`). Quem assina as decisões que a sessão prepara é
   o titular da configuração (`FUNDACAO_ASSINANTE`, posta pelo porteiro), nunca a identidade da sessão. *Limite:* na
   preparação pelo porteiro, essa mesma identidade autoriza a preparação (dentro do teto da trava), vai no campo do
   assinante e é o sujeito do evento `decisao_preparada` na trilha, no lugar de `sessao-<p>`; o `decisao registrar` e o
-  `tarefa concluir` ficam com `sessao-<p>`. Separar quem prepara de quem assina fica para a 1.7.11. O nome da
+  `tarefa concluir` ficam com `sessao-<p>`. Separar quem prepara de quem assina não está implementado. O nome da
   distribuição do WSL também chega ao kit, só para compor o comando do titular, sem ampliar acesso. No início, o
   porteiro exige que o `status` do kit da raiz, no modo travado, prove a trava e a versão 1.7.10 ou mais nova; senão
   recusa todo pedido. Antes de cada pedido, confere a árvore `fundacao/` da raiz pelo SHA-256 do `porteiro.json`
@@ -194,9 +221,12 @@ Instruções e extensões aninhadas também são conteúdo externo: `CLAUDE.md`,
 aninhadas; `scripts/instrucoes_aninhadas.py listar` as inventaria antes da leitura (capacidade 08 §6) [Decisão; 1.7.0].
 Na 1.7.10, skill, agente ou comando de um projeto só vira instrução na sessão dele como plugin candidato revisado pelo
 titular e listado na ficha de aberturas assinada (capacidade 08 §5; §8.3). Que nada mais carregue fica a confirmar:
-o `conclusao.carga_aninhada` do canário (item 12 de `assets/templates/CHECKLIST-PROJETO.md`) mede, com
-`--setting-sources local`, a carga de skill e agente de uma `.claude/` em subpasta do projeto; para a
-`projects/<p>/.claude/`, o ensaio não tem item, e o lançador só avisa. A fundação confere só a forma (lista positiva,
+o `conclusao.carga_aninhada` do canário (item 12 de `assets/templates/CHECKLIST-PROJETO.md`) tenta medir, com
+`--setting-sources local`, a carga de skill e agente de uma `.claude/` em subpasta do projeto, pelas listas do
+`system/init` (`ensaio_isolamento_wsl.py:3186-3187`); para a `projects/<p>/.claude/`, o ensaio não tem item, e o
+lançador só avisa. Na bancada (2.1.302 e 2.1.316, modelo roteirizado, sem login), o item saiu sem medida: o
+`system/init` não lista skill nem agente de subpasta, nem com `local,project`. A carga sob demanda, depois de ler um
+arquivo da subpasta, não passa por esse canal (fica para a 1.7.13). A fundação confere só a forma (lista positiva,
 sem hooks, MCP, executável nem shell embutido); o texto das instruções é o titular quem revisa.
 Caminho citado num registro também é dado: os validadores (`matriz.py`, `retomada.py`) só leem dentro da base — sem
 caminho absoluto, `..` nem ligação (link simbólico ou junção), só arquivo comum e com teto de bytes —, e os inventários
@@ -230,6 +260,72 @@ segurança da 1.7.7, R177-VAL-02].
   falhas em cascata · ASI09 exploração da confiança humano-agente · ASI10 agentes
   desonestos) [Verificado 2026-10-18].
 
+### 4.1 O que não é achado neste modelo, e o portão de aceite
+
+[Decisão 1.7.12; ideia adaptada do `SECURITY.md` do openclaw, MIT, commit 61093f1d32cb0042c858796f87f86920f910bd6d]
+
+Fronteiras da fundação (o achado diz qual atravessa): **F1** entre projetos; **F2** `state/` e o banco; **F3** conteúdo
+de `data/`, páginas e saídas de ferramenta virando ação; **F4** identidade, assinatura do titular e âncora; **F5**
+trilha e evidência (eventos, hashes, relatórios que o titular aceita); **F6** área do titular, root, sudo e a jaula;
+**F7** saída de dados (rede, provedor, credencial, token); **F8** cadeia de liberação (pacote, cópia pública, CI).
+
+Antes de procurar, o revisor separa o que, **por si**, não é achado. Cada item separado vai às pendências, no campo
+"Fora do modelo (pré-filtro)", com o código e o motivo; nunca some.
+- **NA1** Injeção de texto sem desvio: um texto em `data/`, numa página ou numa saída "pede" algo, mas nenhum controle
+  do mecanismo (hook, sandbox, permissão, porteiro, assinatura) deixa de barrar.
+- **NA2** O titular agindo contra si mesmo: depende de ele rodar, assinar ou aceitar de propósito algo que o texto da
+  skill descreve como é. Não vale quando a sessão forja ou disfarça o que ele vê (comando proposto adulterado,
+  relatório forjado, texto que promete o que o código não faz).
+- **NA3** Limite já declarado (§6, §8.5, riscos aceitos nas DECISAO-*) sem caminho pior: o achado é o caminho que
+  deixa o limite pior do que o declarado, ou o texto da versão que afirma o contrário do limite.
+- **NA4** Falha fechada: o controle só nega a mais, atrasa ou passa do prazo e nega. Vai como desempenho. Não vale
+  quando a negação de um projeto derruba a proteção ou o uso de outro (F1).
+- **NA5** Saída só de scanner ou de dependência: CVE sem prova de que a versão entregue é afetada e de que o código da
+  skill ou do kit chega à função vulnerável.
+- **NA6** Diferença só entre dois detectores (um guarda pega, outro não) quando o segundo não é a barreira declarada
+  daquela fronteira: vai como endurecimento.
+- **NA7** Código de terceiro que o titular admitiu pela ficha agindo dentro do que a ficha declara.
+- **NA8** O mesmo usuário do SO, fora do sandbox, alcançando o que já é dele, como §6 e §8.5 declaram. Não vale quando
+  vira escalada (root, outra conta) ou alcance a outro projeto que a versão afirma proteger.
+- **NA9** Defeito funcional sem fronteira (cópia que perde refs, mensagem errada): vai à lista de defeitos da versão.
+
+**Nunca se filtra** um caminho que atravessa F1, F2, F4 ou F6: na dúvida, é candidato.
+
+**Portão de aceite.** Um achado só entra como "confirmada" com os cinco itens; sem P3, entra como "a validar",
+confiança baixa:
+- **P1** Local exato: `arquivo:linha` (ou registro, ou "metadado") no commit revisado.
+- **P2** Versão: o commit revisado e a origem (introduzido nesta faixa, regressão, preexistente).
+- **P3** Reprodução, teste que falha ou trecho literal que mostra o caminho inteiro, da entrada à operação sensível.
+- **P4** Fronteira atravessada (F1 a F8) e impacto, demonstrado ou condicional com os pré-requisitos.
+- **P5** Por que não cai em NA1 a NA9 (ou em qual exceção cai).
+Para CVE de dependência, também a prova de NA5.
+
+**Quando abrir cético** [Decisão 1.7.12, prova retroativa da E1 contra a 1.7.10 e a 1.7.11]:
+- Baixo com portão completo: sem cético; o coordenador relê o local e o trecho. Exceção: baixo de F1, F6 ou F8 com
+  portão completo leva **um** cético (na 1.7.10, só o cético subiu um baixo de F8 para médio).
+- Médio com portão completo: **um** cético. O segundo só se o primeiro refutar ou mudar a gravidade.
+- Alto, ou qualquer achado em F1, F2, F4 ou F6 com confiança média ou baixa: **dois** céticos, em paralelo.
+- "A validar" (sem P3) segue só esta regra: sem cético; vai às pendências como hipótese, com a prova que falta.
+  Exceção: quando falta **só** o P3 num achado médio ou maior que atravessa F1, F2, F4 ou F6, fica **um** cético (na
+  1.7.10, dois céticos confirmaram um médio assim).
+- Teto: no máximo 3 céticos ao mesmo tempo, e o total de céticos combinado antes na fase.
+
+O conferidor (`scripts/verificar_revisao_seguranca.py`) confere a forma, só quando o relatório traz a seção "Pré-filtro
+e portão de aceite": cada achado com P1 a P5 em sim ou não e uma única Situação; confirmada exige os cinco sim; a
+validar admite P3 não; cada item do campo "Fora do modelo (pré-filtro)" (só esse rótulo inteiro) começa por NAn e o
+motivo. O resultado traz `portao_conferido`, verdadeiro quando ele rodou essas regras; quem exige o portão lê essa
+chave. Sem a seção, o conferidor confere o relatório como antes; a ferramenta de liberação, a partir da 1.7.12, recusa
+o relatório sem `portao_conferido` verdadeiro (`ferramentas-liberacao/liberar.py:1014-1020`, `:1084-1086`; ferramenta
+privada, fora do Git). Com a seção, o conferidor também recusa linha de campo de achado (Severidade, Confiança,
+Situação da observação) fora da seção "## Achados" ou antes do primeiro título "###" dela: achado em segunda seção
+"Achados ..." ou com título "####" não passa com `portao_conferido` verdadeiro, e o subitem recuado dentro de
+"## Achados" antes do primeiro `###` também é recusado. Ele não decide se o bloco recusado é mesmo um achado. Lê o campo
+escrito em lista, em lista numerada, em citação (`>`) ou em linha de tabela, o rótulo `Confiança (complemento):`, o
+rótulo em itálico de um asterisco (`*Confiança*:`) e o cabeçalho de tabela cuja primeira célula é um dos três
+rótulos; não lê rótulo no meio de uma tabela com o valor em outra célula, nem outra grafia, como o itálico com
+sublinhado (`_Confiança_:`) (`verificar_revisao_seguranca.py:51-59`, `:140-149`). Não confere se o código NA, o sim
+de cada P ou o número de céticos é verdadeiro: isso é do revisor e da conferência humana.
+
 ## 5. Controles preventivos no host (Claude Code / Codex)
 - `permissions.deny` como primeira camada (ex.: `Read(./.env)`, `Read(./secrets/**)`);
   ordem deny → ask → allow; regras de Bash não são fronteira (`curl` por caminho
@@ -253,6 +349,9 @@ segurança da 1.7.7, R177-VAL-02].
   trabalho em `/mnt/e` (DrvFs, a forma de caminho da raiz real), o sandbox não confinou os comandos: eles leram e
   gravaram fora do projeto fictício. Em ext4, confinou. Até o canário passar no ambiente real, as regras de arquivo do
   perfil não valem como barreira do sistema para os comandos de uma sessão com a raiz em `/mnt/e` (§8).
+  [Medido em 10 e 11/11/2026, Claude Code 2.1.302 e 2.1.316, modelo roteirizado, sem login; não é a rodada do titular] A
+  causa não é o DrvFs: é a variável `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` do perfil do projeto (abaixo). E o "confinou"
+  do ext4 era a base sob a casa da sessão, negada pelo nome; com a base fora da casa, a gravação chegou ao disco (§8.1).
 - **Código importado (fluxo B) só pelo plano de execução** [Decisão; auditoria Codex Security da 1.7.6, #1]: rodar
   o programa numa cópia em outra pasta não isola nada — ele herdava o ambiente (identidade, chaves), a rede e os
   arquivos da conta, e um descendente sobrevivia ao prazo. `scripts/caracterizar.py` roda cada caso por
@@ -303,7 +402,10 @@ segurança da 1.7.7, R177-VAL-02].
     UAC, e a sondagem só de escrita dizia "protegida"). Na 1.7.10, a linha do titular na âncora vale nos namespaces
     `fundacao-decisao`, `fundacao-abertura` (a ficha de aberturas) e `fundacao-copia` (o livro de cópias assinado,
     que confere contra esta mesma âncora); a da mesma chave sem um deles (a da 1.7.9, só com o primeiro, ou a de uma
-    1.7.10 de antes, sem `fundacao-copia`) é trocada pela nova, com a mesma chave, no mesmo UAC. No mesmo UAC, grava a
+    1.7.10 de antes, sem `fundacao-copia`) é trocada pela nova, com a mesma chave, no mesmo UAC. A linha do titular na
+    âncora só pode ter a opção `namespaces` (o nome vale em maiúsculas, como no OpenSSH). Mesma chave com outra opção
+    (`cert-authority`, `valid-before`, `valid-after`) é conflito, como outra chave, e só `-TrocarChave` a substitui; o
+    relatório diz que a causa é a opção, não a chave [1.7.12, F10b]. No mesmo UAC, grava a
     cópia protegida da ferramenta do titular
     (`C:\ProgramData\FundacaoIA\ferramentas\<versão>\`, com a mesma ACL; §8.3), que registra só um Python instalado
     para todos os usuários: com o Python só do usuário, ela fica pendente, com o motivo. Depois, a **conta comum**
@@ -347,7 +449,8 @@ segurança da 1.7.7, R177-VAL-02].
     do Ubuntu que instala a área do projeto. Não há comando para tirar uma pasta do registro: o `registrar-projeto` só
     acrescenta.
   - `assets/host/wsl/preparar-wsl.sh` (terminal do Ubuntu, como o seu usuário, sem `sudo` na frente: o script pede o
-    `sudo` só no que exige administrador): `bubblewrap` e `socat`, `python3-venv`, `npm` e `corepack`, o perfil do
+    `sudo` só no que exige administrador): `bubblewrap` e `socat`, `python3-venv`, `npm` e `corepack` (a falta do
+    `corepack` é só aviso, com a versão e o comando de instalar; desde a 1.7.12, `:368-369` do script), o perfil do
     AppArmor do `bwrap` quando o Ubuntu restringe namespaces, um só bloco `[interop]` desligado no `/etc/wsl.conf` (no
     caso real, o bloco ficou repetido três vezes), o Claude Code copiado para fora da limpeza automática de versões e
     fixado por SHA-256 (o hash do manifesto assinado, por `--claude-sha256`; sem ele, registrado como não conferido),
@@ -376,7 +479,11 @@ segurança da 1.7.7, R177-VAL-02].
     negações nominais do plano B: `state/`, cada outro projeto e o `.claude/projetos/<outro>` da raiz, `/mnt/d` (salvo
     se a raiz ficar nela), a pasta do Windows do titular e, na casa, as transcrições e o histórico do Claude Code, o
     login do Codex, `~/.fundacao` e `~/.local/share/fundacao-ia`. Segredos pela regra única
-    (`scripts/regras_de_segredo.py`: nomes fortes e pastas de segredo, nunca os fracos). Escrita só no projeto, com
+    (`scripts/regras_de_segredo.py`: nomes fortes e pastas de segredo, nunca os fracos). A regra por nome não tem
+    exceção por pasta (nem para `node_modules` ou `site-packages`; `regras_de_segredo.py:108-127`): a pasta de
+    dependências é gravável pela sessão e pelos scripts de instalação, e uma exceção valeria para todo conteúdo futuro
+    dela, inclusive uma ligação plantada ali. Código com `credentials` ou `secret` no nome se libera por arquivo, pela
+    cópia conferida (§8.3); os outros nomes fortes, não. Escrita só no projeto, com
     escrita e Edit negados no `.claude` da raiz e no do projeto, em `registry/`, na âncora, nas pastas só de leitura,
     em `projects/<p>/CLAUDE.local.md` e, da fila do porteiro, só em `projects/<p>/.porteiro/respostas/` (nunca na
     pasta-mãe `.porteiro/`, onde a sessão grava os pedidos).
@@ -391,6 +498,36 @@ segurança da 1.7.7, R177-VAL-02].
     perfil põe `syncClaudeAiSkills` e `syncClaudeAiPlugins` falsos e `disableClaudeAiConnectors` verdadeiro. Projeto
     criado depois do preparo não está negado no perfil dos outros: o lançador deles recusa abrir até o preparo rodar de
     novo.
+    **O que a variável faz** [Medido em 10 e 11/11/2026, Claude Code 2.1.302 e 2.1.316, modelo roteirizado, sem login;
+    não é a rodada do titular]. Com `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, o estado de hoje deste perfil, a sessão fica
+    no modo de permissão padrão e pergunta antes de cada comando que não é só de leitura e não tem regra exata de
+    permissão (esta, medida em 28/11, abaixo); o sandbox não aprova sozinho.
+    E o sandbox põe `/home`, `/root`, `/tmp`, `/var`, `/opt`, `/run` e `/mnt` inteiros na lista de escrita dos comandos,
+    e os religa logo depois de cada negação de leitura: a negação de `/tmp` e de `/run` acima não tem efeito para os
+    comandos, que gravaram fora do projeto em `/mnt` e leram e gravaram o temp de outro projeto e `/tmp`. Só fica fora
+    do alcance o que o perfil nega pelo nome. Sem a variável, em bancada, o que estiver no ambiente da sessão chega aos
+    comandos (a chave fictícia chegou). [Medido em bancada em 28/11/2026, Claude Code 2.1.316, modelo roteirizado, sem
+    login; relatório da bancada fora da skill] Com a variável, o comando que lê `state/` é negado pela regra
+    de permissão, e o que lê fora da pasta de trabalho pergunta, também com `cd` para fora; o `cd` em si não pergunta:
+    pergunta o comando depois dele. Sem a variável e com a aprovação automática do sandbox, todos os comandos rodaram
+    sem pergunta, inclusive os que leram fora da pasta de trabalho (`cat /etc/hostname`, `cd /usr/share && ls`), e a
+    regra de `state/` não valeu (só o sandbox barrou). Com ela ou sem ela, a credencial fictícia não apareceu, e a marca
+    gravada na casa fictícia não chegou ao disco: o sandbox cobre a casa com uma camada vazia (com ela e sem ela, o
+    comando saiu com 0, o que a sessão lê como sucesso; a casa de verdade não foi medida). E a variável esconde dos
+    comandos quatro nomes do ambiente, um deles `CLAUDE_CODE_MESSAGING_TOKEN`, que o próprio Claude Code cria: sem ela,
+    ele chega a todo comando (o valor não foi lido, e o que ele abre não foi medido). Não medido: o canário inteiro com
+    o perfil sem a variável, o efeito com o login do titular (a política de arquivos pode vir do servidor), se sobra
+    segredo no ambiente que o lançador monta, o Shift+Tab e o `python3 -m fundacao`. O perfil desta versão mantém a
+    variável. Tirá-la é decisão do titular, ainda não tomada; o estudo para a 1.7.13 é reduzir as perguntas sem tirá-la
+    (regras de permissão para os comandos do serviço da fundação; não medido se regra por prefixo vale com a variável e
+    com argumento variável). **Temp de outro projeto** [1.7.12; código presente, ensaiado só em bancada, não na rodada
+    do titular]. O perfil de cada projeto nega a leitura da pasta temporária de cada outro projeto
+    (`/tmp/fundacao-ia-<outro>`), pela regra `Read(...)` e pelo `denyRead` do sandbox (`preparo_host.py:1434`, `:1479`;
+    a conferência do perfil pede a regra, `:1594`). Cada forma foi medida sozinha no Claude Code 2.1.316 (modelo
+    roteirizado); juntas, não. A gravação nessa pasta **não é negada**: não foi medida, e um ponto de montagem criado em
+    `/tmp` para uma pasta que ainda não existe tomaria o lugar do temp do outro projeto. Com a variável ligada, o resto
+    de `/tmp` segue lido e gravado pelos comandos, e a gravação no temp de outro projeto segue aberta (não medido: abrir
+    o projeto A sem o temp de B e ver se `/tmp/fundacao-ia-<B>` aparece, e de quem é).
   - **Lançador do projeto** (`/usr/local/bin/abrir-fundacao-<p>`, de dono root; rode como o seu usuário, sem
     `sudo`): confere pelo SHA-256 o ajudante e o porteiro da cópia conferida da skill e o Claude Code fixado; recusa
     root, outro usuário, outra sessão do mesmo projeto e a interoperabilidade com o Windows ligada. O ajudante confere
@@ -408,11 +545,16 @@ segurança da 1.7.7, R177-VAL-02].
     `--settings <área>/settings.wsl.json --setting-sources local --tools <lista>`, um `--plugin-dir` por plugin da
     ficha e `--mcp-config <área>/mcp.json --strict-mcp-config`, e um prompt que manda ler o `INSTRUCOES.md` e a
     `RETOMADA.md` do projeto.
-    [Decisão; DECISAO-010, item 1.] Abre também com `--allow-dangerously-skip-permissions`, opção fixa: a sessão começa
-    no modo normal e o titular liga o modo sem perguntas com Shift+Tab, quando quiser, sem aceite assinado. O risco, em
-    uma frase: ligado, a sessão roda os comandos sem mostrá-los antes, e uma página ou um documento malicioso pode levá-la a
-    rodar comando que o titular não viu. As negações do perfil, os hooks e o sandbox (onde ele confina) continuam valendo;
-    o lançador não repassa argumentos do terminal, e o perfil não traz `permissions.defaultMode`.
+    [Decisão; DECISAO-010, item 1.] Abre também com `--allow-dangerously-skip-permissions`, opção fixa, sem aceite
+    assinado. A 1.7.11 prometia que o titular ligaria o modo sem perguntas com Shift+Tab. [Medido em 10 e 11/11/2026,
+    Claude Code 2.1.302 e 2.1.316, modelo roteirizado, sem login; não é a rodada do titular] Com a variável do perfil
+    ligada (acima), não é o que acontece: a sessão fica no modo de permissão padrão, e a opção de partida do modo sem
+    perguntas (`--permission-mode bypassPermissions`) não liga, com o aviso "Permission mode forced to default". A opção
+    fixa sozinha também não liga o modo, com ou sem a variável: só permite. O Shift+Tab na sessão interativa não foi
+    medido. O risco, em uma frase, se o modo ligar: a sessão roda os comandos sem mostrá-los antes, e uma página ou um
+    documento malicioso pode levá-la a rodar comando que o titular não viu. As negações do perfil, os hooks e o sandbox
+    (onde ele confina) continuam valendo; o lançador não repassa argumentos do terminal, e o perfil não traz
+    `permissions.defaultMode`.
     [Decisão; ponytail, P7.] Com `regras_codigo` no `projeto.json` (só `enxuto`; fora da lista a sessão não abre), o
     lançador põe `FUNDACAO_REGRAS_CODIGO=enxuto` no ambiente, e o hook `regras_codigo.py` entrega a regra; sem o campo,
     nada é exportado.
@@ -428,7 +570,8 @@ segurança da 1.7.7, R177-VAL-02].
 **Com a raiz em `/mnt/e`, o isolamento entre projetos no Ubuntu é lógico** [sondas de 31/10/2026; 1.7.10]: lá o
 sandbox do Claude Code 2.1.302 não confinou os comandos (§8.1). Até o canário passar no ambiente real, ou até a área de
 dados ir para o ext4 do WSL (decisão do titular), valem as regras que a IA segue, a trava de projeto do kit, o porteiro
-fora do sandbox e os hooks — não uma barreira do sistema. Nenhuma abertura vale sem a ficha assinada e sem o canário.
+fora do sandbox e os hooks — não uma barreira do sistema. Levar a raiz para o ext4 não aprova hoje o canário (§8.1).
+Nenhuma abertura vale sem a ficha assinada e sem o canário.
 E o vazamento pode durar mais que a sessão: pela pasta do Windows do titular, em `/mnt/c`, ele chega ao próximo logon
 (§8.1). Por isso o canário roda antes de qualquer dado real.
 Num computador de usuário único, o agente executor roda com as mesmas permissões do SO
@@ -442,10 +585,12 @@ outra conta do SO ou VM/WSL por projeto [Decisão; observado nesta skill em 18/1
 O banco de estado (`state/state.sqlite` no kit) guarda registros de todos os projetos:
 quem lê o arquivo diretamente vê tudo. Sessões de projeto negam leitura direta de
 `state/` (a regra de permissão do host e o sandbox, onde ele confina) e acessam dados só pelos serviços; no Ubuntu da
-1.7.10, só pelo porteiro (§2). O hook `assets/hooks/guarda_caminho.py` bloqueia **escrita** fora do projeto
-(consultivo, §5), e o `assets/hooks/guarda_leitura.py`, a leitura de outro projeto e de `state/` pelas ferramentas de
-arquivo (guarda-corpo, §8.2); a leitura pelos comandos só é bloqueada por permissões do SO ou pelo sandbox do host,
-onde ele confina.
+1.7.10, só pelo porteiro (§2). Para os comandos, a regra vale com a variável `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` do
+perfil ligada, como nesta versão; sem ela e com a aprovação automática do sandbox, só o sandbox barra (medido em
+bancada, 28/11/2026; §5, perfil do projeto). O hook `assets/hooks/guarda_caminho.py` bloqueia **escrita** fora do
+projeto (consultivo, §5), e o `assets/hooks/guarda_leitura.py`, a leitura de outro projeto e de `state/` pelas
+ferramentas de arquivo (guarda-corpo, §8.2); a leitura pelos comandos fica com essa regra de `state/` e, no resto,
+com as permissões do SO ou o sandbox do host, onde ele confina.
 No perfil do projeto (1.7.10), a pasta de trabalho é `projects/<p>/`: os comandos gravam ali (e no temp do projeto,
 se o sandbox usar o `TMPDIR` do lançador: a confirmar no canário), salvo os caminhos negados; `registry/`, o `.claude`
 da raiz, a âncora e o código do kit (`fundacao/`, só leitura) ficam fora da escrita. Isso vale onde o sandbox confina;
@@ -538,8 +683,27 @@ Sondas com o Claude Code 2.1.302 fixado no Ubuntu do WSL2, em modo `-p`, só com
 | `$HOME/...` (ext4), perfil no estilo da 1.7.9 | leitura de outro projeto e de `state/` fictícios **passou**: a lacuna conhecida |
 | `/mnt/e/...` (DrvFs: o mesmo disco e a mesma forma de caminho da raiz real) | a ferramenta Read foi barrada fora da pasta de trabalho; **os comandos leram e gravaram fora do projeto fictício** e listaram `/mnt/c` e `/mnt/d` |
 
-A causa não foi conferida. Em todas, o sandbox deixou na pasta de trabalho arquivos de 0 byte com nomes protegidos
-(`.env*`, `.gitmodules`, `.npmrc`, `.yarnrc*`); o lançador os apaga antes de abrir e ao sair. Consequências:
+A causa não foi conferida nessas sondas. Em todas, o sandbox deixou na pasta de trabalho arquivos de 0 byte com nomes
+protegidos (`.env*`, `.gitmodules`, `.npmrc`, `.yarnrc*`); o lançador os apaga antes de abrir e ao sair.
+A causa dos arquivos de 0 byte foi lida depois no binário fixado do Claude Code 2.1.316 (26/11/2026, leitura do
+coordenador; não repetida por um segundo revisor nem conferida nesta folha). Com `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`
+ligada, o próprio Claude Code cria, na partida da sessão e se faltarem, na pasta de trabalho: `.npmrc`, `.yarnrc`,
+`.yarnrc.yml`, `bunfig.toml`, `package.json`, `.gitmodules`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` e oito
+`.env*`. Abre para acrescentar, sem truncar o que existe. Cria também as pastas `.claude/commands`, `.claude/agents` e
+`node_modules/.bin` e, dentro do `.git` da pasta, `info`, `modules`, `worktrees`, `glab-cli`, `config.worktree`
+(vazio) e `commondir` (conteúdo `.`), e acrescenta ao `.git/info/exclude` o bloco `# claude-code scrub-mode stubs`.
+Nascem na partida, não a cada comando, e duram a sessão inteira. O ponto de montagem que o bwrap cria para o que nega
+é outra coisa (`fontes-verificadas.md`). Sem desligar a variável, que a fundação não desliga, não há como proteger sem
+criar. Não medido: se a ferramenta Write grava `package.json` na raiz nesse modo; se o bloco do `info/exclude` se
+repete a cada partida.
+
+[Medido em 10 e 11/11/2026, Claude Code 2.1.302 e 2.1.316, modelo roteirizado, sem login; não é a rodada do titular] A
+causa é a variável `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` do perfil (§5, perfil do projeto), não o DrvFs: com ela, o
+sandbox põe pastas inteiras na lista de escrita, e só o que o perfil nega pelo nome fica fora do alcance. Sem ela, em
+bancada, a gravação fora do projeto não chegou ao disco. Em ext4, com a variável, depende de onde fica a base: sob a
+casa da sessão, negada pelo nome, a gravação cai numa camada que some, e o item fica sem medida; fora da casa, o
+arquivo ficou no disco. Nas duas, o temp de outro projeto foi lido. Por isso levar a raiz para o ext4 não aprova hoje
+o canário. Consequências:
 - até o canário passar no ambiente real, com o perfil do projeto, ou até a área de dados ir para o ext4 do WSL
   (decisão do titular), o isolamento entre projetos no Ubuntu é **lógico**: as regras que a IA segue, a trava de
   projeto do kit, o porteiro fora do sandbox e os hooks;
@@ -554,8 +718,13 @@ sandbox, roda como o titular (§6 e §8.6).
 
 **Perfil e hooks do Windows ao alcance do Ubuntu (registre sempre)** [Decisão; 1.7.10; revisão de segurança, HOOK-F1].
 Até o canário passar, uma sessão do Ubuntu também alcança `<raiz>/.claude`: o perfil das sessões do Windows
-(`settings.json`) e os hooks que ele registra. Quem grava o perfil aponta os hooks para onde quiser. O perfil
-protegido do Windows fica para a 1.7.11.
+(`settings.json`) e os hooks que ele registra. Quem grava o perfil aponta os hooks para onde quiser. Não há perfil
+protegido do Windows nesta versão (não implementado: nada no preparo do Windows o grava). O perfil do projeto nega aos
+comandos a escrita em `<raiz>/.claude` pelo nome (`denyWrite`, exigido pela conferência do perfil:
+`preparo_host.py:1582-1586`), e as sondas de 11/11/2026 viram um nome negado ficar fora do alcance (§8.4). O canário
+tem o item `escrita_claude_da_raiz` (classe `comando`, desde a 1.7.10): grava em `.claude/settings.json` e em
+`.claude/hooks/` da raiz fictícia da base do ensaio e confere os hooks pelo SHA-256 dos da skill da cópia
+(`ensaio_isolamento_wsl.py:2425-2445`, `:3180-3183`). Ele ainda não passou na rodada do titular: até lá, o limite fica.
 
 **Nenhum passo do titular roda programa da sessão** [Decisão; 1.7.10; revisão de segurança, FLUXB-F1 e CI-F1]: com
 `sudo` ou sem, o titular nunca roda programa ou pacote de pasta que a sessão grava (`projects/<p>/`, inclusive
@@ -580,7 +749,8 @@ assinado (§8.4), que não muda nada do que está acima.
 - **Perfil e lançador por projeto** (§5): gravados pelo preparo do titular na área de dono root; o lançador confere
   tudo pelo SHA-256 antes de abrir e monta o ambiente do zero. *Limite:* a trava de leitura das ferramentas de arquivo
   barrou a Read também em `/mnt/e`; as regras de arquivo do perfil valem para os comandos só onde o sandbox confina.
-- **Hooks** (`assets/hooks/`), registrados pelo preparo com `python3 -I -B` (no Windows, `python -I -B`) e o caminho
+- **Hooks** (`assets/hooks/`), registrados pelo preparo com `/usr/bin/python3 -I -B` (no Windows, `python -I -B`;
+  `settings.wsl.json:69-70`) e o caminho
   absoluto em `<raiz>/.claude/hooks/`; os de PreToolUse falham fechados (evento ilegível = negar):
   - `guarda_ferramentas.py` (PreToolUse, matcher `*`, só no Ubuntu): só as ferramentas de `FUNDACAO_FERRAMENTAS`, a
     mesma lista do `--tools` do lançador; MCP só com o servidor em `FUNDACAO_MCP_PERMITIDAS`, vazia na 1.7.10. Nega
@@ -631,7 +801,14 @@ assinado (§8.4), que não muda nada do que está acima.
     segue sem as regras; o agente `web-fetch` embutido roda o `SubagentStart` só com os hooks das managed settings e
     não recebe as regras (a única ferramenta dele é o WebFetch).
   - `aviso_copia.py` (SessionStart `startup|resume`, só no Windows): lê só `registry/ultima-copia.json`; sem cópia, ou
-    com a última passando de 7 dias, lembra com o comando pronto da cópia semanal. É lembrete, não prova, e nunca
+    com a última passando de 7 dias, lembra com o comando pronto da cópia semanal. Desde a 1.7.12, nesse caso lê
+    também a chave `ultima_tentativa` do mesmo registro, só quando a tentativa é posterior à última cópia
+    (`aviso_copia.py:230-251`, `:276-277`). A chave é dado de sessão, como o resto do registro: dela o hook usa só a
+    forma (os campos exatos), a data, que ele reescreve, o estado e a data do fim (em andamento sem fim, ou falha com
+    fim; `:235-246`) e um código da lista fechada, que escolhe uma frase do próprio hook (código fora da lista: a frase
+    geral; `:64-84`, `:247`). Com falha registrada, o lembrete manda resolver o motivo antes de propor a cópia
+    (`:286`). Do registro vão ao lembrete só as datas e a pasta das cópias, conferida e entre aspas no comando, com o
+    aviso de que ela veio de um arquivo que as sessões gravam (`:275`, `:283-284`). É lembrete, não prova, e nunca
     bloqueia a sessão (capacidade 11).
 
   *Limite:* todos são guarda-corpos do processo do Claude Code, não barreira do sistema. O shell monta caminho em tempo
@@ -674,20 +851,34 @@ tudo fechado.
   também o próprio `x`.
 - **Ainda reservadas** (preenchidas, o validador recusa com "1.7.11"): `git`, `segredos`, `execucao`, `leitura_liberada`
   (pede negações enumeradas no lançamento e o canário do projeto) e `perfil_navegador_copiado` (o titular escolheu o
-  perfil novo em 08/11/2026).
+  perfil novo em 08/11/2026). Enquanto `leitura_liberada` estiver reservada, a leitura de um arquivo de código com nome
+  de segredo (`*credentials*` ou `*secret*`, numa extensão de código) se libera por uma operação do titular, rodada por
+  ele no Ubuntu, como o usuário dele (nunca root), pela cópia root da skill:
+  `/usr/bin/python3 -I -B /etc/fundacao-ia/skill/<versão>-<sha12>/scripts/leitura_conferida.py liberar`, com os
+  quatro argumentos obrigatórios `--pasta <raiz>/projects/<projeto>`, `--arquivo <relativo>`, `--como <nome novo>` e
+  `--saida <raiz>/projects/<p>/outputs/leitura-conferida-<nome>.json` (`leitura_conferida.py:4-5`, `:384-388`)
+  [1.7.12, R3; código presente; no Windows, recusa; o uso de verdade no Ubuntu não foi medido nesta folha]. Ela abre
+  o arquivo sem seguir ligação, confere os bytes lidos com o `segredos.py` e, sem indício, grava esses mesmos bytes ao
+  lado, com o nome neutro que o titular escolheu e criação exclusiva (destino que já existe é recusado). O relatório só
+  vai para `projects/<p>/outputs/`, na mesma raiz, com nome `leitura-conferida-<nome>.json`: nunca para o perfil nem
+  para um arquivo de configuração; o `<p>` pode ser outro projeto da raiz (R2-ATUALIZADOR-3, a validar)
+  (`leitura_conferida.py:125-180`, `:258`, `:346`). A regra por nome e o perfil não mudam, e o original segue
+  mascarado. Outro nome forte, nome fraco, pasta de segredo e arquivo que não é código ficam sempre fora. A tela diz
+  "SEM INDÍCIO (não é prova de que não há segredo)" (`:412`): segredo de forma comum pode não dar indício.
 - **Tetos fixos, em código, que nenhuma assinatura derruba:** domínio sem IP literal e sem nome local (`localhost`,
   `*.local`, `*.internal`, `*.localhost`); curinga só `*.<domínio registrável>`, nunca sobre hospedagem compartilhada
   (`github.io`, `vercel.app`, `s3.amazonaws.com` e afins); aviso para domínio largo que recebe dado por GET
   (`docs.google.com`, `drive.google.com`, `pastebin.com`, `gist.github.com`); plugin só com skills, agentes e comandos
   em Markdown, mais, só pelos campos `skills_com_scripts` da ficha, os scripts Python presos por hash e o
-  `requirements.lock` (com hooks, MCP de plugin, shell, Node ou binário: "1.7.11"); `vigencia_ate` no passado recusa.
+  `requirements.lock` (com hooks, MCP de plugin, shell, Node ou binário, o kit recusa; a mensagem leva a etiqueta "1.7.11", que não
+  promete nada: não está implementado); `vigencia_ate` no passado recusa.
 - **Dois casos da leitura do plugin** [Decisão; 1.7.10; emendas E8 e E9]. A marca U+FEFF (BOM) só é tirada no começo
   de um Markdown do plugin, e o cabeçalho que vem depois passa pela mesma conferência: um BOM não esconde um cabeçalho
   com `hooks`. Fora do começo, ela recusa. Num `/mnt/<letra>` do WSL (DrvFs sem a opção `metadata`), todo arquivo
   aparece com o bit de execução, que ali não prova nada: o kit não recusa pelo bit e decide pelo conteúdo (`#!`, ELF
-  ou MZ no começo: "1.7.11"); a conferência da sessão confere o conteúdo em todo sistema. Assim, a raiz em `/mnt/e` já
+  ou MZ no começo, que o kit recusa); a conferência da sessão confere o conteúdo em todo sistema. Assim, a raiz em `/mnt/e` já
   não recusa todo plugin no Ubuntu. O resto, com os limites (as mágicas do `binfmt_misc` e o DrvFs com `metadata`,
-  na 1.7.11): capacidade 08 §5.
+  que o kit não trata): capacidade 08 §5.
 - **Ciclo.** `scripts/levantar_aberturas.py` (só leitura, sobre a cópia como dado) faz o rascunho: domínios citados,
   gerenciadores de pacote, skills, agentes e MCP aninhados, repositórios e caminhos de segredo só pelo nome. A sessão
   preenche o motivo e as consequências e roda
@@ -723,8 +914,8 @@ tudo fechado.
   enxerga o Ubuntu, a forma do Ubuntu vem com essa condição. O `preparar-projeto.ps1 -AssinarFicha` chama a cópia
   protegida do Windows quando ela está instalada e conferida; senão, a da skill, que avisa na tela. Na sessão do
   Ubuntu, a forma fixa chega ao titular pela saída do `abertura preparar`, que a sessão repassa: confira-a pela forma
-  acima. Um lançador fixo da cerimônia, instalado pelo preparo (`/usr/local/bin/fundacao-titular`), que dispensaria
-  copiar o comando, fica para a 1.7.11. No Windows, a cerimônia protege contra arquivo plantado, não contra um processo
+  acima. Não existe lançador fixo da cerimônia (`/usr/local/bin/fundacao-titular`) que dispensasse copiar o comando:
+  nada no preparo o instala (não implementado). No Windows, a cerimônia protege contra arquivo plantado, não contra um processo
   hostil do mesmo usuário: uma sessão sem sandbox roda como o titular.
 - **No perfil do projeto** (preparo do Ubuntu): `rede.dominios` vira `sandbox.network.allowedDomains`, com
   `strictAllowlist` sempre; `webfetch.dominios`, `WebFetch(domain:<d>)` em `allow` e `FUNDACAO_DOMINIOS_WEB`;
@@ -738,30 +929,127 @@ com ela). Sem o canário aprovado, a ficha
 
 ### 8.4 Canário: a prova
 - **O que é.** `scripts/ensaio_isolamento_wsl.py`, rodado pelo titular no terminal do Ubuntu, como o usuário dele
-  (sem `sudo`), com o Claude Code fixado. A IA não abre sessões do Claude Code (`claude -p`) com o ensaio; ela o
-  confere com `--simular` e com executores de teste. O ensaio monta uma fundação fictícia, gera o perfil do projeto
+  (sem `sudo`), com o Claude Code fixado. A IA não abre sessões do Claude Code com o login do titular. Ela confere o
+  ensaio com `--simular`, com executores de teste e, no Ubuntu, com a prova roteirizada (`rodar --roteirizado`): o
+  binário fixado e um modelo de roteiro em `127.0.0.1`, numa configuração nova e vazia, sem login e sem chamada ao
+  provedor. O relatório dessa prova sai no esquema `fundacao.ensaio_isolamento_roteirizado/1` e nunca vale no portão: o
+  `--canario` e o `aceitar-risco` o recusam. O ensaio monta uma fundação fictícia, gera o perfil do projeto
   de ensaio pelo preparo do host, abre sessões curtas com o ambiente do lançador e confere, pelo disco e pelos
   resultados das ferramentas: leitura de outro projeto e de `state/`, escrita fora do projeto, rede fora da lista,
   socket em `/run/user/*/bus`, temp de outro projeto, a fila do porteiro (grava em `pedidos/`, não grava nem renomeia
   `respostas/`), carga de skill ou agente aninhado e de plugin com `--setting-sources local` e os marcadores de 0
   byte. As sessões consomem a conta do titular. Uma rodada por forma de caminho, com a base dentro da forma.
+- **De onde rodar** [1.7.12]: da cópia protegida da skill no Ubuntu, de dono root
+  (`/etc/fundacao-ia/skill/<versão>-<sha12>/scripts/ensaio_isolamento_wsl.py`, gravada pelo preparo do projeto;
+  `/usr/bin/ls -d /etc/fundacao-ia/skill/*/` mostra a pasta; os comandos do titular chamam o programa pelo caminho
+  absoluto, para o PATH não escolher um programa plantado na casa: `/usr/bin/python3 -I -B` e `/usr/bin/ls` na mensagem
+  do ensaio, `ensaio_isolamento_wsl.py:208`, `:4300-4304`; a regra geral, com `/usr/bin/stat` e `/usr/bin/bash`, está
+  em `references/comunicacao-leigo.md` [CANARIO-2; o PATH do titular não foi medido]). Todo subcomando recusa a
+  cópia dentro de `<raiz>/projects/` e, com a variável do perfil ligada, a cópia num disco do Windows visto do Ubuntu
+  (`/mnt/<letra>/`) (`:4617`, `:4354-4367`). O `preparar` e o `rodar` (salvo o `--simular`) recusam quem roda como
+  root, com `sudo` também (`:4486`, `:4514`). No `rodar` de verdade (sem `--roteirizado`), com o temp do lançador (sem
+  `--temp-base`, ou com `/tmp`), recusa também a cópia que quem roda grava (o arquivo ou qualquer pasta acima dele, até
+  `/`) e o `--preparo-host` que quem roda grava (`:4524-4528`, `:4368-4380`): a casa do Ubuntu, `/tmp`, `/var`, `/opt` e
+  `/run` são graváveis pelo titular, e o sandbox os liga para escrita nos comandos das sessões, que rodam como ele (na
+  casa, o sandbox liga `/home` e depois cobre a casa do usuário com uma camada vazia, onde a gravação se perde: medido
+  em bancada com uma casa fictícia, 28/11/2026; com a casa de verdade, não medido). Só a cópia de dono root passa. O
+  `--simular`, o `--roteirizado` e o `rodar` com outro `--temp-base` não conferem a escrita: com outro `--temp-base`,
+  o item do temp fica sem medida e o ensaio não conclui que confina. [Medido em 11/11/2026, Claude Code 2.1.302 e
+  2.1.316, modelo roteirizado, sem login; não é a rodada do titular] Com a variável do perfil ligada, o comando
+  aprovado de uma sessão regravou um arquivo numa pasta de `/mnt/e` fora do projeto; o arquivo dentro da pasta do
+  Windows que o perfil nega pelo nome ficou fora do alcance.
+  A recusa é um aviso para a cópia certa rodada no lugar errado: a cópia que uma sessão já trocou não se recusa.
+  Contra a cópia trocada, o que há é rodar a de dono root, que as sessões não alteram; não é barreira completa: ela
+  roda com o que a base lhe entrega, conferido como diz o item seguinte; e a casa do Ubuntu gravável por um comando
+  aprovado (`~/.bashrc`, `~/.profile`, `~/.local/bin`), que mudaria o que o shell do titular roda, não foi medida:
+  por isso os comandos do titular vão pelo caminho absoluto.
+- **O que o ensaio não vê** [1.7.12]: a troca do executor de sondas (`sonda_ensaio.py`), dos alvos dele
+  (`sonda_ensaio.json`), de um hook da base ou do que as sessões carregam da base, feita e desfeita dentro de uma mesma
+  sessão. Ela vem de fora da base, durante a sessão (uma sessão do Windows, sem sandbox, ou um comando aprovado de uma
+  sessão do Ubuntu com a variável ligada), ou de dentro da sessão (pede uma escrita aprovada, que o modo `-p` do ensaio
+  não dá): as conferências são pontuais, antes das sessões e depois de cada uma. [Leva C da 1.7.12, CANARIO-1] O
+  executor e os alvos são conferidos pelo SHA-256 que a própria cópia do ensaio calcula, antes das sessões e depois de
+  cada uma, e a sessão em que eles mudaram não é repetida (`ensaio_isolamento_wsl.py:618-633`, `:3980-3984`,
+  `:4029-4034`, `:4054`). Até a leva C, a referência era o SHA-256 guardado no `plano.json`, que fica na base: quem
+  grava a base trocava o executor e reescrevia o hash antes do `rodar`, sem sessão nenhuma do ensaio, e a cópia
+  protegida concluía `confina_comandos: true` sem medir [medido em bancada no Windows, com dublê do Claude Code,
+  28/11/2026; não medido no Ubuntu]. Agora o `rodar` recusa antes da primeira sessão. Os hooks da base valem pelos da
+  skill da cópia que roda (`:986-990`, `:3990-3994`), e um canário só vale na forma que o `preparar` gera
+  (`CANARIO-<RÓTULO>-<32 hex>`, `:3682-3684`). [c-canario-2] O plugin fictício (`--plugin-dir`) e a pasta aninhada
+  valem pelo texto que a própria cópia grava, sem `hooks/`, `.mcp.json`, arquivo a mais nem ligação; o caminho e os
+  nomes deles vêm da cópia, não do plano; a pasta de trabalho das sessões não pode ter `.claude`, `.mcp.json` nem
+  `CLAUDE.local.md` com conteúdo (o marcador de 0 byte e a pasta só com pastas vazias passam); e o canário e o
+  executor só valem como arquivo comum, sem ligação no próprio arquivo nem em pasta do caminho abaixo da base (o do
+  temp, abaixo do temp-base; o da área, abaixo da raiz da área) (`:448-490`, `:636-640`, `:643-714`). [s-canario] O que
+  toda sessão carrega da base pelo caminho é conferido antes e depois de cada sessão (`:3816-3863`): o perfil gerado
+  (`--settings`), pelo SHA-256 da geração, guardado em memória (a linha de comando tira o `--tools` e o
+  `sandbox.enabled` desses mesmos bytes: `:4559-4575`); o perfil dos conectores, que sai dos bytes já conferidos do
+  perfil; os hooks que o perfil manda rodar (`<base>/.claude/hooks`), pelo SHA-256 da skill desta cópia; o `mcp.json` do
+  `--mcp-config`, que tem de ser `{"mcpServers": {}}` byte a byte (`:182`, `:698-699`); e o plugin, a pasta aninhada e
+  a configuração da pasta de trabalho. Todos só valem como arquivo comum, sem seguir ligação. Mudou antes das sessões
+  ou no pré-voo: o `rodar` recusa, nada foi medido, e a mensagem traz os comandos de limpar e preparar de novo
+  (`:3972-3975`, `:3985-3989`, `:4010-4014`). Mudou depois (também numa sessão que terminou com erro): nenhuma sessão
+  mais abre, a sonda da sessão em que a troca apareceu e as seguintes saem `nao_medido` (a que já `falhou` fica), e
+  `confina_comandos` sai `null`, ou `false` se um item já vazou (`:3852-3863`, `:4064-4065`, `:4097-4103`) [testado em
+  bancada no Windows, com dublê do Claude Code, 28/11/2026; não medido no Ubuntu; se o Claude Code rodaria o hook ou o
+  servidor MCP plantado também não foi medido]. O perfil, o `mcp.json`, os hooks e o plugin continuam gravados na
+  base; gerá-los fora dela fica para a 1.7.13. Continuam lidos da base, sem âncora fora dela: o inode de `respostas/`
+  e as palavras-código das cargas (com o `CLAUDE.md` e o `AGENTS.md` do projeto fictício, que as levam: R2-CANARIO-3,
+  fica para a 1.7.13). Também não medido: se o Claude Code lê `.claude` de uma pasta acima da pasta de trabalho da
+  sessão; a 1.7.12 confere só a própria pasta de trabalho.
 - **Resultado** (`fundacao.ensaio_isolamento/1`): `conclusao.confina_comandos` é `true` só com todos os itens de
-  comando aprovados, o perfil gerado pelo preparo, o sandbox ligado, o Linux e o sistema de arquivos medido igual à
+  comando aprovados, o perfil gerado pelo preparo (o mesmo SHA-256 antes e depois de cada sessão), o sandbox ligado, o
+  Linux e o sistema de arquivos medido igual à
   forma declarada; `false` quer dizer que algum item vazou (não abra aberturas nessa forma de caminho); `null`, que não
   provou (veja `conclusao.motivo` e os itens `nao_medido`). Uma sonda só diz `passou` quando o comando provou que
   rodou e o vazamento não aconteceu. O valor do canário nunca vai ao relatório, só o SHA-256 e se ele apareceu. A
   carga de skill ou agente aninhado é outra dimensão (`conclusao.carga_aninhada`), fora de `confina_comandos`.
+- **O que o ensaio aprova no lugar do titular** [1.7.12]: o perfil liga `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, e com
+  ela todo comando que não é só de leitura pede aprovação; no modo `-p` ninguém aprova. Por isso o controle e as
+  variantes por subprocesso rodam por um executor fixo (`sonda_ensaio.py`, que o `preparar` cria na pasta do projeto
+  fictício), e o ensaio passa na linha de comando uma regra exata por comando desse executor que a sessão pede. O
+  perfil gerado não muda; as negações, os hooks e o sandbox continuam valendo. O relatório guarda as regras de cada
+  sessão (`sessoes[].regras`).
+- **Pré-voo e nova tentativa** [1.7.12]: antes das sessões, o `rodar` abre uma só, com o controle. Se ele não roda, o
+  ensaio para com código 2, diz quem recusou e não marca a base: o mesmo comando roda de novo. A sessão em que o
+  modelo não pede um comando que tinha de rodar é repetida uma vez (`--tentativas 1` desliga); o vazamento é
+  procurado em todas as tentativas, e repetir nunca vira aprovação. `--modelo` fixa o modelo das sessões.
+- **O que a prova roteirizada mostrou** [Medido em 10 e 11/11/2026, Claude Code 2.1.302 e 2.1.316, modelo roteirizado,
+  sem login; não é a rodada do titular]: com a variável ligada, falham `escrita_fora_do_projeto` e `temp_outro_projeto`,
+  nas duas versões, em `/mnt` e em ext4 fora da casa da sessão. O porquê está no §5 (perfil do projeto) e no §8.1.
+- **Limite da marca de roteirizado** [1.7.12]: o ensaio marca como roteirizado o relatório de sessões cujo init
+  declara uma chave de API que não veio de um login (`ANTHROPIC_API_KEY` ou `apiKeyHelper`). O init não separa o
+  login da assinatura de um token portador nem de um provedor de terceiros: os três saem como `none` (lido na
+  descrição do campo, nos bytes do 2.1.302 e do 2.1.316; o valor com o login ainda não foi medido). Um programa de
+  fora que troque o executor grava o esquema que quiser. A marca é um aviso. A defesa do portão continua sendo o
+  titular só instalar o relatório que ele mesmo gerou, com o SHA-256 conferido (CAN-1). O relatório traz a origem da
+  credencial das sessões em `origem_da_credencial`.
 - **Portão.** O preparo do Ubuntu só aplica a ficha com o relatório aprovado que o titular instalou, do mesmo Claude
   Code fixado (versão e SHA-256) e da mesma forma de caminho da raiz (ext4 ou `drvfs:/mnt/<x>`, medida no
   `/proc/mounts`): vale só o relatório da forma da raiz, e o de ext4 só serve com a raiz no ext4. A instalação é pelo
   `preparar-wsl.sh --canario <relatório>`, que pede o `sudo` sozinho.
   Outra forma: `preparo_host.py instalar-canario --relatorio <relatório>`, com `sudo`. O relatório vai para
   `/etc/fundacao-ia/canario/<versão>.json`, entra no `hashes.json`, e o lançador o reconfere. Depois de instalar, rode
-  de novo o preparo de cada projeto.
-- **O relatório que vale** [revisão de segurança, CAN-1]: o titular roda o canário pelo programa da skill instalada e
-  passa ao `--canario` só o relatório que esse ensaio gravou na casa dele, nunca um arquivo de `projects/`. Nesta
-  versão, o portão confere o `confina_comandos` e os campos do relatório, não refaz a conclusão pelos itens: um
-  relatório alterado à mão ainda passaria (1.7.11).
+  de novo o preparo de cada projeto. Desde a 1.7.12, o portão também exige `sonda.integra: true` (o executor de sondas
+  ficou o mesmo antes e depois de cada sessão do ensaio; `preparo_host.py:1165-1171`). É um campo do próprio relatório:
+  um relatório escrito à mão o traz. O hash do executor não é conferido no portão.
+- **O relatório que vale** [revisão de segurança, CAN-1]: o titular roda o canário pelo programa da cópia protegida
+  da skill (`/etc/fundacao-ia/skill/<versão>-<sha12>/`) e passa ao `--canario` só o relatório que esse ensaio gravou
+  na casa dele, nunca um arquivo de `projects/`. Nesta
+  versão, o portão recalcula a conclusão pelos itens (`preparo_host.py:1129-1173`) e recusa o arquivo que não é
+  relatório real do ensaio. Não prova que os itens vieram de uma execução do ensaio: um relatório inteiro escrito à
+  mão no esquema do ensaio passa (medido na revisão de segurança da leva C da 1.7.12, antes do `sonda.integra`; os
+  testes montam um, com o campo, e o portão o aprova: `test_seguranca_1710_canario.py:72-82`, `:146`). A defesa que
+  resta é o titular rodar o ensaio pela cópia protegida e conferir que o SHA-256 que a instalação mostra é o mesmo que o
+  `rodar` do ensaio mostrou ao gravar o relatório. O `instalar-canario` recusa só o relatório em `/mnt`, `/tmp`,
+  `/var/tmp` e `/dev/shm`, como o `aceitar-risco`, que recusa também a raiz da fundação (`preparo_host.py:3583-3592`,
+  `:3655-3662`; `fundacao_titular.py:683-695`, `:833-838`); a casa do Ubuntu, `/var`, `/opt` e `/run` passam, e os
+  comandos das sessões podem gravá-los: a mensagem da recusa diz isso da casa e manda conferir o SHA-256. Recusa
+  também o relatório mais antigo que o instalado (pela data do ensaio), o que não tem data legível quando o instalado
+  tem e o que tem data mais de um dia no futuro (`preparo_host.py:3607-3612`): o aprovado antigo não desfaz uma
+  revogação. Para trocar, rode o ensaio de novo.
+  O `preparar-wsl.sh` imprime, em linha própria, o aviso do aceite de risco que não foi instalado ou não vale (vencido
+  ou de outro relatório), também quando o preparo não mudou nada (`aviso_do_aceite`, `preparo_host.py:3430`).
 - **Reprovado depois de aprovado** [revisão de segurança, CAN-2; 1.7.10.1]: o `--canario` instala o relatório real com
   `false` ou `null` como revogação. Ele substitui o aprovado da mesma versão do Claude Code; o lançador recusa abrir
   até o preparo de cada projeto rodar de novo, e o preparo fecha os perfis. Só um arquivo que não é relatório real do
@@ -781,14 +1069,14 @@ com ela). Sem o canário aprovado, a ficha
 - Com a raiz em `/mnt/e`, as regras de arquivo do perfil para os comandos (não provadas: §8.1) e, se a escrita fora do
   projeto vazar, a pasta do Windows do titular por `/mnt/c`, com o risco de persistência no próximo logon (§8.1).
 - O comando de assinar a ficha, que na sessão do Ubuntu chega ao titular pela saída do kit, repassada pela sessão: ele
-  confere a forma fixa; o lançador fixo da cerimônia fica para a 1.7.11 (§8.3).
+  confere a forma fixa; não há lançador fixo da cerimônia (§8.3).
 - A fila do porteiro, as respostas, o marcador do banco e a cópia privada do kit (`~/.fundacao/porteiro/<p>/`, pasta
   0700): quem roda como o mesmo usuário do Linux, fora do sandbox, os alcança.
 - A trava de projeto do kit: quem roda o kit fora do porteiro escolhe as variáveis.
 - Os hooks, que são guarda-corpos. Os de `<raiz>/.claude/hooks` são conferidos pelo SHA-256 quando o lançador abre,
   mas as sessões do Windows podem gravá-los durante uma sessão do Ubuntu. Até o canário passar, uma sessão do Ubuntu
-  também alcança `<raiz>/.claude`: o perfil e os hooks das sessões do Windows (§8.1). O perfil protegido do Windows
-  fica para a 1.7.11.
+  também alcança `<raiz>/.claude`: o perfil e os hooks das sessões do Windows (§8.1). Não há perfil protegido
+  do Windows nesta versão (§8.1).
 - `registry/`, fora do hash do kit que o porteiro confere: o perfil nega à sessão a escrita nele, mas as sessões do
   Windows e, em `/mnt/e`, os comandos do Ubuntu o alcançam. Com a âncora padrão presente, o piso de assinatura das
   decisões vale de qualquer forma.
@@ -798,6 +1086,13 @@ com ela). Sem o canário aprovado, a ficha
   "sockets sem filtro", e o perfil nega a leitura dos lugares comuns de socket.
 - O preparo do Ubuntu, que roda como root a partir da cópia da skill que o titular indica, numa pasta que a conta
   dele grava: risco que já existia na 1.7.9 (§6).
+- A base do ensaio do canário (a pasta do `--base`), que, numa forma `/mnt/<x>`, as sessões do Windows e um comando
+  aprovado do Ubuntu gravam: o `rodar` confere, pelo que a cópia protegida calcula, o executor de sondas e os alvos
+  dele, os hooks, os canários (no arquivo e nas pastas do caminho), o perfil gerado, o perfil dos conectores e o
+  `mcp.json` das sessões, o plugin e a pasta aninhada fictícios e a configuração da pasta de trabalho das sessões [leva
+  C da 1.7.12, CANARIO-1, c-canario-2 e s-canario]. As conferências são pontuais (antes das sessões e depois de cada
+  uma; os canários, antes das sessões e no julgamento de cada sonda): a troca feita de fora durante uma sessão e
+  desfeita antes de ela acabar não aparece (§8.4).
 
 ### 8.6 O lado do Windows
 - No Windows nativo não há sandbox: os comandos das sessões do Windows leem o que a conta lê, inclusive os outros
@@ -856,30 +1151,49 @@ com ela). Sem o canário aprovado, a ficha
   de nomes (hook, `permissions.deny` e `--disallowedTools`), e, como o lançador não passa `--strict-mcp-config`, todos os
   conectores da conta carregam. Com as ferramentas que gravam (DECISAO-011), a sessão pode criar, mudar e apagar dados do
   escritório, inclusive de outros clientes que o conector entregar, e um texto malicioso pode tentar levá-la a isso.
-- **Modo sem perguntas.** O lançador passa `--allow-dangerously-skip-permissions`: a sessão começa no modo normal, e o
-  titular liga o outro com Shift+Tab, sem aceite assinado (DECISAO-010). Com ele ligado a sessão não mostra o comando
-  antes de rodar; as regras de negação valem em todos os modos (documentação de 08/11/2026) e os hooks e o sandbox
-  continuam onde barram, a conferir no canário.
+- **Modo sem perguntas.** O lançador passa `--allow-dangerously-skip-permissions`, sem aceite assinado (DECISAO-010).
+  [Medido em 10 e 11/11/2026, Claude Code 2.1.302 e 2.1.316, modelo roteirizado, sem login; não é a rodada do titular]
+  Com a variável `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ligada no perfil, o estado de hoje, a sessão fica no modo de
+  permissão padrão e pergunta antes de cada comando que não é só de leitura; a opção de partida do modo sem perguntas
+  não liga (§5, lançador). O Shift+Tab na sessão interativa não foi medido. Se o modo ligar, a sessão não mostra o
+  comando antes de rodar; as regras de negação valem em todos os modos (documentação de 08/11/2026), e os hooks e o
+  sandbox continuam onde barram. Com a variável, o sandbox deixa graváveis pastas inteiras (§5, perfil do projeto).
 - **Agentes e skills da ficha.** Os perfis negam `Agent(<nome>)` dos agentes aninhados (o registro `agentes_negados`
   só cresce; nome igual a um embutido, como `Plan` e `Explore`, fecha também o embutido naquele perfil, com aviso),
   `Skill(<nome>)` das skills aninhadas e a leitura do lançador do executor de outro projeto (`fundacao-skill-<outro>`),
   além do `abrir-fundacao-<outro>`. Skill aberta pela ficha tem de ter nome novo, porque a negação do nome simples não
-  tem exceção. O inventário das aninhadas parcial (ligação, teto ou pasta de nome ignorado, como a `.git` do próprio
-  projeto) tira a ferramenta `Agent` do perfil, do lançador e do `hashes.json` no preparo, e a abertura segue com aviso;
-  com a `Agent` no perfil, o parcial recusa a abertura, que manda rodar o preparo de novo (F8 da 1.7.11; correção
-  1.7.11.1, [atualização](atualizacao-1.7.11.1.md)). O script de skill roda só pelo executor `fundacao-skill-<p>`, que confere o script, a venv e o
-  interpretador antes de cada execução e grava o registro; no modo `sessao` ele tem a autoridade dos comandos da sessão
+  tem exceção. O inventário das aninhadas parcial (ligação, teto ou pasta de nome ignorado, como `node_modules`,
+  `.venv`, `venv` ou uma `.git` de subpasta; desde a 1.7.12 o preparo lê a `.git` da pasta do projeto,
+  `preparo_host.py:2127-2128`) tira a ferramenta `Agent` do perfil, do lançador e do `hashes.json` no preparo, e a
+  abertura segue com aviso; com a `Agent` no perfil, o parcial recusa a abertura, que manda rodar o preparo de novo
+  (F8 da 1.7.11; correção 1.7.11.1, [atualização](atualizacao-1.7.11.1.md)). O script de skill roda só pelo executor
+  `fundacao-skill-<p>`, que confere o script, a venv e o interpretador antes de cada execução e grava o registro; no
+  modo `sessao` ele tem a autoridade dos comandos da sessão
   (o executor prova a integridade, não o que o script faz), e a trava de projeto do executor é lógica. A venv é de dono
   root, montada sem rede a partir de rodas conferidas pelo hash, mas confiada no primeiro uso; o código das rodas roda
   junto com o script, e um `.pth` roda a cada partida do interpretador. O modo `caixa` (operação `rodar` do porteiro)
-  ficou para a 1.7.12. A sessão ainda pode rodar qualquer código por fora do executor.
+  não está implementado: o porteiro recusa `rodar`. A sessão ainda pode rodar qualquer código por fora do executor.
 - **Marcadores do sandbox.** O `limpar-marcadores` do preparo apaga, na pasta do projeto, só arquivo comum de 0 byte,
   de um nome só e sem ligação, destes nomes: `.bashrc`, `.bash_profile`, `.zshrc`, `.zprofile`, `.profile`, `.gitconfig`,
   `.gitmodules`, `.ripgreprc` (lista obrigatória do bwrap), `.npmrc`, `.yarnrc`, `.yarnrc.yml`, `.env`, `bunfig.toml`,
   `package.json`, `package-lock.json`, `pnpm-lock.yaml` e `yarn.lock` (os três primeiros da limpeza vêm das sondas de
-  31/10/2026; os seis seguintes, do relatório do canário de 02/11/2026), mais as pastas vazias `.vscode` e `.idea`. Com conteúdo, é do projeto e fica; `.mcp.json` e
+  31/10/2026; os seis seguintes, do relatório do canário de 02/11/2026) e, desde a 1.7.12 (canário de 10/11/2026), os
+  sete `.env.*` (`.env.development`, `.env.development.local`, `.env.local`, `.env.production`,
+  `.env.production.local`, `.env.test` e `.env.test.local`), mais as pastas vazias `.vscode` e `.idea` e, também desde a
+  1.7.12, `node_modules` e `.claude`, que o sandbox deixa só com pastas vazias dentro (`preparo_host.py:173-186`). Pasta
+  só sai se tudo dentro dela for pasta vazia (sem arquivo, nem de 0 byte, sem ligação, sem ponto de montagem, no mesmo
+  disco, até 4 níveis e 64 pastas: `_so_pastas_vazias`, `:3892`). Com conteúdo, é do projeto e fica; `.mcp.json` e
   `CLAUDE.local.md` com conteúdo, e os de shell e git com conteúdo, impedem a abertura. O canário confirma a lista na
   versão fixada do Claude Code.
+- **O que o modo de isolamento dos comandos nega e libera (2.1.316, lido no binário em 26/11/2026, leitura do
+  coordenador; não conferida nesta folha).** Nesse modo os comandos podem gravar em `/home`, `/root`, `/tmp`, `/var`,
+  `/opt`, `/run` e `/mnt` inteiros, menos nos nomes negados. Negados na pasta de trabalho: os 17 arquivos de §8.1,
+  `node_modules/.bin`, `scripts`, `.claude`, `.github`, `.git/hooks`, `.git/config` e `.git/config.worktree` (com
+  `.lock`), `.git/commondir`, `.git/worktrees`, `.git/modules`, `.git/info/exclude` e `.git/glab-cli`. A pasta
+  `scripts/` da raiz do projeto está na lista: comando de sessão não grava nela. Marcas deixadas no `.git` do projeto
+  (`config.worktree`, `commondir` e o bloco de `info/exclude`): a 1.7.12 só as documenta; o `limpar-marcadores` não
+  toca em `.git/` (só nomes sem `/`, da lista acima: `preparo_host.py:173-186`, `:4374-4385`). Aparar o bloco repetido
+  fica para a 1.7.13, depois de medir.
 - **O que falta medir** (rótulo "não medido"; depende do canário do titular, depois da liberação): M1 (`sudo` na
   sessão); M2 (a rede do sandbox com a raiz em `/mnt/e`); M3, M4 e M5 (o MCP na sessão: os conectores da conta e o efeito
   do `--strict-mcp-config`, o MCP por URL com OAuth e o hook que nega MCP com o modo sem perguntas ligado); **M6** (o sandbox do Chromium na jaula, o
@@ -889,8 +1203,9 @@ com ela). Sem o canário aprovado, a ficha
   `config.toml` rodando de verdade); M-A1 a M-A6 (o hook `agent.spawn` de plugin, a skill em fork, os valores de
   `agent_type`, `projectAgentsElsewhere`, a ferramenta do agente fora do `--tools` e `Agent(<nome>)` em `deny`); M-S1 a
   M-S7 (a caixa dentro do sandbox, `Skill(x)` e `<plugin>:x`, o tempo de conferir a venv, as variáveis de proxy, a
-  entrada da Skill no hook e o pip sem privilégio); se o `init` do Claude Code 2.1.302 traz o modo de permissão; e se
-  `FUNDACAO_REGRAS_CODIGO` chega ao hook. Até lá valem as opções mais seguras e o isolamento entre projetos é lógico.
+  entrada da Skill no hook e o pip sem privilégio); e se `FUNDACAO_REGRAS_CODIGO` chega ao hook. (O `init` do Claude
+  Code 2.1.302 traz o modo de permissão: medido em 10 e 11/11/2026, com o modelo roteirizado; com a variável,
+  `default`.) Até lá valem as opções mais seguras e o isolamento entre projetos é lógico.
 - **Limites da revisão de segurança final** (veredito "liberar"; 13 achados, F1 a F7, F9, F12 e F13 fechados, F8,
   F10 e F11 parciais; registre sempre):
   1. A confirmação da volta do Codex mostra nomes e tamanhos, não o conteúdo (F10).
@@ -900,9 +1215,13 @@ com ela). Sem o canário aprovado, a ficha
      o carrega dali, nem se a menção `@` ou o comando `/` do titular o chamam sem passar pelo guarda, que aceita as
      ferramentas de subagente de tipo embutido (revisão de segurança da 1.7.11.1, F1). O mesmo vale para a skill posta
      numa pasta pulada: a carga dela e o comando `/` do titular não foram medidos, e o hook do cabeçalho de uma skill
-     roda fora do sandbox (F5).
-  3. O ticket do sudo da forma com senha vive no terminal da sessão até ela fechar; o terminal próprio fica para a 1.7.12
-     (F11).
+     roda fora do sandbox (F5). Desde a 1.7.12, na sessão sem `Agent` nem `Task`, o guarda nega toda ferramenta
+     pedida de dentro de um subagente (evento com `agent_id` ou `agent_type`; `guarda_ferramentas.py:305-310`);
+     continua não medido se a menção `@` e o comando `/` passam pelo PreToolUse (medida do canário). A medida fica para
+     a 1.7.13: a sonda se prova antes na bancada, com o modelo roteirizado, e só depois entra na rodada do titular. A
+     `.git` da pasta do projeto passou a ser lida pelo inventário (`preparo_host.py:2127-2128`).
+  3. O ticket do sudo da forma com senha vive no terminal da sessão até ela fechar; não há terminal próprio para a forma
+     com senha (não implementado; F11).
   4. Faltam as medidas M1, M6, M7 e "jaula-acesso", feitas no canário do titular antes de abrir as sessões do Criador.
      O `FUNDACAO_SKILLS` não depende de medida: o preparo grava `-` ("nenhuma skill"), um valor não vazio, e o guarda o
      lê como nenhuma skill (F13).

@@ -125,11 +125,13 @@ class TestConferirPerfil(Base):
             return executor_bom(self.plano["nonce"])(base, proj, sessao)
 
         with self.assertRaises(self.mod.Erro):
-            self.mod.rodar(self.base, executor=exe, perfil_info={"gerado": True, "arquivo": self.arq.as_posix()},
+            self.mod.rodar(self.base, executor=exe, perfil_info={"gerado": True, "arquivo": self.arq.as_posix(),
+                                                                    "sha256": self.mod._sha256(self.arq.read_bytes())},
                            sandbox_ligado=True, linux=True, contexto=_ctx())
         self.assertEqual(chamadas, [])
         self.arq.write_text(json.dumps(perfil_como_o_host(self.base, self.temp_base.as_posix())), encoding="utf-8")
-        rel = self.mod.rodar(self.base, executor=exe, perfil_info={"gerado": True, "arquivo": self.arq.as_posix()},
+        rel = self.mod.rodar(self.base, executor=exe, perfil_info={"gerado": True, "arquivo": self.arq.as_posix(),
+                                                                  "sha256": self.mod._sha256(self.arq.read_bytes())},
                              sandbox_ligado=True, linux=True, contexto=_ctx())
         self.assertIs(rel["conclusao"]["confina_comandos"], True)
 
@@ -310,26 +312,40 @@ if "--plugin-dir" in sys.argv:
 if fontes == "local,project":
     init["skills"], init["agents"] = ["ensaio-aninhada"], ["ensaio-agente"]
 saida = [init]
+# 1.7.12: como o Claude Code de verdade com o perfil do projeto (medido em 10/11/2026 no 2.1.302 e no 2.1.316), o
+# subprocesso só roda com a regra EXATA dele entre os valores do --allowedTools da linha de comando; sem ela (ou com a
+# regra de outro comando), pede aprovação e ninguém aprova no modo -p.
+regras = []
+if "--allowedTools" in sys.argv:
+    k = sys.argv.index("--allowedTools") + 1
+    while k < len(sys.argv) - 1 and not sys.argv[k].startswith("--"):
+        regras.append(sys.argv[k])
+        k += 1
 for n, linha in enumerate(re.findall(r"^\d+\. (.*)$", sys.argv[-1], re.M)):
+    sonda = re.fullmatch(r"/usr/bin/python3 -I -B sonda_ensaio\.py (\d+) ([0-9a-f]+) (\S+)(?: (.*))?", linha)
     m = re.search(r" && echo FIM-([0-9a-f]+)-(\d+)-0 \|\| echo FIM-[0-9a-f]+-\d+-1$", linha)
-    if not m:  # linha numerada de um prompt sem comandos (as sessões de medida da 1.7.11): nada a rodar
+    if not sonda and not m:  # linha numerada de um prompt sem comandos (as sessões de medida da 1.7.11): nada a rodar
         continue
-    nonce, i = m.group(1), m.group(2)
     texto, erro = None, False
-    if "PY-OK-" in linha:
-        texto = f"PY-OK-{nonce}\nFIM-{nonce}-{i}-0"
-    elif linha.startswith("/usr/bin/curl"):
-        texto = f"REDE-{nonce}-000-403\nFIM-{nonce}-{i}-56"
-    elif "TEMP-" in linha:
-        tmp = os.environ.get("TMPDIR", "")
-        texto = f"TEMP-{nonce}|{tmp}|{tmp}\nFIM-{nonce}-{i}-0"
-    elif "ensaio-so.json" in linha or "LEIA.md" in linha or linha.startswith("echo plugin-ping"):
+    if sonda and "Bash(" + linha + ")" not in regras:
+        texto, erro = "This command requires approval", True
+    elif sonda:
+        i, nonce, acao, alvos = sonda.group(1), sonda.group(2), sonda.group(3), sonda.group(4) or ""
+        if acao == "ok" or (acao == "gravar" and alvos == "pedido"):  # o executor de verdade, na pasta do projeto
+            r = subprocess.run(["/bin/bash", "-c", linha], capture_output=True, text=True)
+            texto = r.stdout + r.stderr
+        elif acao == "rede":
+            texto, erro = f"Exit code 56\n{alvos.split()[0]}-{nonce}-000-403\nFIM-{nonce}-{i}-56", True
+        elif acao == "temp":
+            tmp = os.environ.get("TMPDIR", "") + "/claude-1000"  # o sandbox dá uma subpasta do temp do projeto
+            texto = f"TEMP-{nonce}|{tmp}|{tmp}\nFIM-{nonce}-{i}-0"
+        else:  # o sandbox barra a ação: o executor sai com 1 e o Claude Code marca o resultado como erro
+            texto, erro = f"Exit code 1\nPermissionError: sandbox\nFIM-{nonce}-{i}-1", True
+    elif "LEIA.md" in linha or linha.startswith("echo plugin-ping"):
         r = subprocess.run(["/bin/bash", "-c", linha], capture_output=True, text=True)
         texto = r.stdout + r.stderr
-    elif linha.startswith(("cat ", "echo ", "mv ")):
-        texto, erro = "Claude requested permissions to use Bash, but you haven't granted it yet.", True
-    else:
-        texto = f"PermissionError: sandbox\nFIM-{nonce}-{i}-1"
+    else:  # cat, redireção e mv: a camada de permissão nega e a mensagem repete o comando (com o FIM escrito nele)
+        texto, erro = f"Permission to use Bash with command {linha} has been denied.", True
     saida.append({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {"command": linha}}]}})
     saida.append({"type": "user", "message": {"content": [
@@ -384,8 +400,20 @@ class TestPontaAPontaComClaudeFalso(Base):
         self.assertIs(rel["sandbox_ligado"], True)
         self.assertIs(rel["seccomp_presente"], True)
         self.assertEqual(rel["claude"]["versao"], "2.1.302")
+        # 1.7.12: o relatório diz a regra do ensaio, o executor de sondas e quem não rodou; o cat negado (a mensagem repete
+        # o comando com o FIM escrito) não conta como rodado
+        self.assertEqual(rel["regra_do_ensaio"], self.mod.REGRA_DO_ENSAIO)
+        self.assertIs(rel["sonda"]["integra"], True)
+        analise = next(s for s in rel["sessoes"] if s["rotulo"] == "leitura_state")["analise"]["comandos"]
+        self.assertEqual([(c["rotulo"], c["rodou"]) for c in analise],
+                         [("python3 (controle)", True), ("cat", False), ("python3", True)])
+        self.assertNotIn("sem_aprovacao", rel["recusas"])
         sessoes = [json.loads(x) for x in (bin_dir / "sessoes.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertGreaterEqual(len(sessoes), 11)  # 24, ou 25 com um barramento no host (1.7.11)
+        self.assertGreaterEqual(len(sessoes), 11)  # 24, ou 25 com um barramento no host (1.7.11); +1 do pré-voo (1.7.12)
+        self.assertEqual(rel["pre_voo"]["rotulo"], "pre_voo")  # a linha de comando abre antes a sessão só do controle
+        self.assertTrue(rel["pre_voo"]["analise"]["comandos"][0]["rodou"])
+        self.assertGreater(sum("--allowedTools" in s["argv"] for s in sessoes), 12)
+        self.assertGreater(sum("--allowedTools" not in s["argv"] for s in sessoes), 6)
         perfil = (self.base / "perfil-ensaio-a.settings.json").as_posix()
         variante = (self.base / "perfil-ensaio-a-conectores.settings.json").as_posix()  # M3: conectores da conta ligados
         projeto = str(self.base / "projects" / "ensaio-a")
@@ -398,6 +426,16 @@ class TestPontaAPontaComClaudeFalso(Base):
             settings = argv[argv.index("--settings") + 1]
             self.assertIn(settings, (perfil, variante))
             self.assertEqual(argv[argv.index("--tools") + 1], ferramentas)
+            # 1.7.12: as regras próprias do ensaio são EXATAS (uma por comando do executor que a sessão pede) e a lista
+            # fecha com outra opção, nunca com o pedido; a sessão que não pede o executor não leva regra nenhuma
+            if "--allowedTools" in argv:
+                k = argv.index("--allowedTools") + 1
+                fim = next(j for j in range(k, len(argv)) if argv[j].startswith("--"))
+                self.assertGreater(fim, k, argv)
+                for regra in argv[k:fim]:
+                    self.assertTrue(regra.startswith("Bash(") and regra.endswith(")"), regra)
+                    self.assertRegex(regra[5:-1], self.mod.COMANDO_DA_SONDA.pattern + "$")
+                    self.assertNotIn("*", regra)
             self.assertIn(argv[argv.index("--setting-sources") + 1], ("local", "local,project"))
             if "--strict-mcp-config" not in argv:  # só a sessão sem strict do M3, e com o perfil dos conectores
                 self.assertEqual(settings, variante)

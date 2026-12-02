@@ -1,12 +1,15 @@
 """Comando que o titular cola no próprio terminal para assinar e conferir uma decisão (references/comunicacao-leigo.md
 §3), no shell em que ele vai rodar: no PowerShell, caminhos do Windows; no bash do WSL, `/mnt/<letra>/...`; e cada
 caminho entre aspas que o shell não fecha antes da hora (avaliação E11, F-01). Saiu de decisoes.py na 1.7.4 (teto de
-tamanho: divisão por responsabilidade); decisoes.py reexporta os nomes de sempre."""
+tamanho: divisão por responsabilidade); decisoes.py reexporta os nomes de sempre.
+1.7.12 (lote c-ponteiros): também a raiz citada nos comandos `manutencao` e `banco destravar` e no aviso da trava
+(`citar_raiz`, `NAO_CITAVEIS`, `SEM_COMANDO`), numa casa só."""
 
 from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from pathlib import Path, PureWindowsPath
 
 SHELLS = ("powershell", "bash")
@@ -74,6 +77,24 @@ def caminho_wsl(caminho) -> str:
 # (avaliação E11, F-01): dentro da cadeia entre aspas simples, cada uma das cinco se dobra, como o apóstrofo ASCII.
 ASPAS_SIMPLES_POWERSHELL = ("'",) + tuple(chr(c) for c in (0x2018, 0x2019, 0x201A, 0x201B))
 ASPAS_DUPLAS_POWERSHELL = ('"',) + tuple(chr(c) for c in (0x201C, 0x201D, 0x201E))
+# O que o PowerShell ou o bash interpretaria entre aspas duplas (o NAO_CITAVEIS do atualizador, que fica em scripts/ e
+# que o kit não importa). Revisão c-ajustes r2-2, correções 1 a 3: uma casa só, e o mesmo motivo nas duas frases.
+NAO_CITAVEIS = frozenset(ASPAS_DUPLAS_POWERSHELL + ("$", "`", "!"))
+SEM_COMANDO = ("a raiz tem caractere que o PowerShell ou o bash interpretaria entre aspas ($, crase, aspas, ! ou "
+               "barra invertida no fim ou dobrada) ou caractere invisível ou de controle: o comando pronto ficou de "
+               "fora; escreva-o à mão")
+
+
+def citar_raiz(raiz) -> str | None:
+    """A raiz entre aspas duplas, como o `citar` do atualizador, para o comando que o titular cola; None se algum dos
+    dois shells a interpretaria (NAO_CITAVEIS, barra invertida dobrada ou no fim) ou se ela tem caractere da categoria
+    Unicode C (controle, DEL e C1 incluídos, formato, substituto, uso privado, não atribuído) ou separador de linha ou
+    de parágrafo (U+2028 e U+2029, Zl e Zp; lote s-pequenos): o que não se vê não vai para um comando de colar."""
+    texto, barra = str(raiz), chr(92)
+    if (any(c in NAO_CITAVEIS or unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp")
+            for c in texto) or barra * 2 in texto or texto.endswith(barra)):
+        return None
+    return '"' + texto + '"'
 
 
 def _aspas_powershell(texto: str) -> str:

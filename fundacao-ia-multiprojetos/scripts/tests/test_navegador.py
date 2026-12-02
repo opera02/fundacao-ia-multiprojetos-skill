@@ -258,8 +258,12 @@ class _Base(unittest.TestCase):
     def ambiente(self, *, aqui: Path | None = None, mais_caminhos: tuple = (), **sistema):
         """O processo como o do titular, com tudo fora de projects/: o Python, os prefixos, as pastas de busca de
         módulos e o script (os testes rodam de dentro da fundação, em projects/fundacao-de-ia). `sistema` troca
-        atributos de `sys` (executable, prefix, exec_prefix); `mais_caminhos` entra no fim do sys.path."""
-        caminhos = [p for p in sys.path if p and fora_de_projects(p)] + [str(c) for c in mais_caminhos]
+        atributos de `sys` (executable, prefix, exec_prefix); `mais_caminhos` entra no fim do sys.path. Do sys.path
+        herdado saem também as áreas temporárias (A15, 1.7.12): o titular não roda de lá, mas o executor dos testes
+        pode rodar (a pasta dele entra no sys.path) e dispararia a recusa do produto; o que o teste quer na área
+        temporária de propósito entra por `mais_caminhos`."""
+        caminhos = [p for p in sys.path if p and fora_de_projects(p) and not MOD._na_area_temporaria(p)]
+        caminhos += [str(c) for c in mais_caminhos]
         valores = {"executable": str(FORA / "bin" / "python3"), "prefix": str(FORA), "exec_prefix": str(FORA),
                    "path": caminhos, **sistema}
         with mock.patch.multiple(sys, **valores), mock.patch.object(MOD, "AQUI", aqui or FORA / "skill" / "scripts"):
@@ -635,6 +639,10 @@ class TestPassoDoTitular(_Base):
             "o Python de um venv no temp do projeto": ({"executable": str(TEMP_DO_PROJETO / "venv" / "bin" / "python")},
                                                        {}, {}),
             "os navegadores no temp do projeto": ({}, {}, {"PLAYWRIGHT_BROWSERS_PATH": str(TEMP_DO_PROJETO / "nav")}),
+            # A15 (1.7.12), revisão r1: a pasta de módulos na área temporária (sys.path) tem caso próprio. Entra por
+            # mais_caminhos, que o filtro do ambiente() não tira.
+            "uma pasta de módulos numa pasta temporária": (
+                {"mais_caminhos": (Path(tempfile.gettempdir()) / "pacotes",)}, {}, {}),
             "o pacote playwright numa pasta temporária": (
                 {}, {"origem": str(Path(tempfile.gettempdir()) / "pacotes" / "playwright" / "__init__.py")}, {}),
             "o Chromium no temp do projeto": ({}, {"executavel": str(TEMP_DO_PROJETO / "chromium" / "chrome")}, {}),
@@ -670,6 +678,25 @@ class TestPassoDoTitular(_Base):
         self.assertFalse(perfil.exists(), "o perfil foi criado: o navegador ia abrir")
         self.assertIn("1.7.11", erro)
         self.sem_sudo_sobre_o_projeto(erro)
+
+    def test_ambiente_do_titular_nao_herda_pasta_temporaria_do_executor(self):
+        """A15 (1.7.12): o executor que roda os testes de uma pasta temporária (cópia dos scripts em %TEMP% ou /tmp)
+        põe a pasta dele no sys.path, e o ambiente() copiava o sys.path real: a recusa da pasta temporária disparava
+        (código 2) onde o titular, que não roda de lá, chega ao código 3. O ambiente do titular tira do sys.path
+        herdado as pastas que o navegador reconhece como temporárias; o que o teste põe em mais_caminhos de
+        propósito (o caso da recusa) continua."""
+        executor = str(Path(tempfile.gettempdir()) / "executor-ficticio" / "scripts" / "tests")
+        de_proposito = self.base / "site"
+        with mock.patch.object(sys, "path", [*sys.path, executor]):
+            with self.ambiente(mais_caminhos=(de_proposito,)):
+                self.assertNotIn(executor, sys.path)
+                self.assertIn(str(de_proposito), sys.path)
+                herdadas = [p for p in sys.path if p != str(de_proposito) and MOD._na_area_temporaria(p)]
+                self.assertEqual(herdadas, [], "o ambiente do titular herdou pasta temporária do executor")
+            with self.ambiente():
+                codigo, res, erro = self.rodar("abrir", "https://exemplo.invalid/", "--com-janela", *self.args_projeto)
+                self.assertEqual(codigo, 3, (res, erro))  # sem Playwright, tudo fora: não a recusa da área temporária
+                self.assertNotIn("uma pasta de busca de módulos", erro)
 
     @unittest.skipIf(os.name == "nt", "ligação simbólica: no Windows pede privilégio")
     def test_com_janela_recusa_o_chromium_por_ligacao_para_a_area_temporaria(self):

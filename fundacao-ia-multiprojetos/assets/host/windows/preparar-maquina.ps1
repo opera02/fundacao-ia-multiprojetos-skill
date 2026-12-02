@@ -129,6 +129,8 @@ param(
     [switch] $EtapaAncora,
     [string] $ChavePublica,
     [string] $ImpressaoEsperada,
+    # 1.7.12, HOST-1: o SHA-256 da âncora mostrada antes do UAC ('ausente' se não havia); a etapa recusa se ela mudou.
+    [string] $AncoraEsperada,
     [string] $RegistroEtapa,
     # Uso interno: a etapa da cópia protegida da ferramenta do titular, no mesmo UAC (I11): o hashes.json planejado
     # (arquivo) e o SHA-256 dele conferido antes do UAC.
@@ -159,6 +161,13 @@ $NAMESPACE = 'fundacao-decisao'
 # 1.7.10: a ficha de aberturas é assinada em fundacao-abertura; o livro de cópias assinado (core/livro_assinado.py) é
 # conferido em fundacao-copia contra esta mesma âncora (folha da integração, I22: sem ele, a adoção do livro não confere).
 $NAMESPACES = 'fundacao-decisao,fundacao-abertura,fundacao-copia'
+# 1.7.12, R2-ANCORA-1: a gramática da linha da âncora, a mesma do kit (core/decisoes.py, _LINHA_RE): só 0x20-0x7E e
+# campos separados só por espaço, principal[,principal] [opções] tipo base64 [comentário]; as opções são as do
+# allowed_signers, com o valor entre aspas sem aspas, barra invertida nem espaço. Fora dela, conflito (Motivo 'forma').
+$OPCAO_ANCORA = '(?:(?i:cert-authority)|(?i:namespaces|valid-after|valid-before)="[!#-\[\]-~]*")'
+$FORMA_ANCORA = '\A *([!-~]+)(?: +(' + $OPCAO_ANCORA + '(?:,' + $OPCAO_ANCORA + ')*))? +((ssh-ed25519|ssh-rsa|' +
+                'ecdsa-sha2-[a-z0-9]+|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) +' +
+                '([A-Za-z0-9+/]+={0,2}))(?: [ -~]*)?\z'
 # A elevação relança este script com o powershell.exe da pasta do sistema (revisão de segurança da 1.7.10, CI-F3).
 $POWERSHELL_DO_SISTEMA = 'WindowsPowerShell\v1.0\powershell.exe'
 $SID_ADMINS = 'S-1-5-32-544'
@@ -287,7 +296,34 @@ function Get-ImpressaoDigital([string] $LinhaPublica) {
 }
 
 function Get-LinhaAncora([string] $Titular, [string] $LinhaPublica) {
-    $Titular + ' namespaces="' + $NAMESPACES + '" ' + ((@($LinhaPublica.Trim() -split '\s+')) -join ' ')
+    # 1.7.12, R2-ANCORA-1 (NA6 da fatia): a linha gravada fica na gramática da âncora; de cada campo do .pub (o
+    # comentário, na prática) sai o que não é 0x21-0x7E. A chave não muda.
+    $partes = @($LinhaPublica.Trim() -split '\s+' | ForEach-Object { $_ -replace '[^\x21-\x7E]', '' } | Where-Object { $_ })
+    $Titular + ' namespaces="' + $NAMESPACES + '" ' + ($partes -join ' ')
+}
+
+function Get-TextoPorExtenso([string] $Texto) {
+    # 1.7.12, R2-ANCORA-1: para a tela e o relatório, o que não é 0x20-0x7E, e a barra invertida, sai como \uXXXX:
+    # nada escondido chega cru ao console, e um "\u00a0" escrito na linha não se confunde com o caractere.
+    [regex]::Replace($Texto, '[^\x20-\x5B\x5D-\x7E]', { param($c) '\u{0:x4}' -f [int][char]$c.Value })
+}
+
+function Test-LigacaoSemSeguir([string] $Caminho) {
+    # 1.7.12, R2-ANCORA-2: o próprio caminho é junção ou link simbólico, sem segui-lo (vale também para a junção cujo
+    # alvo sumiu, que o Test-Path não vê como pasta)? Devolve o porquê, em texto, ou $null. Só o caminho ausente vale
+    # como "não é"; outro erro ao conferir (acesso negado, caminho inválido) conta como ligação (revisão s-ancora r1-2,
+    # defeito 4: falha fechada).
+    try { $atributos = [IO.File]::GetAttributes($Caminho) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $null }
+    catch { return "não deu para conferir se $Caminho é uma ligação (junção ou link simbólico): $($_.Exception.Message)" }
+    if ($atributos -band [IO.FileAttributes]::ReparsePoint) { return "$Caminho é uma ligação (junção ou link simbólico)" }
+    $null
+}
+
+function Get-LigacaoNoCaminho([string[]] $Caminhos) {
+    # O porquê da primeira ligação (ou da conferência que falhou) entre os caminhos, ou $null.
+    foreach ($c in @($Caminhos)) { $porque = Test-LigacaoSemSeguir $c; if ($porque) { return $porque } }
+    $null
 }
 
 function Test-NamespacesCobrem($Existentes, $Pedidos) {
@@ -301,15 +337,169 @@ function Test-NamespacesCobrem($Existentes, $Pedidos) {
 }
 
 function Get-PartesAncora([string] $Linha) {
-    $t = $Linha.Trim()
-    if (-not $t -or $t.StartsWith('#')) { return $null }
-    $k = [regex]::Match($t, '(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)\s+([A-Za-z0-9+/=]+)')
-    $ns = [regex]::Match($t, 'namespaces="([^"]*)"')
-    $chave = $null
-    if ($k.Success) { $chave = $k.Groups[1].Value + ' ' + $k.Groups[2].Value }
+    # 1.7.12, R2-ANCORA-1: os campos vêm da gramática $FORMA_ANCORA, a do kit, onde o OpenSSH os lê (a chave é a do
+    # campo da chave, não a primeira ocorrência na linha). Vazia ou comentário (só espaços antes): $null. Fora da
+    # gramática: Invalida diz por quê, sem nome nem chave (lote s-fecho: saiu o ChaveAparente, que não tinha mais uso).
+    # Ordinal: o StartsWith do .NET Framework compara pela cultura e ignora U+00AD e U+FEFF antes do '#' (revisão
+    # s-ancora r1-1, defeito 1); o kit e o OpenSSH leem essa linha como linha, não como comentário.
+    if (-not $Linha.Trim(' ') -or $Linha.TrimStart(' ').StartsWith('#', [StringComparison]::Ordinal)) { return $null }
+    $c = [regex]::Match($Linha, '[^\x20-\x7E]')
+    $g = $null
+    if (-not $c.Success) { $g = [regex]::Match($Linha, $FORMA_ANCORA, [Text.RegularExpressions.RegexOptions]::CultureInvariant) }
+    if ($null -eq $g -or -not $g.Success) {
+        $porque = 'fora da forma principal[,principal] [opções] tipo base64 [comentário], separada só por espaço'
+        if ($c.Success) { $porque = 'com o caractere escondido ' + (Get-TextoPorExtenso $c.Value) + ' na coluna ' + ($c.Index + 1) }
+        return [pscustomobject]@{ Principais = @(); Chave = $null; Namespaces = $null; OutrasOpcoes = $null; Padrao = $false
+                                  Invalida = $porque }
+    }
+    $opcoes = $g.Groups[2].Value
+    # (?i): o OpenSSH não diferencia maiúsculas no nome da opção (NAMESPACES="outro" vale como namespaces="outro").
+    $ns = [regex]::Match($opcoes, '(?i)namespaces="([^"]*)"')
     $nsValor = $null
     if ($ns.Success) { $nsValor = $ns.Groups[1].Value }
-    [pscustomobject]@{ Principais = @((@($t -split '\s+'))[0] -split ','); Chave = $chave; Namespaces = $nsValor }
+    # 1.7.12, F10b: as opções são o campo entre os principais e o tipo da chave (o que vem depois da chave é comentário).
+    # Além de namespaces=, o allowed_signers aceita, por exemplo, cert-authority (a chave vira autoridade) e
+    # valid-after/valid-before (a linha vence ou só começa depois): essas ficam em OutrasOpcoes; sem elas, $null.
+    $outras = $null
+    $itens = @(($opcoes -replace 'namespaces="[^"]*"', '') -split ',(?=(?:[^"]*"[^"]*")*[^"]*$)' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($itens.Count -gt 0) { $outras = $itens -join ',' }
+    # 1.7.12, HOST-1: o primeiro campo é uma lista de padrões no OpenSSH (* e ? curingas, ! nega) e pode vir entre
+    # aspas: `* <outra chave>` vale como o titular. Padrao marca essa linha, que Merge-Ancora trata como conflito.
+    $primeiro = $g.Groups[1].Value
+    [pscustomobject]@{ Principais = @($primeiro -split ','); Chave = ($g.Groups[4].Value + ' ' + $g.Groups[5].Value)
+                       Namespaces = $nsValor; OutrasOpcoes = $outras; Padrao = ($primeiro -match '[*?!"]'); Invalida = $null }
+}
+
+function Get-ChavesDaAncora([string[]] $Linhas = @()) {
+    # 1.7.12, HOST-1: nome (primeiro campo) e impressão digital de cada linha da âncora, para o titular conferir todas,
+    # não só a dele; curinga marca a linha com padrão ou aspas no nome. 1.7.12, R2-ANCORA-1: a linha fora da gramática
+    # leva fora_da_forma (o número, o porquê e ela por extenso) e impressão digital nula (lote s-fecho: antes saía a
+    # de uma chave achada por busca solta na linha, como se fosse conferida; o nome sai como na linha, com escape).
+    $saida = New-Object System.Collections.Generic.List[object]
+    $n = 0
+    foreach ($linha in @($Linhas)) {
+        $n++
+        $p = Get-PartesAncora $linha
+        if ($null -eq $p) { continue }
+        $chave = $p.Chave
+        $fora = $null
+        if ($p.Invalida) { $chave = $null; $fora = "linha ${n}: $($p.Invalida): " + (Get-TextoPorExtenso $linha) }
+        $fp = $null
+        if ($chave) { $fp = Get-ImpressaoDigital $chave }
+        # O nome vai à tela antes do UAC: fora de 0x21-0x7E (ESC de terminal, por exemplo), sai como escape \uXXXX.
+        $nome = [regex]::Replace((@($linha.Trim() -split '\s+'))[0], '[^\x21-\x7E]', { param($c) '\u{0:x4}' -f [int][char]$c.Value })
+        $saida.Add([pscustomobject]@{ principal = $nome; impressao_digital = $fp; curinga = [bool]$p.Padrao; fora_da_forma = $fora })
+    }
+    $saida.ToArray()  # quem chama envolve em @(): vazia vira @(), uma linha vira lista de uma
+}
+
+function Get-LinhasDaTelaAncora($Chaves, [string] $Recuo = '  ', [string] $Entre = '  ') {
+    # Revisões s-ancora r1-1 (defeito 2) e r1-2 (defeito 1): o que a tela antes do UAC mostra de cada linha da âncora.
+    # A linha fora da gramática vai por extenso (fora_da_forma), nunca com o nome e a impressão da leitura antiga, que a
+    # mostravam como a do titular (com -TrocarChave a mescla dá 'trocar' e chega a esta tela). Lote s-fecho (s-ancora
+    # r2-2, defeito 2): a regra fica só aqui; o detalhe do ramo "mudou" a usa com -Recuo '' -Entre ' '.
+    @(@($Chaves) | ForEach-Object {
+        if ($_.fora_da_forma) { $Recuo + [string]$_.fora_da_forma } else { $Recuo + [string]$_.principal + $Entre + [string]$_.impressao_digital } })
+}
+
+function Get-AncoraLida([string] $Caminho) {
+    # 1.7.12, HOST-1: a âncora lida uma vez só, em bytes: o SHA-256 e as linhas (como ReadAllLines) vêm da mesma
+    # leitura; 'ausente' quando o arquivo não existe. A etapa elevada confere esse SHA-256 com o mostrado antes do UAC.
+    if (-not (Test-Path -LiteralPath $Caminho -PathType Leaf)) { return [pscustomobject]@{ sha256 = 'ausente'; linhas = @() } }
+    $bytes = [IO.File]::ReadAllBytes($Caminho)
+    # 1.7.12, R2-ANCORA-1: as linhas se separam só no \n (sai o CR antes dele), como no OpenSSH e no kit; o ReadLine
+    # quebrava também num CR sozinho. O BOM e o UTF-8 inválido ficam na linha (U+FEFF, U+FFFD) e a tornam estranha.
+    $partes = [regex]::Split((New-Object System.Text.UTF8Encoding($false)).GetString($bytes), '\r?\n')
+    $linhas = New-Object System.Collections.Generic.List[string]
+    for ($i = 0; $i -lt $partes.Count; $i++) {
+        if ($i -eq $partes.Count - 1 -and $partes[$i] -eq '') { break }  # o \n do fim não abre outra linha
+        $linhas.Add($partes[$i])
+    }
+    [pscustomobject]@{ sha256 = (Get-Sha256Bytes $bytes); linhas = $linhas.ToArray() }
+}
+
+function Get-BytesAncoraGravada($Mescla) {
+    # 1.7.12, c-ancora-2: os bytes que a etapa elevada grava (UTF-8 sem BOM, CRLF). O preparo calcula os mesmos antes
+    # do UAC, sem elevação, para conferir depois dele.
+    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes(((@($Mescla.Linhas) -join "`r`n") + "`r`n"))
+    , $bytes
+}
+
+function Get-Sha256AncoraEsperada($Lida, $Mescla) {
+    # 1.7.12, c-ancora-2: o SHA-256 que a âncora tem de ter depois do UAC. Mescla 'igual' (nada a gravar): o da âncora
+    # mostrada. Com gravação: o do conteúdo que a etapa elevada grava a partir da mesma leitura (ela confere o SHA-256
+    # mostrado e devolve 7 se mudou), com a mesma mescla.
+    if ($Mescla.Acao -eq 'igual') { return [string]$Lida.sha256 }
+    Get-Sha256Bytes (Get-BytesAncoraGravada $Mescla)
+}
+
+function Set-AncoraConferidaDepoisDoUac($Item, $CodigoEtapa, [string] $Acao, [string] $Ancora, [string] $Titular,
+                                        [string] $LinhaNova, [string] $Esperada) {
+    # A conferência é desta conta, sem elevação: só ela mostra o que o executor consegue fazer. 1.7.12, c-ancora-2: uma
+    # leitura dá as linhas e o SHA-256, que tem de ser o esperado (Get-Sha256AncoraEsperada). Só a mescla não basta: no
+    # caso 'igual', uma linha de outro nome, sem curinga, posta entre a leitura elevada e a proteção, segue 'igual'.
+    $depois = Get-SondagemAncora $Ancora
+    $lida = Get-AncoraLida $Ancora
+    $confere = $false
+    if ($depois.existe) {
+        $m2 = Merge-Ancora -Linhas @($lida.linhas) -Titular $Titular -LinhaNova $LinhaNova
+        $confere = ($m2.Acao -eq 'igual')
+    }
+    $mesma = ($lida.sha256 -ceq $Esperada)
+    $Item.sondagem = $depois
+    $Item.protegida = $depois.protegida
+    $Item.conteudo_confere = $confere
+    $Item.sha256 = $null
+    if ($lida.sha256 -ne 'ausente') { $Item.sha256 = $lida.sha256 }
+    # Revisão c-ancora-2 r1: o relatório leva as linhas relidas depois do UAC, não as mostradas antes dele.
+    $Item.chaves_na_ancora = @(Get-ChavesDaAncora @($lida.linhas))
+    if ($CodigoEtapa -eq 0 -and $depois.protegida -and $confere -and $mesma) {
+        $Item.acao = $Acao
+        $Item.detalhe = 'feito como administrador e conferido por esta conta: ela não altera a âncora'
+    } elseif ($CodigoEtapa -eq 0 -and -not $mesma) {
+        # A etapa elevada já protegeu a âncora como está: rodar de novo dá 'igual' sem mostrar a lista, que só aparece
+        # antes do UAC. Por isso as linhas vão no detalhe, e a mensagem não manda rodar de novo para conferir.
+        $Item.acao = 'erro'
+        $causa = "a âncora mudou depois de mostrada antes do UAC (esperada $Esperada, encontrada $($lida.sha256))"
+        if ([string]::IsNullOrEmpty($Esperada)) { $causa = 'o preparo não tem o SHA-256 que a âncora deveria ter depois do UAC (falha fechada)' }
+        $estado = 'a âncora não está protegida'
+        if ($depois.protegida) { $estado = 'a âncora já está protegida' }
+        # 1.7.12, R2-ANCORA-1: a linha fora da gramática vai por extenso (fora_da_forma), não com o nome e a impressão
+        # da leitura antiga, que a mostravam como a do titular. Lote s-fecho: pela mesma função da tela.
+        $linhasRelidas = (@(Get-LinhasDaTelaAncora @($Item.chaves_na_ancora) -Recuo '' -Entre ' ') -join '; ')
+        if ([string]::IsNullOrEmpty($linhasRelidas) -and [string]::IsNullOrEmpty($Esperada)) {
+            # Revisão c-ponteiros r1-1, defeito 2: na falha fechada não há o que comparar; o texto diz só o que foi lido.
+            $Item.detalhe = "$causa; $estado, e sem linha nenhuma: a âncora está ausente ou vazia: não use a fundação e peça ajuda antes de rodar o preparo de novo."
+        } elseif ([string]::IsNullOrEmpty($linhasRelidas)) {
+            # Revisão c-ancora-2 r2-1, defeito 1: sem linha relida, a lista vazia não vira "com estas linhas: .".
+            $Item.detalhe = "$causa; $estado, e sem linha nenhuma: a âncora sumiu ou ficou vazia depois do UAC. Alguém ou algum programa mexeu nela nesse meio: não use a fundação e peça ajuda antes de rodar o preparo de novo."
+        } else {
+            $Item.detalhe = "$causa; $estado com estas linhas (nome e impressão digital; a linha fora da forma, com o número e por extenso): $linhasRelidas. Se uma delas não for sua nem de alguém que você autorizou, não use a fundação e peça ajuda. Rodar o preparo de novo não mostra esta lista: com a âncora protegida, ele pode dá-la como igual sem perguntar."
+        }
+    } else {
+        $Item.acao = 'erro'
+        $Item.detalhe = "a etapa de administrador terminou com código $CodigoEtapa; protegida: $($depois.protegida); linha confere: ${confere}. " +
+            (@($depois.motivos) -join '; ')
+    }
+}
+
+function Get-DetalheConflitoAncora([string] $Titular, $Motivo, [string[]] $Estranhas = @()) {
+    # 1.7.12, F10b: o texto do conflito da âncora segue a causa (Motivo de Merge-Ancora). Quando a chave é a mesma e
+    # a linha só traz uma opção a mais, falar de "outra chave" faria o titular procurar o que não existe.
+    if ($Motivo -eq 'forma') {
+        # 1.7.12, R2-ANCORA-1: cada linha estranha com o número e por extenso (Estranhas de Merge-Ancora), nunca crua.
+        $quais = ''
+        $lista = @(@($Estranhas) | Where-Object { $_ })
+        if ($lista.Count -gt 0) { $quais = ' (' + ($lista -join '; ') + ')' }
+        return "a âncora tem uma linha estranha, com caractere escondido ou campo fora do lugar$quais. O preparo, o kit e o OpenSSH leem uma linha assim de jeitos diferentes, e ela pode fazer outra chave valer como ${Titular}: por isso o preparo não grava nem protege a âncora com ela. Se não foi você quem pôs essa linha, rode de novo com -TrocarChave: as linhas estranhas saem, a sua entra, e a âncora anterior fica numa cópia ao lado. Depois, peça ajuda para descobrir que programa mexeu nela"
+    }
+    if ($Motivo -eq 'principal') {
+        return "a âncora tem uma linha cujo nome (o primeiro campo) usa curinga (*, ?, !) ou aspas: ela pode fazer outra chave valer como $Titular, e o preparo não grava nem protege a âncora assim. Se não foi você quem pôs essa linha, rode de novo com -TrocarChave: as linhas com curinga ou aspas saem, a sua entra, e a âncora anterior fica numa cópia ao lado"
+    }
+    if ($Motivo -eq 'opcoes') {
+        return "a linha de $Titular na âncora tem uma opção além de namespaces (por exemplo cert-authority ou valid-before). Se foi de propósito, deixe como está e resolva à mão; para voltar à linha padrão, rode de novo com -TrocarChave (a linha anterior fica numa cópia ao lado)"
+    }
+    "a âncora já tem outra chave para $Titular. Se você trocou de chave de propósito, rode de novo com -TrocarChave (a linha anterior fica numa cópia ao lado)"
 }
 
 function Merge-Ancora {
@@ -317,36 +507,59 @@ function Merge-Ancora {
     # namespaces pedidos (comentário à parte) = igual; a mesma chave sem um deles = 'namespaces' (a linha é trocada
     # pela nova, que acrescenta o que falta: fundacao-abertura, da ficha de aberturas, e fundacao-copia, do livro de
     # cópias assinado; 1.7.10, I22; exige o UAC como as outras); outra chave do titular = conflito, salvo -Trocar.
+    # 1.7.12, F10b: a mesma chave com outra opção além de namespaces (cert-authority, valid-before, valid-after...) também
+    # é conflito, salvo -Trocar: a linha não é a do script, e "igual" a deixaria valer com o efeito dessa opção. O
+    # resultado leva Motivo: 'chave' (outra chave), 'opcoes' (opção a mais) ou $null (sem conflito).
+    # 1.7.12, HOST-1: linha com curinga ou aspas no nome (Padrao) é conflito de Motivo 'principal', que vence os outros,
+    # qualquer que seja a chave ou o nome; com -Trocar, ela sai junto com as do titular.
+    # 1.7.12, R2-ANCORA-1: linha fora da gramática (Invalida) é conflito de Motivo 'forma', que vence todos: o kit e o
+    # OpenSSH a leem de outro jeito, e 'igual' a deixaria valer. Estranhas leva cada uma, com o número e por extenso;
+    # com -Trocar, ela sai (fica na cópia da âncora anterior, ao lado).
     param([string[]] $Linhas = @(), [Parameter(Mandatory = $true)] [string] $Titular,
           [Parameter(Mandatory = $true)] [string] $LinhaNova, [switch] $Trocar)
     $nova = Get-PartesAncora $LinhaNova
     $igual = $false
     $diferente = $false
+    $motivo = $null
     $faltaNamespace = $false
+    $estranhas = New-Object System.Collections.Generic.List[string]
+    $n = 0
     foreach ($linha in @($Linhas)) {
+        $n++
         $p = Get-PartesAncora $linha
+        if ($null -ne $p -and $p.Invalida) {
+            $diferente = $true; $motivo = 'forma'
+            $estranhas.Add("linha ${n}: $($p.Invalida): " + (Get-TextoPorExtenso $linha))
+            continue
+        }
+        if ($null -ne $p -and $p.Padrao) { $diferente = $true; if ($motivo -ne 'forma') { $motivo = 'principal' }; continue }
         if ($null -ne $p -and $p.Principais -contains $Titular) {
-            if ($p.Chave -ne $nova.Chave) { $diferente = $true }
+            if ($p.Chave -ne $nova.Chave) { $diferente = $true; if (@('principal', 'forma') -notcontains $motivo) { $motivo = 'chave' } }
+            elseif (([string]$p.OutrasOpcoes) -ne ([string]$nova.OutrasOpcoes)) {
+                $diferente = $true
+                if ($null -eq $motivo) { $motivo = 'opcoes' }
+            }
             elseif (Test-NamespacesCobrem $p.Namespaces $nova.Namespaces) { $igual = $true }
             else { $faltaNamespace = $true }
         }
     }
-    if ($diferente -and -not $Trocar) { return [pscustomobject]@{ Acao = 'conflito'; Linhas = @($Linhas) } }
-    if (-not $diferente -and -not $faltaNamespace -and $igual) { return [pscustomobject]@{ Acao = 'igual'; Linhas = @($Linhas) } }
-    if (-not $diferente -and -not $faltaNamespace) { return [pscustomobject]@{ Acao = 'acrescentar'; Linhas = @(@($Linhas) + $LinhaNova) } }
+    $vistas = $estranhas.ToArray()
+    if ($diferente -and -not $Trocar) { return [pscustomobject]@{ Acao = 'conflito'; Motivo = $motivo; Linhas = @($Linhas); Estranhas = $vistas } }
+    if (-not $diferente -and -not $faltaNamespace -and $igual) { return [pscustomobject]@{ Acao = 'igual'; Motivo = $null; Linhas = @($Linhas); Estranhas = $vistas } }
+    if (-not $diferente -and -not $faltaNamespace) { return [pscustomobject]@{ Acao = 'acrescentar'; Motivo = $null; Linhas = @(@($Linhas) + $LinhaNova); Estranhas = $vistas } }
     $acao = 'namespaces'
     if ($diferente) { $acao = 'trocar' }
     $saida = New-Object System.Collections.Generic.List[string]
     $posta = $false
     foreach ($linha in @($Linhas)) {
         $p = Get-PartesAncora $linha
-        if ($null -ne $p -and $p.Principais -contains $Titular) {
+        if ($null -ne $p -and ($p.Invalida -or $p.Padrao -or $p.Principais -contains $Titular)) {
             if (-not $posta) { $saida.Add($LinhaNova); $posta = $true }
             continue
         }
         $saida.Add($linha)
     }
-    [pscustomobject]@{ Acao = $acao; Linhas = $saida.ToArray() }
+    [pscustomobject]@{ Acao = $acao; Motivo = $motivo; Linhas = $saida.ToArray(); Estranhas = $vistas }
 }
 
 # ------------------------------------------------------------------ sondagem e permissões da âncora
@@ -405,6 +618,10 @@ function Get-SondagemAncora([string] $Ancora) {
     foreach ($par in @(@('arquivo', $Ancora, $DIREITOS_ARQUIVO, 'Leaf'), @('pasta', $pasta, $DIREITOS_PASTA, 'Container'),
                        @('base', $base, $DIREITOS_PASTA, 'Container'))) {
         $nome, $caminho, $tabela, $tipo = $par
+        $ligacao = Test-LigacaoSemSeguir $caminho  # 1.7.12, R2-ANCORA-2: os direitos e a ACL abaixo seriam os da ligação
+        if ($ligacao) {
+            $motivos.Add("no caminho da âncora, $ligacao; a proteção agiria na ligação, não na pasta onde a âncora fica")
+        }
         if (-not (Test-Path -LiteralPath $caminho -PathType $tipo)) {
             $s[$nome] = [ordered]@{ caminho = $caminho; existe = $false }
             $motivos.Add("$nome ausente: $caminho")
@@ -882,11 +1099,26 @@ function Invoke-EtapaAncoraInterna($Acoes) {
     }
     $pasta = Split-Path -Parent $Ancora
     $base = Split-Path -Parent $pasta
-    $linhas = @()
-    if (Test-Path -LiteralPath $Ancora -PathType Leaf) { $linhas = @([IO.File]::ReadAllLines($Ancora)) }
+    # 1.7.12, R2-ANCORA-2: junção ou link na base, na pasta ou no arquivo faria a proteção agir na ligação, não na
+    # pasta onde a âncora fica (quem controla essa pasta trocaria a âncora depois): recusa antes de ler, proteger ou gravar.
+    $caminhos = @($base, $pasta, $Ancora)
+    $ligacao = Get-LigacaoNoCaminho $caminhos
+    if ($ligacao) {
+        return @{ codigo = 2; erro = "${ligacao}: a âncora ficaria fora da pasta protegida, e nada foi protegido nem gravado. Não use a fundação e peça ajuda: só sem ligação no caminho o preparo protege a âncora" }
+    }
+    # Revisão s-ancora r1-2, defeito 2: quem criou a base (a conta comum pode) a controla até ela ser protegida e
+    # trocaria a pasta por uma junção depois da conferência acima. Confere de novo depois de proteger cada pasta e
+    # antes de gravar ou mexer no arquivo.
+    $trocada = { param($Momento, $Efeito = 'a âncora não foi gravada') $l = Get-LigacaoNoCaminho $caminhos
+        if ($l) { @{ codigo = 2; erro = "${l}, achada ${Momento}: $Efeito, e a proteção pode ter agido na pasta para onde a ligação aponta. Não use a fundação e peça ajuda: alguém ou algum programa trocou a pasta durante o preparo" } } }
+    $lida = Get-AncoraLida $Ancora  # 1.7.12, HOST-1: a âncora gravada é a que o titular viu antes do UAC
+    if ($lida.sha256 -cne $AncoraEsperada) {
+        return @{ codigo = 7; erro = "a âncora mudou depois de mostrada antes do UAC (esperada $AncoraEsperada, encontrada $($lida.sha256)): nada foi gravado; rode o preparo de novo e confira a lista" }
+    }
+    $linhas = @($lida.linhas)
     $m = Merge-Ancora -Linhas $linhas -Titular $Titular -LinhaNova (Get-LinhaAncora $Titular $linhaPublica) -Trocar:$TrocarChave
     if ($m.Acao -eq 'conflito') {
-        return @{ codigo = 6; erro = "a âncora já tem outra chave para ${Titular}: para trocar, rode com -TrocarChave" }
+        return @{ codigo = 6; erro = (Get-DetalheConflitoAncora $Titular $m.Motivo $m.Estranhas) }
     }
     try {
         foreach ($p in @($base, $pasta)) {
@@ -895,17 +1127,22 @@ function Invoke-EtapaAncoraInterna($Acoes) {
                 $Acoes.Add("pasta criada: $p")
             }
         }
-        foreach ($p in @($base, $pasta)) { Set-AclProtegida -Pasta $p; $Acoes.Add("dono Administradores e herança cortada: $p") }
+        foreach ($p in @($base, $pasta)) {
+            Set-AclProtegida -Pasta $p; $Acoes.Add("dono Administradores e herança cortada: $p")
+            $r = & $trocada "depois de proteger $p"; if ($r) { return $r }
+        }
         if ($m.Acao -ne 'igual') {
+            $r = & $trocada 'antes de gravar a âncora'; if ($r) { return $r }
             if (Test-Path -LiteralPath $Ancora -PathType Leaf) {
                 $copia = $Ancora + '.anterior-' + (Get-Date -Format 'yyyyMMddTHHmmss')
                 Copy-Item -LiteralPath $Ancora -Destination $copia
                 Set-AclArquivoHerdada -Arquivo $copia
                 $Acoes.Add("cópia da âncora anterior: $copia")
             }
-            [IO.File]::WriteAllText($Ancora, ((@($m.Linhas) -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+            [IO.File]::WriteAllBytes($Ancora, [byte[]](Get-BytesAncoraGravada $m))  # os bytes que o preparo espera
             $Acoes.Add("âncora gravada ($($m.Acao)): linha de $Titular com $fp")
         }
+        $r = & $trocada 'antes de ajustar as permissões do arquivo' 'o arquivo da âncora não ficou protegido'; if ($r) { return $r }
         Set-AclArquivoHerdada -Arquivo $Ancora
         $Acoes.Add("arquivo herdando da pasta, dono Administradores: $Ancora")
     } catch {
@@ -1503,7 +1740,7 @@ function Invoke-Preparo {
     $rel.ultima_copia = Get-UltimaCopia $py
     $portao = Get-PortaoDasCopias -Copias $copias.Lista -Ausentes $copiasAusentes.Lista -SemBackups ([bool]$SemBackups) `
         -Ultima $rel.ultima_copia -Script $PSCommandPath -Dados $PARAMETROS_DADOS -Excluir @('EtapaAncora', 'ChavePublica',
-        'ImpressaoEsperada', 'RegistroEtapa', 'EtapaFerramenta', 'PlanoFerramenta', 'FerramentaEsperada',
+        'ImpressaoEsperada', 'AncoraEsperada', 'RegistroEtapa', 'EtapaFerramenta', 'PlanoFerramenta', 'FerramentaEsperada',
         'EtapaChaveCopia', 'ChaveDaCopiaEsperada')
     $rel.comando_pronto = $portao.ComandoPronto
     $rel.pasta_sugerida = $portao.PastaSugerida
@@ -1667,17 +1904,19 @@ function Invoke-Preparo {
 
     # 2. Âncora (a única etapa com administrador, com a cópia protegida acima)
     $item = [ordered]@{ id = 'ancora'; caminho = $Ancora; exige_admin = $true; acao = $null; protegida = $false
-                        conteudo_confere = $false; sha256 = $null; anterior = $null; detalhe = $null; sondagem = $null }
+                        conteudo_confere = $false; sha256 = $null; anterior = $null; detalhe = $null; sondagem = $null
+                        chaves_na_ancora = @() }
     $sond = Get-SondagemAncora $Ancora
     $item.sondagem = $sond
     $item.protegida = $sond.protegida
-    $item.sha256 = Get-Sha256Arquivo $Ancora
+    $lida = Get-AncoraLida $Ancora  # uma leitura só: o SHA-256 que a etapa elevada confere e as linhas mostradas
+    if ($lida.sha256 -ne 'ausente') { $item.sha256 = $lida.sha256 }
     $fp = $null
     $mescla = $null
+    $atuais = @($lida.linhas)
+    $item.chaves_na_ancora = @(Get-ChavesDaAncora $atuais)  # 1.7.12, HOST-1: cada linha, não só a do titular
     if ($linhaPublica) {
         $fp = Get-ImpressaoDigital $linhaPublica
-        $atuais = @()
-        if ($sond.existe) { $atuais = @([IO.File]::ReadAllLines($Ancora)) }
         $mescla = Merge-Ancora -Linhas $atuais -Titular $Titular -LinhaNova (Get-LinhaAncora $Titular $linhaPublica) -Trocar:$TrocarChave
         $item.conteudo_confere = ($mescla.Acao -eq 'igual')
     }
@@ -1685,7 +1924,7 @@ function Invoke-Preparo {
     if (-not $sond.existe) { $precisa = 'criar' }
     if ($mescla -and $mescla.Acao -eq 'conflito') {
         $item.acao = 'conflito'
-        $item.detalhe = "a âncora já tem outra chave para $Titular. Se você trocou de chave de propósito, rode de novo com -TrocarChave (a linha anterior fica numa cópia ao lado)"
+        $item.detalhe = (Get-DetalheConflitoAncora $Titular $mescla.Motivo $mescla.Estranhas)
     } elseif ($sond.protegida -and $item.conteudo_confere) {
         $item.acao = 'igual'
     } else {
@@ -1702,10 +1941,18 @@ function Invoke-Preparo {
         } else {
             Write-Host ''
             Write-Host ('Confira a impressão digital da sua chave: ' + $fp)
-            Write-Host 'Ela precisa ser igual à que você anotou fora do computador. O Windows vai pedir confirmação de administrador agora.'
+            Write-Host 'Ela precisa ser igual à que você anotou fora do computador.'
+            if (@($item.chaves_na_ancora).Count -gt 0) {  # 1.7.12, HOST-1: cada linha que já está na âncora
+                Write-Host 'A âncora já tem estas linhas (nome e impressão digital; a linha fora da forma, com o número e por extenso). Cada uma tem de ser sua ou de alguém que você autorizou; se houver outra, não confirme e peça ajuda:'
+                foreach ($t in @(Get-LinhasDaTelaAncora @($item.chaves_na_ancora))) { Write-Host $t }
+            }
+            Write-Host 'O Windows vai pedir confirmação de administrador agora.'
             $registro = Join-Path $env:TEMP ('fundacao-etapa-ancora-' + $carimbo + '.json')
+            # 1.7.12, c-ancora-2: o que a âncora tem de ser depois do UAC (a mostrada, ou ela com a linha gravada).
+            $esperadaDepois = Get-Sha256AncoraEsperada $lida $mescla
             $argumentos = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-EtapaAncora', '-Ancora', $Ancora,
-                            '-Titular', $Titular, '-ChavePublica', $pub, '-ImpressaoEsperada', $fp, '-RegistroEtapa', $registro)
+                            '-Titular', $Titular, '-ChavePublica', $pub, '-ImpressaoEsperada', $fp, '-AncoraEsperada', $lida.sha256,
+                            '-RegistroEtapa', $registro)
             if ($TrocarChave) { $argumentos += '-TrocarChave' }
             $comFerramenta = ($argsFerramenta.Count -gt 0)
             $argumentos += $argsFerramenta  # o mesmo UAC grava a cópia protegida da ferramenta do titular (I11)
@@ -1741,25 +1988,9 @@ function Invoke-Preparo {
                     $codigoFerramenta = -1
                     if ($parteFerramenta) { $codigoFerramenta = [int](Get-Campo $parteFerramenta 'codigo'); $itemF.etapa_administrador = $parteFerramenta }
                 }
-                # A conferência é desta conta, sem elevação: só ela mostra o que o executor consegue fazer.
-                $depois = Get-SondagemAncora $Ancora
-                $confere = $false
-                if ($depois.existe) {
-                    $m2 = Merge-Ancora -Linhas @([IO.File]::ReadAllLines($Ancora)) -Titular $Titular -LinhaNova (Get-LinhaAncora $Titular $linhaPublica)
-                    $confere = ($m2.Acao -eq 'igual')
-                }
-                $item.sondagem = $depois
-                $item.protegida = $depois.protegida
-                $item.conteudo_confere = $confere
-                $item.sha256 = Get-Sha256Arquivo $Ancora
-                if ($codigoEtapa -eq 0 -and $depois.protegida -and $confere) {
-                    $item.acao = $precisa
-                    $item.detalhe = 'feito como administrador e conferido por esta conta: ela não altera a âncora'
-                } else {
-                    $item.acao = 'erro'
-                    $item.detalhe = "a etapa de administrador terminou com código $codigoEtapa; protegida: $($depois.protegida); linha confere: ${confere}. " +
-                        (@($depois.motivos) -join '; ')
-                }
+                # A conferência é desta conta, sem elevação; o SHA-256 relido tem de ser o esperado (c-ancora-2).
+                Set-AncoraConferidaDepoisDoUac -Item $item -CodigoEtapa $codigoEtapa -Acao $precisa -Ancora $Ancora -Titular $Titular `
+                    -LinhaNova (Get-LinhaAncora $Titular $linhaPublica) -Esperada $esperadaDepois
             }
         }
     }

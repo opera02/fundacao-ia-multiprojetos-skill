@@ -134,7 +134,9 @@ class TestAvisosDeTerceiros(unittest.TestCase):
 
     def test_entradas_completas(self):
         self.assertEqual(self.problemas, [])
-        self.assertEqual(sorted(self.entradas), ["everything-claude-code", "harness2", "ponytail", "vibe-coding-toolkit"])
+        self.assertEqual(sorted(self.entradas), ["elephant-goldfish-model", "everything-claude-code", "harness2",
+                                                 "learn-harness-engineering", "open" + "claw", "ponytail",
+                                                 "vibe-coding-toolkit"])
 
     def test_cada_origem_citada_tem_entrada_e_cada_entrada_e_citada(self):
         citadas = origens_citadas(textos_do_pacote_e_das_notas(), self.entradas)
@@ -177,6 +179,24 @@ class TestAvisosDeTerceiros(unittest.TestCase):
         self.assertIn("`432485b`", ecc["Commit analisado"])
         self.assertIn("não confirmada", ecc["Licença"])
         self.assertIn("Harness²", harness["nomes"])
+
+    def test_origens_da_1712_so_como_ideia_com_commit_licenca_e_rotulo_de_conferencia(self):
+        # 1.7.12: fontes lidas pelo `gh api`, nada copiado nem instalado; a licença diz que não foi conferida na web.
+        # (um dos nomes vai partido: escrito inteiro aqui, este arquivo do pacote contaria como citação da origem e
+        # o teste de citação passaria sem que um texto de verdade a citasse)
+        esperado = {"open" + "claw": ("61093f1", "MIT"), "learn-harness-engineering": ("a9342ff", "MIT"),
+                    "elephant-goldfish-model": ("67353fc", "Apache-2.0")}
+        for nome, (commit, licenca) in esperado.items():
+            with self.subTest(nome=nome):
+                e = self.entradas[nome]
+                self.assertEqual(e["tipo"], "ideia")
+                self.assertIn(f"`{commit}", e["Commit analisado"])
+                self.assertTrue(e["Licença"].startswith(licenca), e["Licença"])
+                self.assertIn("não conferido na web", e["Licença"])
+                self.assertIn("Nenhum texto ou código copiado", e["O que foi aproveitado"])
+        ecc = self.entradas["everything-claude-code"]
+        self.assertIn("`d2ef268", ecc["Commit analisado"])
+        self.assertIn("não conferido na web", ecc["Licença"])
 
     def test_origem_nova_sem_entrada_e_acusada(self):
         textos = {"a.md": "[Decisão; " + "análise do " + "projeto-novo" + ", 2026]",

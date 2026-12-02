@@ -6,7 +6,9 @@ o mesmo RESULTADO que as da skill sobre os mesmos casos — não só as mesmas l
   --no-includes --null --list`, pelo `ler_configuracao` do git_projeto) e o mesmo veredito (roda programa ou não),
   também nos textos que escondiam a seção do leitor antigo do kit (BOM, continuação de linha, separador de linha do
   Unicode); o que o git recusa, o kit deixa fora. Correções da revisão 2: alias com opção global do git (-c) e
-  lfs.extension.<x>.clean/smudge nos casos.
+  lfs.extension.<x>.clean/smudge nos casos. 1.7.12 (B14): o alias sem `!` por lista de permitidos
+  (core/config_git_alias.py e a cópia em git_projeto.py): rebase --exec, difftool --extcmd, submodule foreach e bisect
+  run saem da cópia nas duas regras, com o mesmo motivo.
 - KIT-F6: `manutencao.com_cara_de_segredo` (segredos_incluidos) e `regras_de_segredo.classificar` (forte ou pasta de
   segredo), com NFKC, sem caixa, pasta no fim do caminho, exemplo de segredo e barra invertida.
 - KIT-F2: `regras_da_copia.motivo_da_politica` do kit e `_rel_incluida_segura` do atualizar_fundacao.py aceitam e
@@ -102,6 +104,33 @@ CHAVES = [
     ("alias.lg", "log --oneline --graph"), ("alias.zz", "diff -- -c"), ("lfs.extension.marca.clean", "x %f"),
     ("lfs.extension.marca.smudge", "x %f"), ("lfs.Extension.marca.clean", "x"), ("lfs.extension.marca.priority", "0"),
     ("lfs.extension.clean", "x"), ("lfs.url", "https://exemplo.invalid/lfs"),
+    # 1.7.12 (B14): alias sem `!` por lista de permitidos (config_git_alias.py): os que rodam programa, os de leitura e
+    # os que a lista deixa fora; aspas abertas e barra no fim o git recusa.
+    ("alias.zz", "rebase --exec programa-ficticio --root"), ("alias.zz", "rebase -x programa-ficticio --root"),
+    ("alias.zz", "difftool --extcmd=programa-ficticio"), ("alias.zz", "submodule foreach programa-ficticio"),
+    ("alias.zz", "bisect run programa-ficticio"), ("alias.zz", "filter-branch --tree-filter programa-ficticio"),
+    ("alias.zz", '"rebase" --exec programa-ficticio'), ("alias.zz", "rebase\\ --exec programa-ficticio"),
+    ("alias.zz", "log --exec programa-ficticio"), ("alias.zz", "diff --extcmd programa-ficticio"),
+    ("alias.zz", "branch -vv"), ("alias.zz", "outro-alias"), ("alias.zz", "log 'aberta"), ("alias.zz", "log fim\\"),
+    ("alias.zz", "status -sb"), ("alias.zz", "log --pretty=format:'%h %s' -20"), ("alias.zz", '"log" --oneline'),
+    ("alias.zz", "diff -- --exec"), ("alias.zz", "  "), ("alias.zz", ""), ("alias.zz", "show --stat HEAD"),
+    # Rodada 2 (D1, D2): --output grava arquivo; o `--` só encerra as opções sem opção antes; barra em aspas simples é literal;
+    # \v e \f não separam palavras.
+    ("alias.zz", "log -1 --output=.git/config"), ("alias.zz", "log --output x"), ("alias.zz", "show -s --output=x"),
+    ("alias.zz", "diff --output=x"), ("alias.zz", "diff-tree --output=x HEAD"), ("alias.zz", "rev-list --output=x HEAD"),
+    ("alias.zz", "shortlog --output=x"), ("alias.zz", "blame --output=x arquivo.txt"),
+    ("alias.zz", "shortlog -S -- --output=x"), ("alias.zz", "log --oneline -- --output=x"),
+    ("alias.zz", "log -1 '--format=%B\\' --output=saida.txt '--format=%B\\'"), ("alias.zz", "log\x0b-1"),
+    ("alias.zz", "log --output-indicator-new=+"), ("alias.zz", "diff -- --output=x"), ("alias.zz", "diff HEAD -- --output=x"),
+    ("alias.zz", "log '--format=%B\\'"), ("alias.zz", "blame -- arquivo.txt --output=x"), ("alias.co", "checkout"),
+    ("alias.zz", "log --outpu=x"), ("alias.zz", "status -- --output x"), ("alias.zz", "log --help"),
+    ("alias.zz", "log --help-all"), ("alias.l.command", "log -1 --output=x"),
+    # 1.7.12 (COPIA-4): o que o `git help` abre (arquivo, endereço, visualizador); help.format=man/info entra.
+    ("help.htmlpath", "C:/pasta-ficticia/docs"), ("help.htmlPath", "//servidor-ficticio/docs"),
+    ("help.htmlpath", "https://exemplo.invalid/docs"), ("help.browser", "navegador-ficticio"),
+    ("help.format", "html"), ("help.format", "web"), ("help.format", "HTML"), ("help.format", ""),
+    ("help.format", None), ("help.format", "man"), ("help.format", "info"), ("help.format", " Man "),
+    ("help.autocorrect", "20"), ("man.viewer", "navegador-ficticio"), ("man.x.y", "z"),
 ]
 
 TEXTOS = [
@@ -136,6 +165,11 @@ TEXTOS = [
     b'[alias]\n\tzz = "-c \\"alias.ww=!programa-ficticio\\" ww"\n',  # revisão 2: alias com opção global
     b'[alias]\n\tzz = \\"-c\\" core.pager=programa-ficticio log\n', b"[alias]\n\tlg = log --oneline --graph\n",
     b'[lfs "extension.marca"]\n\tclean = programa-ficticio %f\n\tpriority = 0\n', b"[lfs]\n\turl = x\n",
+    # 1.7.12 (B14): alias sem `!` que roda programa, entre aspas e sem elas, e os de leitura
+    b"[alias]\n\tzz = rebase --exec programa-ficticio --root\n", b'[alias]\n\tzz = "difftool --extcmd=x"\n',
+    b"[alias]\n\tzz = submodule foreach programa-ficticio\n", b"[alias]\n\tzz = bisect run programa-ficticio\n",
+    b"[alias]\n\tlg = log --oneline\n\tst = status -sb\n", b"[alias]\n\tzz = branch -vv\n",
+    b"[alias]\n\tzz = log -1 --output=.git/config\n", b"[alias]\n\tzz = log --output-indicator-new=+\n",
     # O que o git recusa (o kit deixa o config fora):
     b"\xef\xbb[core]\n", b"[core]\x0b\tsshCommand = x\n", b"[core]\n\teditor = a\\q\n", b"[]\n\tk = v\n",
     b'[core]\n\teditor = "a\n', b"[a]\n\tb.c = x\n", b'[a "b" ]\n\tc = x\n',
@@ -168,6 +202,59 @@ class TestRegraDoGitIgualAoGitProjeto(unittest.TestCase):
                 da_skill = GIT_PROJETO.motivo_da_chave(chave, valor)
                 self.assertEqual(do_kit, da_skill)
                 self.assertEqual(da_skill is not None, (chave, valor) in rodam)
+
+    def test_alias_por_lista_de_permitidos_roda_ou_nao_nas_duas(self):
+        # 1.7.12 (B14): o alias sem `!` que chama subcomando que roda programa (rebase --exec, difftool --extcmd,
+        # submodule foreach, bisect run) saía na cópia sem recusa. As duas regras agora o recusam e deixam passar o de
+        # leitura (lista de permitidos): o motivo é o mesmo nas duas, palavra por palavra.
+        rodam = ["rebase --exec programa-ficticio --root", "rebase -i -x programa-ficticio HEAD~1",
+                 "difftool --extcmd=programa-ficticio", "difftool -y --extcmd programa-ficticio",
+                 "submodule foreach programa-ficticio", "bisect run programa-ficticio",
+                 "filter-branch --tree-filter programa-ficticio", '"rebase" --exec programa-ficticio',
+                 "log --exec programa-ficticio", "branch -vv", "log 'aberta",
+                 # Rodada 2: --output grava arquivo; `--` com opção antes; barra em aspas simples; \v
+                 "log -1 --output=.git/config", "log --output x", "show -s --output=x", "diff --output=x",
+                 "diff-tree --output=x HEAD", "rev-list --output=x HEAD", "shortlog --output=x",
+                 "blame --output=x arquivo.txt", "shortlog -S -- --output=x", "log --oneline -- --output=x",
+                 "log -1 '--format=%B\\' --output=saida.txt '--format=%B\\'", "log\x0b-1",
+                 # Rodada 3: a regra não depende da posição (no blame, `-- arquivo.txt --output=x` grava); abreviação,
+                 # outra caixa e opção depois do `--` também recusam, nas duas cópias.
+                 "blame -- arquivo.txt --output=x", "blame HEAD -- arquivo.txt --output=.git/config",
+                 "diff -- --exec", "diff -- --output=x", "diff HEAD -- --output=x", "status -- --output x",
+                 "log --outpu=x", "log --OUTPUT=x", "show --ext=x", "blame -- arquivo.txt --exec=x",
+                 # Correção da r3 (r3-r1-1): --help roda o visualizador de ajuda do config, em qualquer posição.
+                 "log --help", "status --help", "blame -- arquivo.txt --help", "log --hel"]
+        nao_rodam = ["log --oneline --graph", "status -sb", "diff --stat", "show --stat HEAD",
+                     "blame -L 1,5 arquivo.txt", "shortlog -sn", "rev-parse --short HEAD", "",
+                     "log --output-indicator-new=+", "log '--format=%B\\'", "blame -- arquivo.txt",
+                     "log --oneline -- arquivo.txt", "diff --ext-diff", "log --exclude=x --all",
+                     "log --help-all", "diff --histogram"]
+        casos = [("alias.zz", v) for v in rodam + nao_rodam]
+        kit = no_kit("from fundacao.core import config_git\n"
+                     "resultado = [config_git.motivo_da_chave(c, v) for c, v in dados]", casos)
+        for (chave, valor), do_kit in zip(casos, kit):
+            with self.subTest(valor=valor):
+                da_skill = GIT_PROJETO.motivo_da_chave(chave, valor)
+                self.assertEqual(do_kit, da_skill)
+                self.assertEqual(da_skill is not None, valor in rodam, da_skill)
+        texto = b"[alias]\n\tzz = rebase --exec programa-ficticio --root\n"  # o config inteiro, como a cópia o lê
+        self.assertEqual(no_kit("from fundacao.core import config_git\n"
+                                "resultado = config_git.motivo_do_config(base64.b64decode(dados))",
+                                base64.b64encode(texto).decode("ascii")), "programa configurado (alias.zz)")
+        # Decisão do coordenador (dúvida 1): `co = checkout` deixa o config fora, e as duas dizem qual alias foi.
+        texto = b"[alias]\n\tst = status\n\tco = checkout\n"
+        self.assertEqual(no_kit("from fundacao.core import config_git\n"
+                                "resultado = config_git.motivo_do_config(base64.b64decode(dados))",
+                                base64.b64encode(texto).decode("ascii")), "programa configurado (alias.co)")
+        self.assertEqual([c["chave"] for c in GIT_PROJETO.chaves_que_rodam([("alias.st", "status"),
+                                                                              ("alias.co", "checkout")])], ["alias.co"])
+        # r3-r1-1, defeito 2: no alias por subseção (`[alias "l"] command = ...`) as duas citam o nome do alias.
+        texto = b'[alias "l"]\n\tcommand = log -1 --output=x\n'
+        self.assertEqual(no_kit("from fundacao.core import config_git\n"
+                                "resultado = config_git.motivo_do_config(base64.b64decode(dados))",
+                                base64.b64encode(texto).decode("ascii")), "programa configurado (alias.l)")
+        self.assertEqual([c["chave"] for c in GIT_PROJETO.chaves_que_rodam([("alias.l.command", "log -1 --output=x")])],
+                         ["alias.l.command"])
 
     @unittest.skipUnless(shutil.which("git"), "git ausente: a leitura do git real fica pulada")
     def test_leitura_e_veredito_iguais_aos_do_git(self):

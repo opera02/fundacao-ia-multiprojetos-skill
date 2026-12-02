@@ -26,6 +26,7 @@ from .backup_cifrado import TAMANHO_PARTE, cifrar_copia, verificar_cifrada
 from .cifra_copia import SessaoDeCifra
 from .contracts import ValidationError
 from .politica_cifra import pasta_de_dados
+from .regras_da_copia import DESTINO_OCUPADO
 
 FATOR_DE_ESPACO = 2.5
 _PULAR = frozenset(backup.EXCLUDE_PARTS) - {".git"}
@@ -82,7 +83,7 @@ def criar_cifrada(raiz, destino, rotulo: str, chave_publica, *, preparo_local=No
         raise ValidationError("o preparo local já existe (sobra de uma cópia anterior?): confira e apague-o, ou use outro "
                               "--preparo-local", preparo_local=str(local))
     if destino.exists() and any(destino.iterdir()):
-        raise FileExistsError("destino de backup não vazio: não substitua uma referência anterior")
+        raise FileExistsError(DESTINO_OCUPADO)
     estimado = estimar_bytes(raiz)
     livre = _livre(local)
     if livre < fator_de_espaco * estimado:

@@ -32,7 +32,7 @@
 P3, no terminal do titular (`python` no Windows):
 
 ```sh
-python3 <skill>/assets/host/preparo_host.py registrar-projeto --raiz "<raiz>" --projeto <projeto> --origem "<pasta da origem>"
+python3 -I -B <skill>/assets/host/preparo_host.py registrar-projeto --raiz "<raiz>" --projeto <projeto> --origem "<pasta da origem>"
 ```
 
 P5: pelo C9 de `references/fluxo-c-operar.md` (o `backup criar` e o `backup verificar` do kit).

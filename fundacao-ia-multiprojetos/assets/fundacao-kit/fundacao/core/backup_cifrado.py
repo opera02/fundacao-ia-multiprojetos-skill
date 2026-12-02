@@ -35,6 +35,7 @@ from .canon import sha256_bytes
 from .cifra_copia import PREFIXO, SessaoDeCifra, conferir_cabecalho, ids_do_destinatario
 from .contracts import AccessDenied, FundacaoError, ValidationError
 from .db import utcnow
+from .regras_da_copia import DESTINO_OCUPADO
 
 SCHEMA = "fundacao.backup_cifrado/1"
 FORMATO = "tar-pax+openpgp-seipd"
@@ -151,7 +152,7 @@ def cifrar_copia(origem, destino, chave_publica, *, label: str | None = None, ta
     if tamanho_parte < 1 << 12:
         raise ValidationError("tamanho da parte pequeno demais")
     if destino.exists() and any(destino.iterdir()):
-        raise FileExistsError("destino de backup não vazio: não substitua uma referência anterior")
+        raise FileExistsError(DESTINO_OCUPADO)
     ligada = preparo.ligacao_no_caminho(destino) or preparo.ligacao_no_caminho(origem)
     if ligada:
         raise ValidationError("o caminho da origem ou do destino passa por ligação (link simbólico ou junção): informe o "

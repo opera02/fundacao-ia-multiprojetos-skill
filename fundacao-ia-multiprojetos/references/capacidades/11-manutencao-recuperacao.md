@@ -41,7 +41,12 @@ igual, só as instruções da raiz são regeneradas, se a skill mudou o texto (C
 promoção apaga o `__pycache__` das áreas de código, e nada é gravado através de ligação ou vínculo físico (C6). Na
 1.7.10, o `checar`, o `aplicar` e o `desfazer` conferem a trava do banco pelo kit da skill antes de abrir o banco: com
 o marcador do outro lado (vivo, velho ou ilegível), param na etapa `banco`, sem abrir nada; com o velho ou o ilegível,
-o motivo traz o comando do titular (`banco destravar --confirmar`).
+o motivo traz o comando do titular (`banco destravar --confirmar`). Na 1.7.12, o `aplicar` lê o antivírus do Windows
+(vigia do antivírus: `scripts/vigia_antivirus.py situacao --desde <hora com fuso> --vigiar <pasta>`, com um `--vigiar` para cada pasta; códigos 0 nada
+que pare, 1 achado que para, 3 não medido) e reconhece a leitura bloqueada (`scripts/bloqueio_antivirus.py`: a sonda
+só no Windows, e o formato antigo, `E_ARQUIVO` com Errno 22, que o kit da raiz ainda devolve); o `checar` traz a
+estimativa só quando a contagem cabe em 15 s, o `estimar` conta sem prazo, e só a falha de promoção da cópia tenta de
+novo (C6; vigia e pedido de parada no `aplicar`, sem parada voluntária depois da promoção).
 
 ## Habilitar, desabilitar e substituir (R47) [Livro A34]
 Ver `references/capacidades/08-ferramentas-hooks-mcp-skills-plugins.md` §1 e `references/fluxo-c-operar.md` C8. Ciclo didático:
@@ -237,8 +242,17 @@ troca, mas não protege a pasta (isolamento lógico, `../seguranca-isolamento.md
   reconstruíveis, por cópia crua (o kit nunca executa git). Ficam fora os hooks (código que rodaria depois, também os
   dos submódulos), os `*.lock` e cada arquivo comum fora de `objects/` que traga credencial em URL de remoto, cabeçalho
   de autenticação (`http.extraheader`) ou programa configurado (`core.fsmonitor` que não seja booleano,
-  `core.hooksPath`, `core.sshCommand`, `credential.helper`, filtros `clean` e `smudge`, `include` e `includeIf` e
-  afins); um `config` acima de 1 MiB fica fora sem conferir. O manifesto conta os levados, os excluídos (com o motivo)
+  `core.hooksPath`, `core.sshCommand`, `credential.helper`, filtros `clean` e `smudge`, `include` e `includeIf`,
+  `help.htmlPath`, `help.browser`, `help.format` diferente de `man` e `info` e `man.viewer`, que escolhem o programa ou
+  o endereço que o `git help` abre [1.7.12; `core/config_git.py:236-238`, a mesma regra em `scripts/git_projeto.py`], e
+  afins); um `config` acima de 1 MiB fica fora sem conferir. O alias sem `!` só entra se o primeiro subcomando é de
+  leitura (`status`, `log`, `diff`, `show`, `shortlog`, `describe`, `blame`, `ls-files`, `ls-tree`, `rev-parse`,
+  `rev-list`, `name-rev`, `cat-file`, `for-each-ref`, `show-ref`, `diff-tree`) e nenhuma palavra dele, antes ou depois
+  do `--`, é `--exec`, `--extcmd`, `--open-files-in-pager`, `--upload-pack`, `--receive-pack`, `--output` ou `--help`,
+  nem abreviação delas, em qualquer caixa [Decisão; 1.7.12; `core/config_git_alias.py:22-37`, a mesma regra em
+  `scripts/git_projeto.py`]. A posição não vale como critério: no `blame`, `-- arquivo --output=x` ainda grava. O resto
+  (até `co = checkout`) faz o `config` inteiro ficar fora da cópia; o manifesto diz qual alias foi, nunca o valor.
+  `--help-all` entra (só imprime o uso). O manifesto conta os levados, os excluídos (com o motivo)
   e os que mudaram durante a cópia (repositório vivo), sem conteúdo.
 - **Situação da cópia e aviso semanal** [Decisão; 1.7.10]: o `backup criar` grava `registry/ultima-copia.json`
   (`fundacao.ultima_copia/1`), e o `backup verificar` com sucesso, com a âncora conferida e na fundação viva, anota a
@@ -291,8 +305,45 @@ troca, mas não protege a pasta (isolamento lógico, `../seguranca-isolamento.md
     máquina real: não medidos (o desenho os estima).
 - **Trava de manutenção** [Decisão; 1.7.10]: `state/manutencao.json` existe do começo ao fim do `backup criar`, também
   na falha, e do `aplicar` da atualização; o lançador do Ubuntu não abre sessão com ela. Trava que já existia não é
-  trocada nem removida por quem não a criou. O `backup criar` devolve um resumo; a lista de arquivos, só com
-  `--detalhar` (ela está sempre no `manifest.json` da cópia).
+  trocada nem removida por quem não a criou; desde a 1.7.12, o `backup criar` ainda recusa antes de copiar quando a
+  trava que já existia é velha (`core/manutencao.py:118-145`). O `backup criar` devolve um resumo; a lista de arquivos,
+  só com `--detalhar` (ela está sempre no `manifest.json` da cópia). Desde a 1.7.12, `python -m fundacao manutencao
+  situacao` diz, só lendo, se a trava é viva, velha (pid morto, pid reaproveitado ou trava anterior à última partida
+  do sistema, no mesmo computador) ou indeterminada (outro computador, ilegível, Ubuntu ligado ou sem medida), e
+  `manutencao destravar --confirmar` tira só a velha, só a mesma lida (troca de nome atômica, releitura e devolução sem
+  sobrescrever: `core/trava_velha.py`). Sem banco e sem identidade, como o `banco destravar`; fora de
+  `COMANDOS_DA_TRAVA` (`core/auth.py:51`) e do mapa do porteiro, então a sessão de projeto do Ubuntu não o pede; o que
+  o barraria numa sessão do Windows não foi localizado. Limites: a trava é arquivo comum da raiz (quem grava `state/`
+  a forja); qualquer passo do relógio (NTP incluído) pesa na regra da partida e na do reuso; fora do Windows, processo
+  que existe e cuja linha de comando cita a fundação (ou não se lê) nunca sai como velho, fica "não dá para saber"; no
+  Windows sem WSL o pid morto fica indeterminado (só a partida decide); dentro do WSL, só mostra. No Linux com disco
+  sem vínculo físico (FAT, exFAT), a devolução da trava trocada não é atômica: uma trava nova criada no mesmo
+  microssegundo seria sobrescrita. Não medido: o início de processo que o Windows devolve depois de um passo do
+  relógio para trás, e se a regra do processo vivo (`core/trava_velha.py:244-245`) aguenta esse caso (R2-COPIA-3, a
+  validar; fica para a 1.7.13). A raiz que entra nos comandos prontos (`manutencao`, `banco destravar`, aviso da
+  trava) passa por uma conferência só, `core/comando_titular.citar_raiz`: recusa `$`, crase, `!`, aspas duplas (também
+  as tipográficas), barra invertida dobrada ou no fim, todo caractere da categoria Unicode C (controle, DEL e C1
+  incluídos, formato, substituto, uso privado, não atribuído) e os separadores de linha e de parágrafo (U+2028 e
+  U+2029); a frase então diz para escrever o comando à mão.
+- **Trava velha e queda de disco** [Decisão; 1.7.12]: `manutencao situacao|destravar [--confirmar]` (kit
+  `cli_manutencao.py` e `core/trava_velha.py`) avalia a trava sem acrescentar campo a ela (o formato `motivo`, `pid`,
+  `host` e `desde` não muda): host igual ao da máquina; partida do sistema depois de `desde` (Windows: agora menos
+  `GetTickCount64`; Linux: `btime`); pid inexistente ou reaproveitado (início posterior a `desde`); no Windows, pid de
+  processo do Ubuntu só se o WSL foi medido e nenhuma distribuição está ligada. Só tira a **mesma** trava lida, só
+  `velha`, só com `--confirmar`. `E_DISCO_SUMIU`: o `criar` troca o erro de arquivo, do banco ou de promoção quando a
+  raiz ou a pasta acima do destino já não respondem (a decisão é pela sonda do disco, não pelo número do erro;
+  `core/tentativa_copia.py:138-150`). `ultima_tentativa`, no `registry/ultima-copia.json`, guarda a última tentativa:
+  quatro campos fixos (`iniciada_em`, `estado` em_andamento ou falhou, `terminada_em`, `codigo` de lista fechada,
+  `core/tentativa_copia.CODIGOS`); o sucesso a apaga; a verificação de uma cópia não. Sem registro válido de cópia
+  anterior (a primeira cópia da vida que falha), a tentativa não é gravada. Se a gravação do registro falhar depois de
+  uma cópia boa, o lembrete pode dizer que a tentativa não terminou; `backup situacao` mostra a cópia boa. O lembrete
+  da cópia semanal (hook `aviso_copia.py`) lê `ultima_tentativa` só quando a última cópia passa de 7 dias e a tentativa
+  é posterior a ela: diz que a tentativa falhou (com uma frase do próprio hook por código) ou que não terminou; chave
+  malformada ou ausente: o lembrete de sempre. Do registro vão à tela a data e a frase do código conferido, e, no
+  comando proposto, a pasta das cópias que o registro traz (conferida; o lembrete avisa que ela veio de um arquivo que
+  as sessões gravam); um código novo no kit pede a frase nova no hook (`FRASES_TENTATIVA`), senão sai a frase geral.
+  Com falha registrada, o lembrete manda resolver o motivo antes de propor a cópia (`assets/hooks/aviso_copia.py:26-35`,
+  `:230-251`, `:285-289`).
 - **Trava do banco** [Decisão; 1.7.10]: o backup do kit não percorre `state/` — leva o banco pela API de backup do
   SQLite —, então o marcador `state/banco.trava`, que o porteiro do Ubuntu grava, nunca vai na cópia nem volta na
   restauração. O `scripts/backup_sqlite.py` confere a trava pelo kit da skill antes de abrir a origem: com o marcador
@@ -303,7 +354,34 @@ troca, mas não protege a pasta (isolamento lógico, `../seguranca-isolamento.md
   30 s e nova conferência a cada vez; esgotadas, `E_PROMOCAO`, com as tentativas e os atributos do preparo, sem
   conteúdo. O que sobra do preparo é contado e informado (`W_SOBRA_DO_PREPARO`), nunca apagado em silêncio: a sobra
   pode ter dados da fundação, e apagá-la é do titular, depois de conferir. No `aplicar`, a cópia ANTES que falha na
-  promoção tenta de novo uma vez, com rótulo novo, se o destino não existe.
+  promoção tenta de novo uma vez, com rótulo novo, se o destino não existe. Só a falha de promoção tenta de novo
+  [1.7.12]: a leitura barrada pelo antivírus (abaixo) para na primeira tentativa, com o caminho, porque cada tentativa
+  põe mais um arquivo em quarentena.
+- **Antivírus, nuvem e destino da cópia** [Decisão; 1.7.12; orientação em `references/fluxo-c-operar.md`, C9, "Cópia e
+  antivírus"]. Códigos novos do `backup criar`: `E_ANTIVIRUS` (leitura barrada pelo antivírus do Windows: lista
+  `bloqueados`, caminho inteiro, até 200, e o `total`; nada promovido e nada muda na raiz); `W_NOME_FORA_DA_COPIA` (no
+  Windows, nome com espaço ou ponto no fim não entra na cópia; lista `nomes_fora_da_copia` no manifesto);
+  `W_DESTINO_NA_NUVEM` (pasta das cópias sincronizada: confirmado pelo OneDrive ou pelo Dropbox, possível pelo Google
+  Drive para computador instalado; é aviso, não erro; `backup situacao` o repete); `W_PROTEGER_PASTA_DAS_COPIAS`
+  (primeira cópia numa pasta das cópias: rode o `preparar-maquina.ps1 -Backups "<pasta>"`). O `backup verificar` aponta
+  `bloqueados_pelo_antivirus` (com `ok` falso), e o `backup restaurar` recusa com a lista, sem tocar o destino. O
+  `--destino` é a pasta nova da cópia: pasta com conteúdo é recusada, sem substituir a cópia anterior. Os marcadores do
+  OneDrive e do Dropbox não foram conferidos na web nem num PC com cada serviço. Uma verificação só de leitura antes
+  de uma cópia grande (`MpCmdRun -Scan -ScanType 3 -File <pasta> -DisableRemediation`) vale só para as definições do
+  momento; duração e exigência de administrador não foram medidas. A detecção pode ser ameaça real: o padrão é seguir
+  sem o arquivo detectado, e só se restaura da quarentena, ou se exclui uma pasta da verificação, o que o titular
+  conhece e sabe de onde veio; pasta de `data/` nunca entra na exclusão (aviso de ameaça real em
+  `core/antivirus.py:37-39`; a frase da exclusão, em `scripts/atualizar_fundacao.py:225-227`). O código 2 ou 3 do
+  Windows só vale como bloqueio provável com a unidade do caminho respondendo: a queda do disco não vira antivírus
+  (`core/antivirus.py:77-98`). Destino da cópia, antes da trava: `E_DESTINO_AUSENTE` (a unidade não existe) e
+  `E_SEM_ESPACO` (menos de 1,1 vez o tamanho da cópia anterior, pelo manifesto dela); e os avisos
+  `W_ESPACO_NAO_CONFERIDO` (sem o tamanho), `W_COPIA_NO_MESMO_DISCO` (mesmo volume da raiz) e
+  `W_SOBRA_DE_COPIA_ANTERIOR` (pasta de preparo antiga na pasta das cópias: nome e data, nunca apagada). O manifesto da
+  cópia anterior é achado pelo `destino` do `registry/ultima-copia.json`, que as sessões gravam: quem o grava muda a
+  estimativa ou faz a cópia recusar; um destino de rede no registro faria o kit ler o manifesto pela rede, e o
+  `backup situacao` listar a pasta acima dele (`core/destino_disco.py:78-85`, `core/tentativa_copia.py:177-183`;
+  R2-COPIA-4, a validar; endurecimento para a 1.7.13). Não medido: se o disco é HD USB ou está num hub (a biblioteca
+  padrão não mostra), o destino que é o próprio ponto de montagem e o espaço em disco de rede.
 - **Ligações** [Decisão; varredura da 1.4.5, #24]: ligação (link simbólico ou junção) em
   `fundacao/`, `registry/`, `templates/`, `projects/` ou nos registros não é seguida: fica em
   `ligacoes_nao_seguidas`, com aviso, e o conteúdo dela não entra na cópia; ligação dentro da
@@ -384,6 +462,14 @@ Use identificador e política de idempotência. Revalide aprovações (hash) na 
 | `promover` com um aceite já usado, ou de uma proposta feita antes de outra promoção ou volta (1.7.10, revisão de segurança KIT-F1) | recusa; nada trocado |
 | `conferir` com `.venv`, `venv` ou `node_modules` em `atual/` (1.7.10, KIT-F5) | código 0 com `nao_conferido` e o aviso "não conferido: <pasta>"; com `__pycache__` a mais, código 1 e a dica |
 | Marcador `state/banco.trava` do outro lado (vivo, velho ou ilegível) no atualizador ou no `scripts/backup_sqlite.py` (1.7.10) | param sem abrir o banco nem criar nada, com o motivo; no velho ou ilegível, também o comando do titular |
+| Antivírus do Windows barra a leitura de arquivos na cópia (1.7.12; dublê, nunca arquivo marcado de verdade) | `E_ANTIVIRUS` com a lista `bloqueados` e o `total`; nada promovido; `backup verificar` mostra `bloqueados_pelo_antivirus` e `backup restaurar` recusa sem tocar o destino |
+| `backup criar` com `--destino` já com conteúdo (1.7.12) | recusado, com a explicação de que o destino é a pasta nova da cópia |
+| Pasta das cópias sincronizada com a nuvem, ou primeira cópia numa pasta (1.7.12) | só aviso (`W_DESTINO_NA_NUVEM`, `W_PROTEGER_PASTA_DAS_COPIAS`); a cópia sai |
+| `checar` do atualizador com contagem de arquivos acima de 15 s (1.7.12) | `estimativa` com `completa: false` e `arquivos: null` (não medido); o `estimar` conta sem prazo |
+| Disco da raiz ou das cópias some no meio do `backup criar` (1.7.12) | `E_DISCO_SUMIU` (`qual`, unidade), cópia anterior intacta, trava possivelmente deixada: `manutencao situacao`; sobra do preparo contada (se o processo viu o erro) ou listada na cópia seguinte (`W_SOBRA_DE_COPIA_ANTERIOR`); não repetir antes de religar o disco |
+| Trava de manutenção de processo que não existe mais (1.7.12) | `manutencao situacao` diz `velha` e dá o comando; `destravar --confirmar` tira; `viva` e "não dá para saber" recusam; o `backup criar` sob trava velha recusa antes de copiar |
+| Última tentativa de cópia falhou ou ficou pela metade (1.7.12) | o lembrete da cópia semanal (só com a última cópia acima de 7 dias) cita a tentativa, pelo código; `backup situacao` mostra `ultima_tentativa` e `aviso_tentativa` |
+| Disco das cópias desligado ou sem espaço antes do `backup criar` (1.7.12) | `E_DESTINO_AUSENTE` ou `E_SEM_ESPACO`, antes da trava: nenhuma cópia começa e a trava não é posta; ligar o disco ou liberar espaço e repetir |
 
 ## Com o kit e scripts
 Para migrar memória para o esquema 5, retornar uma instalação da 1.7.9 ou adotar o livro de cópias assinado,
@@ -415,6 +501,14 @@ de manutenção, última cópia, situação e a regra do `.git`), `fundacao/core
 tentativa da cópia ANTES), `scripts/tests/test_versao_em_uso.py` e `scripts/tests/test_integ_fluxob_1710_versao.py`
 (o `voltar` com o aceite assinado sobre o pedido de volta, um aceite por volta, e o `promover` pela cópia conferida),
 `scripts/tests/test_atualizar_fundacao_trava_banco.py` e `scripts/tests/test_backup_sqlite_trava.py` (a trava do banco
-antes de abri-lo); cenários CEN-09 e CEN-16. `scripts/backup_sqlite.py` e a CLI
+antes de abri-lo); 1.7.12: `fundacao/core/antivirus.py`, `fundacao/core/destino_nuvem.py` e
+`scripts/vigia_antivirus.py`, `scripts/bloqueio_antivirus.py`, com os testes `tests/test_backup_1712_antivirus.py`,
+`tests/test_backup_1712_destino.py`, `tests/test_backup_1712_nuvem.py`, `scripts/tests/test_atualizar_fundacao_1712.py`
+e `scripts/tests/test_vigia_antivirus.py`; cenários CEN-09 e CEN-16; a trava velha e a queda do disco
+(`fundacao/cli_manutencao.py`, `fundacao/core/trava_velha.py`, `fundacao/core/tentativa_copia.py` e
+`fundacao/core/destino_disco.py`) com `tests/test_trava_velha_1712.py`, `tests/test_cli_manutencao_1712.py`,
+`tests/test_copia_trava_velha_1712.py`, `tests/test_disco_sumiu_1712.py`, `tests/test_tentativa_copia_1712.py`,
+`tests/test_destino_disco_1712.py` e `tests/test_antivirus_disco_1712.py`, e o lembrete em
+`scripts/tests/test_hooks_1712_aviso_tentativa.py`. `scripts/backup_sqlite.py` e a CLI
 montam a URI do SQLite com `Path.as_uri()` (codifica `#`, `%` e espaços; sem isso, `#` vira
 fragmento e o SQLite abriria outro arquivo).

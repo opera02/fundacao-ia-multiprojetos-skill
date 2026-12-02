@@ -123,7 +123,46 @@ mudam) [Decisão; 1.7.11]:
 Ubuntu: o projeto cujo inventário das instruções aninhadas fica parcial (a `.git` do próprio projeto, `node_modules`,
 ligação ou teto) sai sem a ferramenta `Agent`, e o lançador abre com aviso em vez de recusar. Depois da liberação, o
 titular roda o `preparar-wsl.sh` só para os projetos que o lançador recusava por isso
-([correção 1.7.11.1](atualizacao-1.7.11.1.md)).
+([correção 1.7.11.1](atualizacao-1.7.11.1.md)). Na 1.7.12 o preparo passa a ler a `.git` do próprio projeto, e ela
+deixa de causar isso, salvo pelos tetos da varredura: a `.git` lida conta nos 100.000 itens
+(`scripts/instrucoes_aninhadas.py:97`, `:155-158`; veja "Inventário das skills e dos agentes aninhados", em "Projetos no
+Ubuntu").
+
+**Na 1.7.12, o `checar` e o `aplicar` mostram o tempo e vigiam o antivírus** [Decisão; 1.7.12; código em
+`scripts/atualizar_fundacao.py`, `scripts/vigia_antivirus.py` e `scripts/bloqueio_antivirus.py`; o que fazer com o
+antivírus está em C9, "Cópia e antivírus"]:
+- `estimar --raiz R` só conta os arquivos que a cópia levaria e mostra a estimativa, sem abrir o banco e sem
+  identidade; conta sem prazo e devolve `completa: true` e `contagem_s`. O `checar` traz a mesma estimativa só quando a
+  contagem cabe em 15 s; se passar, vem `completa: false` e `arquivos: null` ("não medido", com a ordem de rodar o
+  `estimar`), nunca um número inventado e nunca zero. O total (`total_com_suites_s`) vem da etapa 06 de 10/11/2026
+  (23.876 s para 376.302 arquivos) e é provisório: a proteção em tempo real pode ter estado desligada. Para a raiz
+  viva, use o `estimar`: a contagem dela foi extrapolada de uma pasta menor (105 a 350 s) e não foi medida na raiz;
+- `--pedido-de-parada ARQ` (arquivo fora da raiz e que ainda não existe; dentro da raiz ou já existente, o `aplicar`
+  recusa sem alterar nada): se o arquivo aparecer, o `aplicar` para na próxima fronteira antes da promoção, com a raiz
+  intacta; depois da promoção, o pedido é anotado e ignorado, porque parar ali deixaria a raiz sem a cópia DEPOIS;
+- no início, o `aplicar` lê o antivírus do Windows desde `--antivirus-desde` (hora com fuso, por exemplo
+  `2026-11-10T09:00:00-03:00` ou `2026-11-10T12:00:00Z`; sem fuso é recusada, código 2; padrão: as últimas 24 h).
+  Detecção na raiz ou nas cópias sem restauração posterior, exclusão de pasta retirada que as cobre ou permissão de
+  ameaça mudada recusam começar, sem alterar nada; `--aceitar-antivirus "<motivo>"` segue mesmo assim, por decisão do
+  titular, com o motivo no registro. A hora pedida que encurta a janela de 24 h não faz o papel do aceite: se, nas 24 h,
+  há detecção cujo arquivo pode continuar na pasta, o `aplicar` exige o `--aceitar-antivirus`; o registro guarda a hora
+  pedida e a janela padrão (`antivirus.desde_pedido`) e o resumo traz "Atenção: o antivírus foi lido desde <hora>
+  (pedido), não nas últimas 24 h" (`scripts/atualizar_fundacao.py:612-655` e `:1921-1924`). Entre as etapas, o mesmo
+  achado para antes da promoção; depois dela, só avisa. Com mais de 2.000 eventos na janela, a leitura é "medida em
+  parte". Fora do Windows, e no Windows quando a leitura falha ou passa do prazo, o resultado é "não medido" (nunca
+  "nenhum evento") e o `aplicar` segue;
+- etapas novas na saída: `prazo` (o subprocesso passou do prazo, e ele e os filhos foram encerrados), `antivirus`,
+  `pedido de parada` e, no `checar`, `banco` com `o_que_fazer` (marcador do banco do outro lado);
+- leitura bloqueada pelo antivírus na cópia, na conferência ou na restauração do ensaio: para na primeira tentativa,
+  com o caminho (até três na mensagem). Ler de novo o arquivo bloqueado faz o antivírus agir outra vez. Antes da
+  promoção, a primeira opção é seguir sem o arquivo e repetir com `--antivirus-desde`. Se a raiz já foi promovida (a
+  cópia DEPOIS parou), não se roda o `aplicar` outra vez: faz-se uma cópia nova da raiz, numa pasta nova, com o
+  `backup criar` do kit (`scripts/atualizar_fundacao.py:1068-1092`). Só a falha de promoção da cópia tenta de novo
+  (abaixo);
+- skill nova e kit novo (a cópia de segurança ganhou módulos e a regra do `.git` ficou mais estrita): o `kit_sha256` e a
+  versão do kit mudam, como na 1.7.11, e a atualização do kit segue o `aplicar` de sempre. Os passos do titular depois
+  dela (preparo do Windows, preparo do Ubuntu, canário pela cópia protegida) estão em
+  [atualização para a 1.7.12](atualizacao-1.7.12.md).
 
 **Na 1.7.10, o `aplicar` faz também** [Decisão; 1.7.10] (compatibilidade, o que muda e o que o `desfazer` não volta:
 [atualização para a 1.7.10](atualizacao-1.7.10.md)):
@@ -133,14 +172,70 @@ titular roda o `preparar-wsl.sh` só para os projetos que o lançador recusava p
   para e pede. Com o marcador do Ubuntu em
   `state/banco.trava`, o `checar`, o `aplicar` e o `desfazer` param na etapa `banco` ("Trava do banco", abaixo);
 - grava a trava de manutenção `state/manutencao.json` do começo ao fim, também na falha, e o lançador do Ubuntu não
-  abre sessão com ela; trava que já existe recusa: confira o pid e o host dela e, sem manutenção em andamento,
-  apague-a;
+  abre sessão com ela; trava que já existe recusa: rode `python -m fundacao --raiz <R> manutencao situacao` (desde a
+  1.7.12; seção "Trava de manutenção que ficou", abaixo);
 - monta o ensaio numa pasta nova dentro de `--pasta-ensaio` (padrão: a de `--backups`, no disco das cópias; dentro da
   raiz, recusa); mostra no começo a estimativa de tempo, e `--prazo` (segundos por subprocesso longo, no mínimo 60) tem
   padrão derivado dela; conta o que sobra da limpeza do ensaio; tenta de novo, uma vez, a cópia ANTES que falha na
-  promoção;
+  promoção (só a falha de promoção: `E_PROMOCAO` ou WinError 5; `E_ARQUIVO` sem isso e leitura bloqueada pelo antivírus
+  não repetem, desde a 1.7.12);
 - depois da promoção e antes da cópia DEPOIS, acrescenta `em-uso` e `.claude/projetos` à lista `incluir` de
   `registry/backup_policy.json` (o `desfazer` não a volta: capacidade 11).
+
+**Trava de manutenção que ficou** [Decisão; 1.7.12; código em `assets/fundacao-kit/fundacao/cli_manutencao.py` e
+`core/trava_velha.py`; o que não foi medido está no fim]:
+- **Quando usar.** Uma cópia de segurança ou uma atualização parou no meio (o disco caiu, faltou energia, a janela foi
+  fechada) e a trava `state/manutencao.json` ficou. O lançador do Ubuntu diz "espere terminar", o `aplicar` para na
+  etapa `trava` ou o `backup situacao` avisa (`W_TRAVA_DE_MANUTENCAO`); as três mensagens apontam este comando
+  (`assets/host/preparo_host.py:4267-4275`, `scripts/atualizar_fundacao.py:714-750`, `core/manutencao.py:249-264`). Na
+  parada do `aplicar` o comando vem em dois passos, um de cada vez: primeiro o `cd` na pasta do kit da skill (o kit da
+  raiz pode ser anterior à 1.7.12 e não ter o comando); se o `cd` der erro, o titular para. Se o comando do lançador
+  (o da mensagem do Ubuntu, rodado na pasta da fundação) responder `invalid choice: 'manutencao'`, a mensagem manda
+  fechar o Ubuntu (`wsl --shutdown`) e rodar a atualização de novo no Windows: ela para sem mudar nada e mostra o
+  comando certo (`assets/host/preparo_host.py:4267-4275`). O comando do `aplicar` roda o kit da skill, que tem o
+  comando.
+- **O que fazer.** No PowerShell do Windows, na pasta da fundação: `python -m fundacao --raiz <R> manutencao situacao`.
+  Ele só lê, sem abrir o banco e sem pedir identidade (`cli_manutencao.py:61-63`), e responde uma de quatro coisas:
+  - "não há trava": nada a fazer;
+  - **viva**: o processo da trava ainda existe (ou o início dele não se lê). Não tire: espere terminar ou feche a
+    operação; a trava sai sozinha no fim;
+  - **velha**: o processo não existe mais, o número dele foi reaproveitado por outro programa, ou o computador
+    reiniciou depois dela (mesmo computador). A resposta traz "Trava velha, pode tirar se nenhuma cópia nem
+    atualização estiver rodando agora (só a operação que gravou a trava foi conferida)" e o comando pronto:
+    `python -m fundacao --raiz <R> manutencao destravar --confirmar` (`cli_manutencao.py:29-30`, `:45-47`). Uma
+    cópia que roda sob a trava viva de outra operação não aparece nessa conferência. No Windows, "velha" pelo número do
+    processo só vale com o WSL medido e nenhuma distribuição ligada: a trava pode ser de um processo do Ubuntu;
+  - **não dá para saber**: trava de outro computador, ilegível, fora da forma de sempre ou com data no futuro; Ubuntu
+    ligado ou WSL não medido; processo cuja existência não se conseguiu medir; e, fora do Windows, processo que existe
+    e cuja linha de comando cita a fundação (ou não se lê). Não tire. A resposta diz o motivo e sempre manda conferir
+    à mão o pid e o host dela, resolver e rodar o `situacao` de novo (`cli_manutencao.py:48-50`); com o Ubuntu ligado
+    ou o WSL sem medida, o motivo manda também fechá-lo (`wsl --shutdown`) e repetir (`core/trava_velha.py:272-277`).
+- **O que esperar.** `destravar` sem `--confirmar` só mostra. Com `--confirmar`, tira só a trava velha e só a mesma que
+  acabou de ler (troca de nome atômica, releitura e devolução sem sobrescrever: `core/trava_velha.py:309-338`); viva ou
+  que não dá para saber é recusada (código 2, "nada foi tirado"). Não há opção de forçar. Dentro do Ubuntu, havendo
+  trava, o `situacao` sempre diz "não dá para saber" e só mostra: tire pelo Windows (`core/trava_velha.py:230-232`;
+  sem trava, diz que não há).
+- **A cópia não começa sob trava velha.** O `backup criar` com trava velha recusa antes de copiar
+  (`core/manutencao.py:118-145`), porque quem a tirasse no meio deixaria a cópia sem trava, e o lançador do Ubuntu
+  voltaria a abrir sessões com a cópia lendo a raiz: tire a trava velha e repita a cópia. Sob trava viva (a de um
+  `aplicar` em andamento) ou que não dá para saber, a cópia segue sem trocá-la e avisa. A recusa fica no registro da
+  tentativa como "recusada por uma regra de validação" (`E_VALIDATION`); o lembrete do início de sessão ainda não diz
+  "trava velha" (fica para a 1.7.13).
+- **Se falhar.** "a trava mudou entre a leitura e a remoção": outra operação começou; rode o `situacao` de novo. Se a
+  resposta falar de um arquivo `manutencao.json.destravando-...`: com "renomeie ... de volta", faça isso antes de
+  qualquer coisa; com "apague só <arquivo>", a trava voltou ao lugar e o provisório é o mesmo arquivo com dois nomes:
+  apague só esse; com "as duas ficaram", outra trava surgiu no lugar: confira antes de qualquer coisa. Em qualquer dos
+  três, avise o coordenador. Se a resposta disser "o comando pronto ficou de fora", o nome da pasta da fundação tem
+  caractere que o PowerShell ou o bash interpretaria ($, crase, aspas duplas, ! ou barra invertida dobrada ou no fim) ou
+  invisível ou de controle: escreva o comando à mão, com o caminho entre aspas (`core/comando_titular.py:citar_raiz`).
+  Depois de tirar a trava de uma cópia que morreu, confira as sobras dela (pasta oculta `.<rótulo>.preparo-...` no disco
+  das cópias; "Quando o disco cai no meio da cópia", em C9) antes de repetir.
+- **Não medido:** o Fast Startup (o contador de partida do Windows pode não zerar; então vale o número do processo); o
+  `OpenProcess` num processo protegido de outro usuário (acesso negado conta como "viva", o lado seguro); o início de
+  processo que o Windows devolve depois de um passo do relógio para trás; o `situacao` com uma cópia real morta pelo
+  disco (os testes usam dublês e processos de ensaio). Sem o WSL instalado, o Windows não mede o Ubuntu: o número do
+  processo morto fica "não dá para saber", e só a partida do sistema declara a trava velha. O `wsl -l` só enxerga as
+  distribuições do usuário que o roda.
 
 **Depois do `aplicar`, os passos do titular** (o atualizador não copia hooks nem mexe no host;
 `references/fluxo-a-implantar.md` §Host): numa fundação vinda da 1.7.9, primeiro o registro da origem de cada projeto
@@ -284,7 +379,9 @@ da fundação — `docs/`, `evidence/`, `ferramentas/`, `tests/` e `RETOMADA.md`
 `node_modules` e, desde a 1.7.10, `.cache`); o `.git` só entra dentro dos projetos, sem ganchos nem configuração com
 credencial ou programa; o arquivo com cara de segredo entra como está, sem ser lido, contado em `segredos_incluidos`,
 e, sem a chave da cópia instalada (1.7.11), a cópia não é cifrada (capacidade 11). O `backup criar` e o `backup restaurar` recusam destino dentro da raiz
-(inclusive `<raiz>/copias`): guarde e restaure fora dela, de preferência em outro disco. No desastre, rode o
+(inclusive `<raiz>/copias`): guarde e restaure fora dela, de preferência em outro disco. O `--destino` é a pasta NOVA
+desta cópia (por exemplo `<pasta das cópias>\<rótulo>`), nunca a pasta das cópias: pasta com conteúdo é recusada
+(`FileExistsError`, desde a 1.7.12 com esta explicação; a cópia anterior nunca é substituída). No desastre, rode o
 `backup restaurar` com `--raiz` na raiz danificada, para o kit poder recusar destino dentro dela. A política compara
 `state/` e `.git` sem caixa e pelo caminho resolvido (`State`, `STATE`, `state.`, `.` e ligação no meio recusam) antes
 de copiar.
@@ -298,7 +395,16 @@ hook `assets/hooks/aviso_copia.py` lembra o mesmo no início da sessão. É lemb
 titular roda de novo o `assets/host/windows/preparar-maquina.ps1` com `-Backups` e a pasta das cópias: só assim o
 perfil das sessões do Windows nega a leitura e a edição delas; com a cópia registrada, os scripts do Windows recusam o
 `-SemBackups` e trazem a pasta no comando pronto (fluxo A §Host). A sobra de um preparo que falhou
-(`W_SOBRA_DO_PREPARO`) é contada, nunca apagada em silêncio: apagá-la é do titular, depois de conferir.
+(`W_SOBRA_DO_PREPARO`) é contada, nunca apagada em silêncio: apagá-la é do titular, depois de conferir. Trava que já
+existia: a velha faz o `backup criar` recusar antes de copiar (C6, "Trava de manutenção que ficou").
+A última tentativa de cópia que falhou ou não terminou fica em `ultima_tentativa`, no mesmo registro (capacidade 11).
+Com a última cópia acima de 7 dias e a tentativa posterior a ela, o lembrete do início de sessão a cita, com uma frase
+do próprio hook para cada código da lista fechada (para o disco que sumiu, a interrupção e a tentativa que não
+terminou, manda o agente conferir a trava com `python -m fundacao --raiz <R> manutencao situacao`) e só depois propor a
+cópia. Do registro vão à tela a data, relida pelo hook, e, no comando proposto, a pasta das cópias, conferida e com o
+aviso de que veio de um arquivo que as sessões gravam; o rótulo e o resto do texto do registro não vão
+(`assets/hooks/aviso_copia.py:26-35`, `:230-251`, `:285-289`). Não medido: o que o agente propõe ao titular quando o
+registro é forjado (fica para a 1.7.13).
 Cópia cifrada [Decisão; 1.7.11; capacidade 11]: com a chave pública da cópia na âncora protegida, o `backup criar` cifra
 (partes `.gpg`, formato SEIPD v1 com AES-256) e devolve também `sha256_manifesto_interno`; o `backup verificar` confere
 âncora, partes e destinatário sem a senha e responde `conteudo_conferido: false`; o `backup restaurar` recusa a origem
@@ -357,6 +463,134 @@ de mudar impede a liberação. Para um corte sem escritores, pare as sessões qu
 antes de restaurar.
 Cenário realista adicional: perda do log posterior e "agente apagou dados e backups
 locais" → exige cópia fora da máquina [3.0 R13.1, R13.3].
+
+### Cópia e antivírus (Windows) [Decisão; 1.7.12]
+Quando o antivírus do Windows bloqueia a leitura de arquivos, o `backup criar` não para mais no primeiro: lê tudo, não
+promove nada e recusa com `E_ANTIVIRUS`, a lista `bloqueados` (caminho inteiro, até 200) e o `total`. Nada muda na
+raiz. Atenção: ler todos de uma vez faz o antivírus agir sobre todos os da lista; confira a quarentena antes de
+repetir. A detecção pode ser ameaça real: o padrão é seguir sem o arquivo, e só se restaura da quarentena, ou se
+exclui uma pasta da verificação, o que o titular conhece e sabe de onde veio. Todas as mensagens que levam a esta seção
+trazem o aviso de ameaça real (`core/antivirus.py:37-39`, `scripts/atualizar_fundacao.py:212-214`,
+`core/tentativa_copia.py:44-50`, `assets/hooks/aviso_copia.py:71-75`); as do atualizador, do lembrete do início de
+sessão e do `backup situacao` trazem também o padrão de seguir sem o arquivo (`scripts/atualizar_fundacao.py:218-220`,
+`:1087`). As do kit para `backup verificar` e `backup restaurar` trazem só o aviso e mandam restaurar, com a
+pasta das cópias excluída da verificação, os arquivos que o titular conhece (`core/antivirus.py:40-45`); a da cópia
+traz só o aviso (`:116-119`). Todas lidas, não rodadas contra um antivírus de verdade. O código 225 ou 226 do
+Windows vale como bloqueio confirmado; o arquivo que sumiu logo depois de listado (quarentena) vale como provável,
+mas só se a unidade do caminho ainda responde: com a unidade fora do ar, a queda do disco não é lida como antivírus
+(`core/antivirus.py:77-98`, `scripts/bloqueio_antivirus.py:94-107`); qualquer outro erro segue como antes
+(`E_ARQUIVO`), e fora do Windows nada muda.
+Antes da 1.7.12 a cópia parava no primeiro arquivo com "[Errno 22] Invalid argument". A cópia ANTES do `aplicar` roda o
+kit da raiz, então, na atualização que traz esta versão, ainda vem esse formato; o atualizador o reconhece pelo
+caminho, e a orientação é a mesma.
+- **Verificar e restaurar.** O `backup verificar` mostra `bloqueados_pelo_antivirus` (com `ok` falso); o `backup
+  restaurar` recusa com a lista `bloqueados` e não toca o destino. Nos dois, resolva o bloqueio e repita.
+- **O que o `aplicar` faz.** Para na primeira tentativa, com o caminho; só a falha de promoção da cópia (`E_PROMOCAO`
+  ou WinError 5) tenta de novo. Quando para com "o antivírus bloqueou a leitura", nada mudou na raiz (se foi a cópia
+  DEPOIS, a raiz já está no kit novo, e a mensagem diz que aquela cópia não saiu: faça uma cópia nova). Para um arquivo
+  detectado que o antivírus pôs em quarentena ou removeu, a primeira opção é seguir sem ele: repita o `aplicar` com
+  `--antivirus-desde` e a hora que a mensagem traz (um segundo depois da última detecção); o antivírus só é lido dali
+  em diante, e nada é restaurado nem aceito em bloco. Se a ação do antivírus falhou, não foi quarentena nem remoção, ou
+  o arquivo foi visto de novo depois da quarentena, o arquivo pode continuar na pasta: a mensagem não traz a hora, e o
+  titular confere no Histórico de proteção antes de seguir. Exclusão ou permissão do antivírus retirada não tem
+  arquivo: o titular confere as exclusões e as permissões; repetir sem `--antivirus-desde` para de novo por até 24 h,
+  mesmo com a exclusão refeita; o passo é repetir com a hora que a mensagem traz (um segundo depois da última
+  mudança). Com detecção e configuração juntas, a hora vem depois do último achado e vale para os dois. O
+  `--aceitar-antivirus "<motivo>"` aceita de uma vez todos os achados da janela; é decisão do titular. A detecção pode
+  ser ameaça real. Só restaure da quarentena um arquivo que você conhece e sabe de onde veio. Arquivo que veio de fora
+  (anexo, download, repositório importado, pasta data/) fica na quarentena e sai do projeto (mensagens e regra em
+  `scripts/atualizar_fundacao.py:212-260` e `:474-524`; o texto real do campo `Action Name` do Defender não foi medido
+  neste PC, e a regra que decide se o arquivo "saiu" falha para o lado de "pode continuar").
+- **Exclusão por pasta estreita, só para o que o titular conhece**, decisão dele (D4; a sessão não mexe na configuração
+  do antivírus): a pasta marcada no projeto dono e a pasta das cópias (com a cópia cifrada, também
+  `%LOCALAPPDATA%\FundacaoIA\preparo-copias`). Antes dela vale a primeira opção acima (seguir sem o arquivo). Não use a
+  permissão por id de ameaça: o id vale para a máquina inteira, e cada atualização das definições pode marcar outro
+  arquivo da mesma pasta. Não é preciso desligar a proteção em tempo real; a atualização só precisa da exclusão. Nunca
+  inclua pasta de `data/` na exclusão: o que veio de fora continua sob a verificação do antivírus. Depois, restaure da
+  quarentena só o arquivo que você conhece e sabe de onde veio, confira pelo evento 1009 e repita. O comando de
+  desfazer a exclusão nunca vai na mesma mensagem dos comandos a rodar, nem num bloco com botão de rodar: fica no
+  registro, com o aviso "só se quiser desfazer".
+- **Conferir, não presumir** [medido em 10/11/2026 na máquina do titular; não conferido na web]: cada restauração da
+  quarentena se confere pelo evento 1009 do canal `Microsoft-Windows-Windows Defender/Operational`, que o
+  `scripts/vigia_antivirus.py situacao --desde <hora com fuso> --vigiar <pasta>` lê sem administrador (código 0: nada
+  que pare; 1: achado que para; 3: não medido); "feito" sem o 1009 não conta. O `Remove-MpPreference ...
+  -ThreatIDDefaultAction_Ids`, sem o `-ThreatIDDefaultAction_Actions`, pode imprimir 0x57 e "MI RESULT 1" e mesmo assim
+  retirar: a conferência é pelo evento 5007. Restaurar da quarentena cria só uma exceção temporária do caminho
+  (`Exclusions\TemporaryPaths`); a cópia nova, em outro caminho, volta a ser bloqueada.
+- **Verificação só de leitura antes de uma cópia grande:** `MpCmdRun -Scan -ScanType 3 -File <pasta> -DisableRemediation`
+  não remedia nada, e o que ela diz vale só para as definições daquele momento (medida de 10/11, 00:26). A duração e se
+  pede administrador não foram medidas.
+- **Pasta das cópias sincronizada com a nuvem** (aviso, não erro): o `backup criar` avisa `W_DESTINO_NA_NUVEM` no stderr
+  e na lista `avisos`, e o `backup situacao` repete. Confirmado: OneDrive (variáveis `OneDrive*` ou o registro) e
+  Dropbox (`info.json`); possível: Google Drive para computador instalado. Os lugares do OneDrive e do Dropbox não foram
+  conferidos na web nem num PC com cada serviço. As cópias em claro de todos os projetos sobem para a nuvem, e o
+  programa de sincronização lê cada arquivo, o que faz o antivírus agir. Com a chave da cópia instalada, a cópia já sai
+  cifrada; sem ela, a proposta é instalá-la, e tirar a pasta da sincronização é decisão do titular (D2). Quem lê a
+  saída da cópia não trata essa linha como falha.
+- **Outros avisos da cópia** (Windows): `W_NOME_FORA_DA_COPIA` (nome com espaço ou ponto no fim não entra na cópia; lista
+  `nomes_fora_da_copia` no manifesto: renomeie no projeto dono) e `W_PROTEGER_PASTA_DAS_COPIAS` (primeira cópia numa
+  pasta das cópias: rode o `preparar-maquina.ps1 -Backups "<pasta>"`, como acima).
+
+### Disco das cópias [Decisão; 1.7.12]
+A pasta das cópias fica noutro disco, ligado direto no computador ou num hub com fonte própria. Disco USB num hub sem
+fonte pode derrubar o hub, e com ele o disco da raiz: a cópia morre no meio e a trava de manutenção fica para trás
+(visto em 19 e 20/11/2026 na cópia semanal; a causa, o hub sem fonte, é a leitura do titular e do coordenador, não
+medida). Se a queda pegar a promoção de uma atualização, a raiz pode ficar pela metade (não observado). Antes de uma
+cópia grande ou de uma atualização, confira que a pasta existe, que há espaço para três cópias (a ANTES, o ensaio e a
+DEPOIS) e que ela não está no disco da raiz. Quem confere o quê: o `backup criar` do kit 1.7.12 confere sozinho que o
+disco do destino existe, que há espaço para uma cópia do tamanho da anterior e avisa quando a pasta fica no disco da
+raiz (abaixo); o `checar` e o `aplicar` não conferem o espaço das três cópias (não há essa conta em
+`scripts/atualizar_fundacao.py`), e a cópia ANTES da atualização que traz esta versão roda o kit da raiz, que ainda não
+confere o destino. Uma pasta no disco da raiz, fora dela, protege contra uma atualização que dá errado, não contra a
+perda do disco: só por decisão do titular, e com uma cópia noutro disco logo depois. Com a pasta no disco da raiz, o kit
+só avisa (`W_COPIA_NO_MESMO_DISCO`); se deve recusar, é decisão do titular (sem resposta, fica o aviso).
+
+### Quando o disco cai no meio da cópia [Decisão; 1.7.12]
+O `backup criar` trava a manutenção do começo ao fim, depois de conferir o disco e o espaço do destino (abaixo). Se o
+disco da raiz ou o das cópias some no meio (queda do hub USB, cabo, energia), a cópia para; nenhuma cópia nova aparece
+(a pasta de preparo, oculta, só vira cópia na promoção) e a última cópia boa continua valendo. Pode sobrar: a trava
+(`state/manutencao.json`) e a pasta `.<rótulo>.preparo-<código>` no disco das cópias. Se o processo vê o erro, tenta
+apagar o próprio preparo e conta o que resistir (`W_SOBRA_DO_PREPARO`); se ele morre, o preparo fica sem contagem. A
+sobra de uma cópia que não terminou é listada, só com nome e data, nunca apagada sozinha; apagar é do titular, pela
+Lixeira, depois de conferir.
+- **`E_DISCO_SUMIU`.** Quando a cópia falha com erro de arquivo, do banco ou de promoção e a raiz ou a pasta acima do
+  destino já não responde (não existe ou não se lista), o erro vira `E_DISCO_SUMIU`, com `qual` (origem, destino ou
+  ambos), a unidade e a frase de leigo. A decisão é pela sonda do disco, não pelo número do erro: com os dois discos
+  respondendo, o erro segue como estava (`core/tentativa_copia.py:138-150`). A frase manda não tentar de novo ainda,
+  religar cada disco direto numa porta do computador, nunca no mesmo hub sem fonte própria, e conferir a trava.
+- **Conferir a trava:** `python -m fundacao --raiz <R> manutencao situacao` (C6, "Trava de manutenção que ficou"). Só a
+  trava `velha` se tira, com o comando pronto que o `situacao` mostra. Trava `viva`: não se tira; espere terminar ou
+  feche a operação (por exemplo Ctrl+C no terminal dela). Trava que "não dá para saber": não se tira; a resposta diz o
+  motivo e o que conferir. O comando recusa os dois (código 2).
+- **Não repita a cópia** depois de `E_DISCO_SUMIU` nem depois de dois erros seguidos de leitura (Errno 5, 19 ou 22) no
+  mesmo disco. Só tente de novo com o disco religado direto no computador, sozinho no hub, com o Windows mostrando o
+  volume normal e a trava conferida. Uma tentativa por vez: se a segunda falhar igual, pare e relate. (É orientação de
+  quem opera; o código só diz "não tente de novo ainda" no `E_DISCO_SUMIU`.)
+- **Disco da raiz fora com a sessão aberta:** os hooks do Windows negam toda ferramenta (visto em 20/11/2026, relato do
+  titular e do coordenador; sem teste que o reproduza; é o lado seguro). A docstring de `scripts/montagem_wsl.py:17-20`
+  descreve o mesmo na sessão do Ubuntu (os hooks moram no disco e negam tudo). O titular
+  religa o disco, espera o Windows mostrá-lo normal, **fecha e abre a sessão de novo** e só então pede a conferência da
+  trava. No Ubuntu: feche a janela, rode `wsl --shutdown` no PowerShell do Windows e abra de novo pelo lançador, que
+  também recusa abrir com o disco caído e diz isso (`scripts/montagem_wsl.py:95-107`).
+- **Disco das cópias e disco da raiz no mesmo hub USB sem fonte própria** podem derrubar um ao outro quando o segundo é
+  ligado (visto em 19 e 20/11/2026). Ligue cada um numa porta do computador, ou use um hub com fonte própria. O kit não
+  detecta HD USB nem hub (a biblioteca padrão não os mostra).
+- **Antes de cada cópia** o kit confere que o disco do destino está ligado (`E_DESTINO_AUSENTE`: a unidade não existe) e
+  que há espaço para uma cópia 1,1 vez o tamanho da anterior, pelo manifesto dela (`E_SEM_ESPACO`; sem o tamanho, avisa
+  `W_ESPACO_NAO_CONFERIDO` e segue). As duas recusas vêm antes da trava: nenhuma cópia começa e a trava não é posta (a
+  tentativa é anotada no registro, se já existe um de cópia anterior). Avisa `W_COPIA_NO_MESMO_DISCO` quando a cópia
+  ficaria no mesmo volume da fundação. Pastas de preparo antigas na pasta das cópias saem em
+  `W_SOBRA_DE_COPIA_ANTERIOR` (só o nome e a data), antes da conferência do espaço; a cópia não as usa nem apaga
+  (`core/destino_disco.py:90-118`, `core/tentativa_copia.py:187-221`). O manifesto da cópia anterior é achado pelo
+  `destino` do `registry/ultima-copia.json`, que as sessões gravam: quem o grava muda a estimativa ou faz a cópia
+  recusar; um destino de rede no registro faria o kit ler o manifesto pela rede, e o `backup situacao` listar a pasta
+  acima dele (`core/destino_disco.py:78-85`, `core/tentativa_copia.py:177-183`; R2-COPIA-4, a validar; endurecimento
+  para a 1.7.13). Não medido: destino que é o próprio ponto de montagem (por exemplo `--destino /mnt/d` no Ubuntu); a
+  conferência de espaço em disco de rede.
+- **A tentativa fica no registro.** `ultima_tentativa` (`registry/ultima-copia.json`) tem quatro campos fixos
+  (`iniciada_em`, `estado` em_andamento ou falhou, `terminada_em`, `codigo` de lista fechada); o sucesso a apaga. Se a
+  falha for da cópia que a trava velha recusou, o código é `E_VALIDATION`. O lembrete e o `backup situacao` a mostram
+  (capacidade 11, "Trava velha e queda de disco").
 
 ## C10 — Auditoria operacional [Livro A32 p163–166; 3.0 R10]
 Amostra: uma execução de cada projeto, com falha ou interrupção. Reconstrua por
@@ -432,12 +666,30 @@ continuam assinadas pelo titular.
 - Pedido tipado: só o mapa fixo do que a sessão usa — `status`; `tarefa criar|ver|concluir`;
   `decisao preparar|verificar|registrar|comando|conferir-ancora`; `abertura preparar|verificar|vigente`;
   `conhecimento listar|buscar`; `memoria licao propor|consultar|pendente`. Nunca `init`, `projeto`, `acl`,
-  `componente`, `backup`, `copia-assinatura`, `rota`, aprovar, curar, `--raiz` ou `--ancora`. Na 1.7.10, nem `eventos`
-  nem `memoria licao historico` (voltam na 1.7.11, restritos ao projeto), e nenhum caso pelo serviço (abrir por caso é
-  decisão do titular). `git-enviar`, `executar` e `rodar` seguem fechados (a caixa `rodar` ficou para a 1.7.12). Na 1.7.11
-  a sessão abre com o modo sem perguntas disponível e desligado (`--allow-dangerously-skip-permissions`; o titular o liga
-  com Shift+Tab, sem aceite assinado, DECISAO-010): as regras de negação, os hooks e o sandbox onde ele confina valem
-  nesse modo, e a sessão não mostra o comando antes de rodar.
+  `componente`, `backup`, `copia-assinatura`, `rota`, aprovar, curar, `--raiz` ou `--ancora`. Nem `eventos`
+  nem `memoria licao historico` (leitura que pode mostrar o que não é do projeto; não implementados no porteiro:
+  `assets/host/wsl/porteiro.py:126-130`), e nenhum caso pelo serviço (abrir por caso é decisão do titular).
+  `git-enviar`, `executar` e `rodar` seguem fechados: o porteiro os recusa com código 2 (não implementados:
+  `porteiro.py:82`, `:1258`). O lançador passa `--allow-dangerously-skip-permissions`
+  (`assets/host/wsl/abrir-sessao.sh:294`; o modo sem perguntas, sem aceite assinado, DECISAO-010).
+- **Por que a sessão pergunta** [medido em 10/11/2026 (binários 2.1.302 e 2.1.316) e em 28/11/2026 (só o 2.1.316), com
+  modelo roteirizado, sem login e sem a sessão do titular]. O perfil gerado liga `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`
+  (`assets/host/wsl/settings.wsl.json:55`), e com ela o Claude Code força o modo de permissão padrão: o modo sem
+  perguntas não liga pela opção de partida, e a sessão pede a aprovação do titular a cada comando que não é só de
+  leitura. Com o perfil de hoje, `cd <projeto> && python3 …` pergunta pelo comando que vem depois do `cd`, e
+  `cd <fora do projeto> && ls` pergunta até só lendo, pelo bloqueio de leitura fora da pasta de trabalho: o `cd` não é o
+  que pergunta. Comando com regra exata no perfil roda sem pergunta, com a proteção ligada. Com a variável em 0 e a
+  aprovação automática no padrão (a forma C1), os 12 comandos da bancada rodaram sem pergunta já no modo normal, e a
+  regra de negação e o bloqueio de leitura deixaram de barrar o Bash (só o sandbox barrou). Com a variável em 0 e a
+  aprovação automática do sandbox desligada (a forma C2), o modo normal voltou a perguntar, e o modo sem perguntas
+  ligado pela opção de partida continuou perguntando o `cd` para fora, o `cat` de fora e o
+  `python3 -B -c 'import fundacao…'`: essa forma não resolve a queixa das perguntas. A variável também esconde dos
+  comandos quatro nomes, entre eles `CLAUDE_CODE_MESSAGING_TOKEN`, que o próprio Claude Code cria (o valor não foi
+  lido, e o que ele abre não foi medido): tirar a variável não é inofensivo. Não medidos: o
+  Shift+Tab; o login; as ferramentas Read, Edit e Write fora do projeto; o `python3 -m fundacao` (o medido foi o
+  `python3 -B -c 'import fundacao…'`). Fica para a 1.7.13 estudar como reduzir as perguntas sem tirar a proteção
+  (regras de permissão para os comandos do serviço da fundação; falta medir se uma regra por prefixo vale com a
+  proteção e com argumento variável). Não há opção por projeto nesta versão.
 - Recusa do porteiro: código 2, com `E_PORTEIRO` e o motivo. "não rodou; repita": o pedido esperou mais de 15 s na
   fila e na vez do banco e não rodou; repetir é seguro. "pode ter rodado: confira o efeito antes de repetir": o cliente
   desistiu depois de o porteiro tirar o pedido da fila; repetir às cegas pode fazer em dobro. Cada pedido tem até 100 s
@@ -448,6 +700,31 @@ continuam assinadas pelo titular.
   `~/.fundacao/porteiro/<p>/saida.log` (os avisos `W_PORTEIRO_*`). `W_PORTEIRO_TRABALHO_MANTIDO` traz o pid de um kit
   de uma sessão anterior ainda de pé: encerrá-lo libera a pasta na próxima abertura. Antes de abrir, o lançador roda o
   `conferir` do porteiro (`porteiro.py conferir --config <área>/porteiro.json`): 0 abre, 2 não abre.
+- **Abertura recusada pelo disco ou pelo lançador** [1.7.12; `scripts/montagem_wsl.py:95-107`,
+  `assets/host/preparo_host.py:4179-4223`]. Se o lançador disser que o disco da fundação caiu ou foi religado, não
+  insista: feche a janela, rode `wsl --shutdown` no PowerShell do Windows, ligue o disco direto numa porta do
+  computador, sem hub, e abra de novo pelo lançador. Com a sessão já aberta, a queda do disco faz o guarda negar toda
+  ferramenta (visto em 20/11/2026): feche e siga os mesmos passos. Se disser que o lançador não é o do último preparo,
+  rode o `preparar-wsl.sh` do projeto de novo, com as sessões fechadas. Se disser que a fundação está em manutenção,
+  vale "Trava de manutenção que ficou" (C6). O diagnóstico do disco foi testado com `stat` e `mountinfo` fictícios; uma
+  queda de verdade e o `mountinfo` do Ubuntu do titular em estado bom não foram medidos.
+- **Inventário das skills e dos agentes aninhados.** Para ver o inventário como o preparo o vê, rode
+  `/usr/bin/python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz <pasta do projeto>`;
+  sem a opção, a `.git` da pasta aparece como não lida (`nao_lidos`). Desde a 1.7.12 o preparo lê a `.git` da pasta do
+  projeto (`assets/host/preparo_host.py:2128`); `node_modules`, `.venv`, `venv` e a `.git` de subpasta continuam
+  puladas (`scripts/instrucoes_aninhadas.py:44-52`, `:176-190`). Entrada cujo `lstat` falha vai para `nao_lidos`, e o
+  inventário sai parcial. Não medido: o custo de ler uma `.git` grande sobre `/mnt/<letra>`.
+- **Projeto com Node** [lido no binário do Claude Code 2.1.316 em 26/11/2026, pelo coordenador; não repetido por um
+  segundo revisor]. Dentro da sessão do Ubuntu, `package.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
+  `bunfig.toml`, `.npmrc`, `.yarnrc`, `.yarnrc.yml`, `.gitmodules` e os `.env*` da raiz do projeto existem desde a
+  partida, de 0 byte se o projeto não tem os dele, e os comandos não os regravam. Um `package.json` vazio quebra o
+  Node e o webpack (visto num projeto real da fundação). Duas saídas: (a) ter na raiz um `package.json` de verdade, que
+  a partida só abre para acrescentar e que a limpeza do lançador não toca, porque ela só apaga arquivo de 0 byte
+  (`assets/host/preparo_host.py:177-187`, `:3945-3970`); (b) pôr os pacotes Node numa subpasta do projeto, com o
+  `package.json` dela, e rodar de lá. `npm install` na raiz não funciona numa sessão, e a pasta `scripts/` da raiz
+  também não aceita gravação. Rodar fora da sessão um script que está na pasta do projeto contraria o §8.1 de
+  `references/seguranca-isolamento.md`: o código do projeto é dado. Não medido: se a ferramenta Write grava
+  `package.json` na raiz nesse modo.
 
 **Caminho de uma abertura** (a ficha é fechada por padrão; regras e tetos: `references/seguranca-isolamento.md` §8.3):
 1. A sessão faz o rascunho e preenche `motivo`, com as palavras do titular, e `consequencias`. O levantamento só lê;
@@ -488,5 +765,10 @@ de 120 s, como o de um Ubuntu desligado à força) sai sozinho, na abertura do b
 deste computador e NENHUMA distribuição do WSL estiver em execução (`wsl.exe -l --running -q`); o evento
 `banco_marcador_velho_liberado` fica no histórico e um aviso sai no stderr. Em qualquer dúvida (WSL ligado, `wsl.exe`
 ausente ou com erro, outro host, marcador recente ou ilegível) não sai: o titular, com as sessões do Ubuntu fechadas,
-roda `python -m fundacao banco destravar --confirmar`, que recusa o marcador ainda vivo. Limite: os comandos curtos do Windows não gravam marcador (a trava de manutenção cobre a
-cópia e a atualização), e quem grava `state/` forja ou apaga o marcador: é guarda-corpo contra o engano, não barreira.
+roda `python -m fundacao banco destravar --confirmar`, que recusa o marcador ainda vivo. O comando pronto leva a raiz
+entre aspas duplas; se a raiz tem `$`, crase, `!`, aspas duplas (também as tipográficas), barra invertida dobrada ou no
+fim, ou caractere invisível ou de controle, o comando não é montado, e a mensagem diz que ele ficou de fora e que se
+escreve à mão (`core/trava_banco.py:126-142`; a mesma conferência do `manutencao`,
+`core/comando_titular.py:citar_raiz`). Limite: os comandos curtos do Windows não gravam marcador (a trava de manutenção
+cobre a cópia e a atualização), e quem grava `state/` forja ou apaga o marcador: é guarda-corpo contra o engano, não
+barreira.

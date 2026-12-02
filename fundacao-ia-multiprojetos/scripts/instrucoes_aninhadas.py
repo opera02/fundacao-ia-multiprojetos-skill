@@ -2,7 +2,7 @@
 """Arquivos de instrução e de extensão de host dentro de uma pasta — o que o Claude Code carregaria sozinho
 (análise do vibe-coding-toolkit, 21/10/2026, proposta 2).
 
-  python instrucoes_aninhadas.py listar --raiz <pasta> [--saida <arquivo>]
+  python instrucoes_aninhadas.py listar --raiz <pasta> [--saida <arquivo>] [--ler-git-da-raiz]
 
 Pela documentação do Claude Code (conferida em 21/10/2026), CLAUDE.md e AGENTS.md de subpastas carregam sob demanda
 quando o agente lê um arquivo daquela subpasta, e skills em `.claude/skills/` de subpastas passam a valer na primeira
@@ -45,6 +45,10 @@ Agentes (`.claude/agents/*.md`, 1.7.11): o mesmo vale para o `name` do frontmatt
 `.md`), que o host usa como tipo do subagente; as negações sugeridas (`sugestoes.negar_agentes`, para o
 `preparo_host.py ... --negar-agente`) trazem os dois; nome fora do padrão ou incerto vai para `agentes_fora_do_padrao`
 e o ARQUIVO para `neutralizar`.
+A entrada cujo `lstat` falha (pasta sem permissão de busca, erro de disco) vai para `nao_lidos` e o inventário sai
+parcial; só o `FileNotFoundError` (a entrada sumiu durante a varredura) segue sem registro (1.7.12, F3 da revisão de
+segurança da 1.7.11.1). Com `--ler-git-da-raiz` (`ler_git_da_raiz=True`, padrão: pular) a `.git` da RAIZ é lida pelo
+conteúdo, sob os mesmos tetos; a `.git` aninhada, `node_modules`, `.venv` e `venv` seguem puladas (1.7.12, L4).
 Código 0 quando leu tudo e todos os nomes cabem no padrão; 1 quando o inventário ficou parcial (ligação não seguida,
 teto, arquivo ou pasta não lida ou pulada — o resultado diz o quê) ou há nome fora do padrão ou incerto (para o B1
 registrar a lacuna); 2 se a pasta não existe.
@@ -132,11 +136,13 @@ def sob_extensao_de_host(partes: tuple) -> bool:
     return any(REGRAS.normalizar(p) in EXTENSOES_DE_HOST for p in partes[:-1])
 
 
-def percorrer(raiz: Path, situacao: dict, git_da_raiz_confiavel: bool = False):
+def percorrer(raiz: Path, situacao: dict, git_da_raiz_confiavel: bool = False, ler_git_da_raiz: bool = False):
     """Arquivos comuns sob a raiz, em ordem de caminho, sem atravessar ligação (a ligação vai para a situação e não é
     lida). Os tetos de itens e de profundidade valem DURANTE a varredura, não depois de ordenar. A pasta pulada (nome
     exato, fora de `.claude` e `.codex`) vai para `nao_lidos` (FLUXB-F3, revisão 1); só a `.git` da raiz, quando o
-    chamador garante que é a do clone que ele acabou de fazer, fica sem registro (revisão 2)."""
+    chamador garante que é a do clone que ele acabou de fazer, fica sem registro (revisão 2). Com `ler_git_da_raiz`
+    (1.7.12), a `.git` da raiz é percorrida como pasta comum; a `git_da_raiz_confiavel` tem prioridade. A entrada cujo
+    `lstat` falha vai para `nao_lidos`, salvo `FileNotFoundError` (1.7.12, F3)."""
     vistos = 0
 
     def listar(pasta: Path, partes: tuple) -> list:
@@ -162,12 +168,18 @@ def percorrer(raiz: Path, situacao: dict, git_da_raiz_confiavel: bool = False):
         partes, e = pilha.pop()
         try:
             st = e.stat(follow_symlinks=False)
-        except OSError:
+        except FileNotFoundError:  # a entrada sumiu entre o scandir e o lstat: não há o que inventariar
+            continue
+        except OSError as exc:  # 1.7.12 (F3): sem exame não há inventário completo
+            situacao["nao_lidos"].append({"caminho": "/".join(partes),
+                                          "motivo": f"entrada sem exame (lstat): {type(exc).__name__}"})
             continue
         if e_ligacao(st):
             situacao["ligacoes"].append("/".join(partes))
         elif stat.S_ISDIR(st.st_mode):
-            if e.name in IGNORAR and not sob_extensao_de_host(partes):  # nome exato: o pulo erra para olhar mais
+            # 1.7.12 (L4): a .git da raiz lida pelo conteúdo cai no caminho comum (mesmos tetos); a confiável manda
+            ler_esta = ler_git_da_raiz and partes == (".git",) and not git_da_raiz_confiavel
+            if e.name in IGNORAR and not sob_extensao_de_host(partes) and not ler_esta:  # nome exato: olha mais
                 if not (git_da_raiz_confiavel and partes == (".git",)):  # FLUXB-F3, revisão 2
                     situacao["nao_lidos"].append({"caminho": "/".join(partes),
                                                   "motivo": f"pasta pulada ({e.name}): não inventariada (instruções e "
@@ -355,15 +367,15 @@ def classificar(partes: tuple[str, ...]) -> str | None:
     return None
 
 
-def listar(raiz: Path, git_da_raiz_confiavel: bool = False) -> dict:
+def listar(raiz: Path, git_da_raiz_confiavel: bool = False, ler_git_da_raiz: bool = False) -> dict:
     """O inventário da pasta. `git_da_raiz_confiavel`: só quem acabou de fazer o clone na raiz o passa (o
     `git_projeto.py montar`); a `.git` da raiz então fica sem registro (revisão de segurança da 1.7.10, FLUXB-F3,
-    revisão 2)."""
+    revisão 2). `ler_git_da_raiz` (1.7.12, padrão: pular): lê a `.git` da raiz pelo conteúdo; a aninhada segue pulada."""
     achados: dict[str, list] = {k: [] for k in ("instrucoes", "skills", "agents", "commands", "rules", "codex",
                                                 "mcp", "configuracoes")}
     situacao = {"ligacoes": [], "nao_lidos": [], "limites": set()}
     raiz_real, lidos = raiz.resolve(), 0
-    for p, partes in percorrer(raiz, situacao, git_da_raiz_confiavel):
+    for p, partes in percorrer(raiz, situacao, git_da_raiz_confiavel, ler_git_da_raiz):
         tipo = classificar(partes)
         if tipo is None:
             continue
@@ -428,11 +440,13 @@ def main(argv: list | None = None) -> int:
     s = sub.add_parser("listar")
     s.add_argument("--raiz", type=Path, required=True)
     s.add_argument("--saida", type=Path)
+    s.add_argument("--ler-git-da-raiz", action="store_true",
+                   help="lê a .git da raiz pelo conteúdo, em vez de pulá-la (a aninhada segue pulada)")
     args = ap.parse_args(argv)
     if not args.raiz.is_dir():
         print(json.dumps({"erro": f"pasta inexistente: {args.raiz}"}, ensure_ascii=False))
         return 2
-    res = listar(args.raiz.resolve())
+    res = listar(args.raiz.resolve(), ler_git_da_raiz=args.ler_git_da_raiz)
     texto = json.dumps(res, ensure_ascii=False, indent=1)
     if args.saida:
         args.saida.parent.mkdir(parents=True, exist_ok=True)

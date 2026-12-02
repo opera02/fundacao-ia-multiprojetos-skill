@@ -414,7 +414,7 @@ def texto_da_sessao(texto: str) -> list[str]:
 SECOES_DA_JAULA = ("mcp", "navegador", "outras_llm")  # 1.7.11, L1: lidas e validadas pelo kit, ainda não aplicadas
 
 def _mostrar_ficha(escrever, projeto: str, versao: int, ficha: dict, avisos: list, anterior: dict,
-                   k: SimpleNamespace, aviso_da_copia: str | None = None) -> None:
+                   k: SimpleNamespace, aviso_da_copia: str | None = None, aceite: str | None = None) -> None:
     """A tela antes da pergunta: primeiro o texto da sessão, cortado e marcado; depois, até a pergunta, só texto fixo
     desta ferramenta. Assim o que a sessão escreve nunca fica entre a lista verdadeira e a pergunta, nem a empurra
     para fora da tela (revisão do pacote, 31/10/2026)."""
@@ -446,6 +446,8 @@ def _mostrar_ficha(escrever, projeto: str, versao: int, ficha: dict, avisos: lis
     escrever("  deixa de abrir: " + (", ".join(f"{s} {i}" for s, i in sorted(antes - agora)) or "nada"))
     escrever(f"Vale até {ficha['vigencia_ate']}: vencida, fecha tudo." if "vigencia_ate" in ficha
              else "Sem data de validade: vale até uma versão nova assinada.")
+    if aceite:  # 1.7.12 (B17): a tela diz se há aceite de risco do canário (texto fixo desta ferramenta)
+        escrever(aceite)
     for aviso in avisos:
         escrever(f"  Aviso ({aviso.get('dominio') or aviso['campo']}): {aviso['motivo']}")
     if aviso_da_copia:
@@ -525,7 +527,8 @@ def _assinar_ficha(k, raiz: Path, projeto: str, versao, chave, confirmar, escrev
                                         ancora=ancora)
         if instalada["valida"] and (not anterior["valida"] or instalada["versao"] >= anterior["versao"]):
             anterior = instalada
-    _mostrar_ficha(escrever, projeto, versao, ficha, problemas["avisos"], anterior, k, copia.get("aviso"))
+    _mostrar_ficha(escrever, projeto, versao, ficha, problemas["avisos"], anterior, k, copia.get("aviso"),
+                   situacao_do_aceite(raiz, projeto, k, ancora, hoje))
     try:
         resposta = confirmar(f"Para assinar a v{versao} de {projeto}, digite o nome do projeto ({projeto}) e Enter; "
                              "qualquer outra coisa cancela: ")
@@ -677,14 +680,77 @@ def _vigencia_do_aceite(hoje: date, pedida: str | None) -> date:
     return data
 
 
+LUGARES_DAS_SESSOES = ("/mnt", "/tmp", "/var/tmp", "/dev/shm")  # os do preparo_host.py (teste de igualdade)
+
+
 def onde_a_sessao_grava(real: str, raiz_real: str, posix: bool) -> bool:
     """O relatório (caminho resolvido) fica onde as sessões gravam: dentro da raiz da fundação ou, no Ubuntu, num disco
-    do Windows (/mnt/...), onde o sandbox não confina os comandos. A comparação ignora maiúsculas e minúsculas, como o
-    DrvFs e o Windows."""
+    do Windows (/mnt/...), onde o sandbox não confina os comandos, e no /tmp (1.7.12, B18: com a variável do perfil
+    ligada, os comandos o leem e gravam; o /var/tmp e o /dev/shm, por cautela). A comparação ignora maiúsculas e
+    minúsculas, como o DrvFs e o Windows."""
     modulo, separador = (posixpath, "/") if posix else (ntpath, "\\")
     caminho, raiz = (modulo.normpath(c).casefold() for c in (real, raiz_real))
     dentro = caminho == raiz or caminho.startswith(raiz.rstrip(separador) + separador)
-    return dentro or (posix and (caminho == "/mnt" or caminho.startswith("/mnt/")))
+    return dentro or (posix and any(caminho == lugar or caminho.startswith(lugar + "/")
+                                    for lugar in LUGARES_DAS_SESSOES))
+
+
+def situacao_do_aceite(raiz: Path, projeto: str, k: SimpleNamespace, ancora, hoje: date, *, area=None,
+                       posix: bool | None = None) -> str:
+    """B17 (1.7.12): a linha da tela do assinar-ficha sobre o aceite de risco do canário deste projeto. No Ubuntu, o da
+    área do titular (de dono root), com a assinatura conferida; no Windows, esta ferramenta não lê essa área: "não
+    medido", com a pista do espelho da raiz (que as sessões gravam). Se o aceite vale com o relatório instalado, quem
+    confere é o preparo. Nunca recusa: só descreve."""
+    rotulo = "Aceite de risco do canário deste projeto: "
+    if not (os.name != "nt" if posix is None else posix):
+        try:
+            dados = json.loads(k.disco.ler_arquivo(raiz / ".claude" / "projetos" / projeto / "hashes.json",
+                                                   4 * 1024 * 1024).decode("utf-8"))
+            aplicado = dados.get("aceite_risco") if isinstance(dados, dict) else None
+        except (OSError, ValueError, RecursionError):
+            aplicado = None
+        pista = (f"o espelho da área na raiz, que as sessões gravam e só serve de pista, mostra a v"
+                 f"{_so_versao(aplicado.get('versao'))} aplicada, até {_data_da_tela(aplicado.get('vigencia_ate'))}"
+                 if isinstance(aplicado, dict) else "o espelho da área na raiz não mostra aceite aplicado")
+        return rotulo + ("não medido daqui (no Windows esta ferramenta não lê a área do titular do Ubuntu); "
+                         + pista + ".")
+    arquivo = Path(area or AREA_DO_ACEITE.format(projeto=projeto)) / ACEITE_NOME
+    if not os.path.lexists(arquivo):
+        return rotulo + ("nenhum instalado na área do titular (com o canário reprovado, sem ele a ficha não abre "
+                         "nada).")
+    try:
+        bruto = k.disco.ler_arquivo(arquivo, 256 * 1024)
+        sig = k.disco.ler_arquivo(Path(str(arquivo) + ".sig"), 16 * 1024)
+        ok = k.aberturas.conferir_assinatura(bruto, sig, ancora).get("ok") is True
+        aceite = k.regras.carregar(bruto)
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return rotulo + "ilegível na área do titular (não medido)."
+    if not ok or not isinstance(aceite, dict):
+        return rotulo + "o da área do titular tem assinatura que não confere: não vale."
+    vigencia = aceite.get("vigencia_ate")
+    try:
+        ate = date.fromisoformat(vigencia) if isinstance(vigencia, str) and re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}", vigencia) else None
+    except ValueError:
+        ate = None
+    estado = ("sem data de vigência legível: não vale" if ate is None else
+              f"vigente até {ate.isoformat()}" if ate >= hoje else f"vencido em {ate.isoformat()}: não vale")
+    return (rotulo + f"v{_so_versao(aceite.get('versao'))} na área do titular, de "
+            f"{_data_da_tela(aceite.get('aceito_em'))}, {estado}. Se ele vale com o relatório do canário instalado, "
+            "quem confere é o preparo.")
+
+
+def _data_da_tela(valor) -> str:
+    """A data (AAAA-MM-DD, os 10 primeiros caracteres) que a linha do aceite mostra, ou "(fora da forma)". A linha sai
+    na zona de texto fixo da tela do assinar-ficha, antes da pergunta, e o valor vem de arquivo (o espelho, que as
+    sessões gravam): nada dele passa cru, nem um ESC que suba linhas e apague a lista verdadeira (revisão da 1.7.12)."""
+    texto = valor[:10] if isinstance(valor, str) else ""
+    try:
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", texto):
+            return date.fromisoformat(texto).isoformat()
+    except ValueError:
+        pass
+    return "(fora da forma)"
 
 
 def _so_versao(valor) -> int:
@@ -730,8 +796,10 @@ def _mostrar_aceite(escrever, projeto: str, aceite: dict, k: SimpleNamespace, av
     [a-z0-9_]; a data, escapada)."""
     c, m = aceite["canario"], k.regras.mostrar
 
-    def lista(itens) -> str:
-        return ", ".join(itens) or "nenhum"
+    def lista(itens) -> str:  # 1.7.12 (B17): "nenhum" só quando o ensaio mediu tudo
+        if itens:
+            return ", ".join(itens)
+        return "nenhum entre os itens medidos (nos não medidos: não medido)" if c["nao_medido"] else "nenhum"
     escrever(f"Aceite de risco do canário do projeto {projeto}, versão {aceite['versao']} (texto fixo desta ferramenta, "
              "com os dados do relatório; uma versão nova substitui a anterior, e a anterior não volta).")
     escrever("O canário desta máquina não aprovou o isolamento entre projetos:")
@@ -762,8 +830,12 @@ def _aceitar_risco(k, raiz: Path, projeto: str, canario: Path, vigencia_ate, cha
         if not pasta_do_projeto.existe:
             raise Recusa(f"o projeto {projeto} não tem pasta nesta raiz")
     if onde_a_sessao_grava(os.path.realpath(canario), os.path.realpath(raiz), os.name != "nt"):
-        raise Recusa("o relatório fica dentro da raiz da fundação ou num disco do Windows (/mnt/...), onde as sessões "
-                     "gravam: passe o que o ensaio do canário gravou na sua casa do Ubuntu (~/canario-drvfs.json)")
+        # Resíduo do HOST-2 (1.7.12), o mesmo texto do preparo_host.py (instalar_canario): a regra só recusa estes lugares.
+        raise Recusa("o relatório do canário fica num lugar que as sessões gravam (a raiz da fundação, /mnt, /tmp, "
+                     "/var/tmp ou /dev/shm), e a ferramenta recusa só esses lugares. Passe o relatório que o ensaio "
+                     "gravou na sua casa do Ubuntu (~/canario-drvfs.json). A casa não é recusada, mas os comandos das "
+                     "sessões também podem gravar nela: a defesa é você conferir que o SHA-256 do relatório que a "
+                     "ferramenta mostra é o mesmo que o rodar do ensaio mostrou ao gravar o relatório")
     try:
         bruto = k.disco.ler_arquivo(canario, TETO_RELATORIO)
     except FileNotFoundError:

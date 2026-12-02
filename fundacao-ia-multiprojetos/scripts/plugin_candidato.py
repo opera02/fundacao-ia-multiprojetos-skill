@@ -8,6 +8,8 @@ não chegam à ficha de aberturas.
   python plugin_candidato.py conferir --pasta <candidato> [--projeto P] [--com-scripts]
   python plugin_candidato.py revisar  --pasta <candidato> [--saida <arquivo .md em projects/P/outputs/>] [--com-scripts]
   python plugin_candidato.py travar   --pasta <candidato> --skill S --rodas <pasta em projects/P, ex.: outputs/rodas-S-AAAAMMDD>
+  python plugin_candidato.py baixar   --pasta <candidato> --skill S --rodas <pasta NOVA em projects/P/outputs/>
+                                      --pacote nome==versão [--pacote ...] [--python-versao 3.12 [--plataforma T]]
 
 Honestidade (contratos, §0): nada daqui abre coisa alguma. O candidato só vale depois que o titular o revisa, o lista
 na ficha de aberturas (`plugins[] {nome, origem, manifesto_sha256}`) e a assina pela ferramenta fixa dele, e depois do
@@ -43,9 +45,10 @@ a sessão):
 - tipos: só Markdown (.md) em skills/, agents/ e commands/, como no kit; fora do Windows, nenhum arquivo com bit de
   execução (o kit o recusa), salvo numa montagem 9p ou drvfs sem a opção metadata (o DrvFs do WSL, /mnt/<letra>), onde
   todo arquivo aparece 0777 e o bit não prova nada (`_sem_prova_do_bit`, pela regra do kit; emenda E9); e, em todo
-  sistema, nenhum arquivo que comece como executável (`#!`, ELF ou MZ): o kit só o confere no DrvFs sem metadata, e o
-  instalador do host no Ubuntu, que lê a raiz em /mnt/<letra>, o recusaria (revisão da integração, rodada 2: a sessão do
-  Windows dava conforme a um candidato que o host não instala; a sessão pode ser mais estrita, emenda E4). Texto em
+  sistema, nenhum arquivo que comece como executável (`#!`, ELF ou MZ): o kit o confere no DrvFs sem metadata e, desde a
+  1.7.12 (D22), no Windows, e o instalador do host no Ubuntu, que lê a raiz em /mnt/<letra>, o recusaria (revisão da
+  integração, rodada 2: a sessão do Windows dava conforme a um candidato que o host não instala; a sessão pode ser
+  mais estrita, emenda E4). Texto em
   UTF-8, sem caractere de controle, sem CR sozinho nem separador de linha do Unicode (o YAML do Claude Code os lê como
   quebra de linha e veria chaves de cabeçalho que esta conferência não vê; LF e CRLF valem), sem controle de direção
   nem os caracteres de etiqueta do Unicode (escondem texto do titular); no Markdown, o U+FEFF (BOM) só no começo, onde
@@ -119,6 +122,12 @@ grava `skills/<s>/requirements.lock` no candidato, com a linha `# rodas: <pasta>
 roda" (o que cada script importa e as marcas de rede, programas, `eval`/`exec` e escrita de arquivo, lidas pela árvore
 sintática sem importar nem executar o script, mais a lista de pacotes do lock), e o `conferir` avisa a skill cujo nome
 está no registro de skills negadas, se `registry/projetos-host.json` da raiz for legível. Nada daqui roda o script.
+O `baixar` (1.7.12, D14) é o passo antes do `travar`: a biblioteca da skill não está na ficha de domínios (o PyPI não está
+nela), então quem baixa as rodas é o titular, no terminal dele. O `baixar` só confere o candidato, a skill, a pasta nova
+de `outputs/` e cada `--pacote nome==versão`, e IMPRIME o comando `python -I -m pip download --isolated
+--only-binary=:all: --dest <pasta>` (com `--python-version`, `--implementation`, `--abi` e `--platform` se o titular
+pedir rodas do Python e do sistema da venv, que é do Ubuntu) e o `travar` que vem depois. Não baixa, não instala e não
+roda nada; a saída traz `nada_foi_baixado: true`.
 Saída JSON. Códigos: 0 feito ou conforme; 2 recusado (com cada motivo) ou uso incorreto.
 """
 
@@ -1167,6 +1176,14 @@ def montar(raiz, projeto: str, nome: str, origem, descricao: str | None = None, 
     if os.path.lexists(destino):
         raise CandidatoRecusado(f"{destino}: já existe (apague o candidato antigo, que é do projeto, ou use outro "
                                 "--nome)")
+    # As linhas que o titular cola saem do mesmo jeito que as do `baixar`; se algum caminho não serve, recusa ANTES de
+    # montar (depois, o candidato já estaria gravado).
+    python, opcao = _python_do_terminal(), " --com-scripts" if com_scripts else ""
+    base_do_comando = f"{python} -I -B {_para_o_terminal(Path(__file__).resolve())}"
+    revisao = pasta_p / "outputs" / "plugins" / nome / "REVISAO.md"
+    conferir_depois = f"{base_do_comando} conferir --pasta {_para_o_terminal(destino)}{opcao}"
+    revisar_depois = (f"{base_do_comando} revisar --pasta {_para_o_terminal(destino)} --saida "
+                      f"{_para_o_terminal(revisao)}{opcao}")
     arquivos, pastas, nao_copiados, achados = _planejar(origem)
     texto = descricao or (f"Skills, agentes e comandos do projeto {projeto} (candidato: vale só com a ficha de "
                           "aberturas assinada pelo titular)")
@@ -1215,17 +1232,14 @@ def montar(raiz, projeto: str, nome: str, origem, descricao: str | None = None, 
     if rel_origem.split("/")[0].casefold() == "data":
         avisos.append("a origem fica em data/ (dado): vira instrução só depois da revisão do titular, da ficha "
                       "assinada e do canário")
-    script, sha = Path(__file__).resolve(), res["manifesto_sha256"]
-    python, opcao = "python" if os.name == "nt" else "python3", " --com-scripts" if com_scripts else ""
-    revisao = pasta_p / "outputs" / "plugins" / nome / "REVISAO.md"
+    sha = res["manifesto_sha256"]
     return {"schema_version": ESQUEMA, "feito": "montar", "candidato": str(destino), "nome": plugin,
             "origem": rel_origem, "arquivos": res["arquivos"], "bytes": res["bytes"], "manifesto_sha256": sha,
             "componentes": res["componentes"], "nao_copiados": nao_copiados, "avisos": avisos + res["avisos"],
             "ficha": {"nome": plugin, "origem": f"{CANDIDATOS}/{plugin}", "manifesto_sha256": sha},
             "agentes_para_a_ficha": res["agentes_para_a_ficha"],
             "skills_com_scripts_para_a_ficha": res["skills_com_scripts_para_a_ficha"],
-            "proximos_passos": [f'{python} "{script}" conferir --pasta "{destino}"{opcao}',
-                                f'{python} "{script}" revisar --pasta "{destino}" --saida "{revisao}"{opcao}',
+            "proximos_passos": [conferir_depois, revisar_depois,
                                 "o titular revisa o REVISAO.md; se aceitar, a ficha de aberturas lista a entrada de "
                                 "'ficha' e ele a assina pela ferramenta fixa dele; o preparo dele instala o plugin "
                                 "só depois do canário"]}
@@ -1259,6 +1273,35 @@ def _pasta_das_rodas(projeto_dir: Path, rodas) -> tuple[Path, str]:
     return alvo, rel
 
 
+def _skill_do_candidato(pasta, skill, acao: str) -> tuple[Path, Path]:
+    """(a pasta absoluta do candidato, a pasta do projeto) para o `travar` e o `baixar`: candidato em `projects/<p>/
+    plugins-candidatos/`, do projeto da sessão, com nome de plugin (o caminho vai para a linha que o titular cola), e skill
+    com `SKILL.md` e `scripts/*.py` (o lock sem script não tem item na ficha), sem ligação no caminho. Qualquer falha:
+    `CandidatoRecusado`."""
+    pasta = Path(os.path.abspath(pasta))
+    _dentro_da_sessao(pasta)
+    projeto = _projeto_do_caminho(pasta)
+    if projeto is None:
+        raise CandidatoRecusado(f"{acao} só para candidato em projects/<p>/plugins-candidatos/")
+    _sessao(projeto)
+    _exigir_pasta(pasta)
+    projeto_dir = pasta.parent.parent
+    if not SCRIPTS.NOME_DA_SKILL.fullmatch(str(skill)) or not os.path.isfile(pasta / "skills" / skill / "SKILL.md") \
+            or GRAVACAO.com_ligacao(projeto_dir, f"{CANDIDATOS}/{pasta.name}/skills/{skill}"):
+        raise CandidatoRecusado(f"--skill {_exibir(skill)}: não é uma skill do candidato (skills/<skill>/SKILL.md, nome "
+                                "em minúsculas, números e hífen, sem ligação no caminho)")
+    if not nome_de_plugin_valido(pasta.name):  # a pasta é de quem cria pastas no projeto: o nome vai para o comando colado
+        raise CandidatoRecusado(f"o nome do candidato {_exibir(pasta.name)} não é um nome de plugin (minúsculas, números e "
+                                "hífen, como o `montar` grava): renomeie a pasta e rode de novo")
+    try:
+        if not any(n.endswith(".py") for n in os.listdir(pasta / "skills" / skill / "scripts")):
+            raise OSError
+    except OSError:
+        raise CandidatoRecusado(f"--skill {skill}: sem skills/{skill}/scripts/*.py no candidato (monte com --com-scripts "
+                                "antes: o lock sem script não tem item na ficha)") from None
+    return pasta, projeto_dir
+
+
 def travar(pasta, skill: str, rodas) -> dict:
     """Grava `skills/<skill>/requirements.lock` no candidato a partir das rodas (`.whl`) de uma pasta do projeto (lote
     S1; DESENHO §3.2): só arquivo comum, sem ligação, de nome de roda válido (`--only-binary` implícito: código-fonte
@@ -1267,24 +1310,11 @@ def travar(pasta, skill: str, rodas) -> dict:
     `# rodas: <pasta>` (a ficha a leva em `dependencias.rodas`) e passa pela forma do kit antes de ser gravado. Nada é
     baixado, instalado nem executado. Candidato fora de `projects/<p>/plugins-candidatos/`, skill sem SKILL.md ou rodas
     fora do projeto: `CandidatoRecusado`."""
-    pasta = Path(os.path.abspath(pasta))
-    _dentro_da_sessao(pasta)
-    projeto = _projeto_do_caminho(pasta)
-    if projeto is None:
-        raise CandidatoRecusado("travar só para candidato em projects/<p>/plugins-candidatos/")
-    _sessao(projeto)
-    _exigir_pasta(pasta)
-    projeto_dir = pasta.parent.parent
-    if not SCRIPTS.NOME_DA_SKILL.fullmatch(str(skill)) or not os.path.isfile(pasta / "skills" / skill / "SKILL.md") \
-            or GRAVACAO.com_ligacao(projeto_dir, f"{CANDIDATOS}/{pasta.name}/skills/{skill}"):
-        raise CandidatoRecusado(f"--skill {_exibir(skill)}: não é uma skill do candidato (skills/<skill>/SKILL.md, nome "
-                                "em minúsculas, números e hífen, sem ligação no caminho)")
-    try:
-        if not any(n.endswith(".py") for n in os.listdir(pasta / "skills" / skill / "scripts")):
-            raise OSError
-    except OSError:
-        raise CandidatoRecusado(f"--skill {skill}: sem skills/{skill}/scripts/*.py no candidato (monte com --com-scripts "
-                                "antes: o lock sem script não tem item na ficha)") from None
+    pasta, projeto_dir = _skill_do_candidato(pasta, skill, "travar")
+    # A linha que o titular cola sai do mesmo jeito que a do `baixar`; se o caminho não serve, recusa antes de gravar.
+    python = _python_do_terminal()
+    conferir_depois = (f"{python} -I -B {_para_o_terminal(Path(__file__).resolve())} conferir --pasta "
+                       f"{_para_o_terminal(pasta)} --com-scripts")
     alvo, rel = _pasta_das_rodas(projeto_dir, rodas)
     _dentro_da_sessao(alvo)
     motivos, achados, total = [], {}, 0
@@ -1329,10 +1359,137 @@ def travar(pasta, skill: str, rodas) -> dict:
     except OSError as exc:
         raise CandidatoRecusado(f"{lock}: não gravado ({exc}); se ele existe e é somente leitura, apague-o (é do "
                                 "candidato) e rode de novo") from None
-    python, script = "python" if os.name == "nt" else "python3", Path(__file__).resolve()
     return {"schema_version": ESQUEMA, "feito": "travar", "lock": f"{pasta.name}/{lock}", "pacotes": len(achados),
             "rodas": len(entradas), "rodas_pasta": rel, "lock_sha256": hashlib.sha256(texto.encode("utf-8")).hexdigest(),
-            "proximos_passos": [f'{python} "{script}" conferir --pasta "{pasta}" --com-scripts',
+            "proximos_passos": [conferir_depois,
+                                "o lock muda o manifesto: a ficha de aberturas leva o manifesto_sha256 e o "
+                                "skills_com_scripts novos (a linha pronta sai do conferir)"]}
+
+
+# --- baixar (D14, 1.7.12) --------------------------------------------------------------------------------------------
+# A biblioteca de uma skill não está na ficha de domínios (o PyPI não está nela): quem baixa as rodas é o titular, no
+# terminal dele, com um Python limpo. O subcomando só IMPRIME o comando; não baixa, não instala e não roda nada.
+PACOTE_FIXO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}==[0-9][A-Za-z0-9_.+]{0,49}")  # sem '!': o shell o expande
+VERSAO_DO_PYTHON = re.compile(r"3\.[0-9]{1,2}")
+PLATAFORMA = re.compile(r"[a-z0-9][a-z0-9_]{0,63}")
+TETO_DO_COMANDO = {"pacotes": 50, "plataformas": 6}
+# O que o PowerShell, o cmd e o shell tratam como comando dentro de aspas duplas (expansão, fim de aspas, escape).
+# Inclui as aspas tipográficas U+2018 a U+201F (o PowerShell fecha as aspas duplas com U+201C, U+201D e U+201E), a barra
+# invertida (no Linux o `as_posix()` a mantém e `"x\"` não fecha as aspas no bash) e a quebra de linha (com U+2028 e
+# U+2029, que a tela desenha como quebra), que o CONTROLE deixa passar: partiria o comando. Escritas como escape (regra
+# do 177c: sem caractere especial no código).
+NO_COMANDO_NAO = re.compile(r'["$`%!^\\\r\n\t\u2018-\u201f\u2028\u2029]')
+
+
+def _python_do_terminal(sistema: str | None = None) -> str:
+    """O Python das linhas `-I -B` que o titular cola (lote s-pequenos da 1.7.12, resto do HOST-4): no Ubuntu, o do
+    sistema pelo caminho (`/usr/bin/python3`, como o lançador e o executor), que o PATH do terminal não troca; no
+    PowerShell do Windows, `python`. O `pip download` não muda: ele pode rodar no terminal de cada sistema."""
+    return "python" if (sistema or os.name) == "nt" else "/usr/bin/python3"
+
+
+def _para_o_terminal(caminho) -> str:
+    """O caminho entre aspas duplas para o terminal do titular, com barra normal, ou `CandidatoRecusado` se ele traz
+    controle, invisível ou um caractere que o terminal expandiria (o titular cola o comando sem reler cada letra)."""
+    texto = Path(caminho).as_posix()
+    if NO_COMANDO_NAO.search(texto) or CONTROLE.search(texto) or INVISIVEIS.search(texto):
+        raise CandidatoRecusado(f"o caminho {_exibir(texto)} tem caractere que o terminal trataria como comando "
+                                '(aspas, $, crase, %, !, ^ ou barra invertida): mude o nome da pasta e rode de novo')
+    return f'"{texto}"'
+
+
+def _destino_do_download(projeto_dir: Path, rodas) -> tuple[Path, str]:
+    """A pasta NOVA (ou vazia) das rodas, dentro de `outputs/` do projeto (ex.: `outputs/rodas-<skill>-AAAAMMDD`) e o
+    caminho dela na ficha: relativa à pasta do projeto ou absoluta dentro dela, na forma de origem da ficha, sem
+    ligação no caminho e sem arquivo dentro (o `travar` só aceita rodas na pasta)."""
+    alvo = Path(os.path.abspath(rodas if Path(rodas).is_absolute() else projeto_dir / rodas))
+    if not alvo.is_relative_to(projeto_dir) or alvo == projeto_dir:
+        raise CandidatoRecusado(f"--rodas {_exibir(alvo)}: fica fora da pasta do projeto {projeto_dir}")
+    rel = alvo.relative_to(projeto_dir).as_posix()
+    partes = rel.split("/")
+    motivo = FICHA.problema_da_origem(rel) or (None if partes[0] == "outputs" and len(partes) > 1 else  # no Ubuntu, OUTPUTS é outra
+                                               "o download vai para uma subpasta de outputs/ (ex.: "
+                                               "outputs/rodas-<skill>-AAAAMMDD)")
+    if motivo:
+        raise CandidatoRecusado(f"--rodas {_exibir(rel)}: {motivo}")
+    if GRAVACAO.com_ligacao(projeto_dir, rel):
+        raise CandidatoRecusado(f"--rodas {_exibir(rel)}: o caminho passa por ligação (link simbólico ou junção)")
+    if os.path.lexists(alvo) and (not alvo.is_dir() or any(alvo.iterdir())):
+        raise CandidatoRecusado(f"--rodas {_exibir(rel)}: já existe e não está vazia: use uma pasta nova (o `travar` só "
+                                "aceita rodas na pasta, e o preparo recusa roda que sobra)")
+    return alvo, rel
+
+
+def _pacotes_fixos(pacotes) -> list[str]:
+    """Cada `--pacote` como `nome==versão` (versão fixa, como o lock), sem repetir o nome; de 1 a TETO_DO_COMANDO."""
+    pacotes = list(pacotes or [])
+    erros = [f"--pacote {_exibir(p)}: use nome==versão (versão exata, só letras, números, '.', '_', '-' e '+')"
+             for p in pacotes if not PACOTE_FIXO.fullmatch(str(p))]
+    nomes = [re.sub(r"[-_.]+", "-", str(p).split("==")[0]).lower() for p in pacotes]
+    erros += [f"--pacote: {n} aparece duas vezes" for n in sorted({n for n in nomes if nomes.count(n) > 1})]
+    if not pacotes or len(pacotes) > TETO_DO_COMANDO["pacotes"]:
+        erros.append(f"--pacote: de 1 a {TETO_DO_COMANDO['pacotes']} pacotes (um --pacote nome==versão para cada um)")
+    if erros:
+        raise CandidatoRecusado(erros)
+    return pacotes
+
+
+def _opcoes_de_destino(python_versao, plataformas) -> list[str]:
+    """As opções do pip para baixar rodas de OUTRO Python ou sistema (o titular baixa no Windows e a venv é do Ubuntu):
+    `--python-version` e, com plataforma, também `--implementation cp`, `--abi` e `--platform`. Sem nenhuma, o pip usa o
+    Python e o sistema de quem roda o comando."""
+    plataformas = list(plataformas or [])
+    if python_versao is not None and not VERSAO_DO_PYTHON.fullmatch(str(python_versao)):
+        raise CandidatoRecusado(f"--python-versao {_exibir(python_versao)}: use X.Y, por exemplo 3.12")
+    if plataformas and python_versao is None:
+        raise CandidatoRecusado("--plataforma pede --python-versao (as rodas de outra plataforma têm de ser do Python da "
+                                "ficha)")
+    ruins = [p for p in plataformas if not PLATAFORMA.fullmatch(str(p))]
+    if ruins or len(plataformas) > TETO_DO_COMANDO["plataformas"]:
+        raise CandidatoRecusado(f"--plataforma {_exibir(' '.join(map(str, ruins)))}: minúsculas, números e sublinhado, "
+                                f"até {TETO_DO_COMANDO['plataformas']} (ex.: manylinux2014_x86_64)")
+    if python_versao is None:
+        return []
+    opcoes = ["--python-version", str(python_versao)]
+    if plataformas:
+        opcoes += ["--implementation", "cp", "--abi", "cp" + str(python_versao).replace(".", "")]
+        opcoes += [x for p in plataformas for x in ("--platform", str(p))]
+    return opcoes
+
+
+def baixar(pasta, skill: str, rodas, pacotes, python_versao=None, plataformas=None) -> dict:
+    """O comando que o TITULAR cola no terminal dele para baixar as rodas (`.whl`) de uma skill do candidato com um
+    Python limpo (`python -I -m pip download --isolated --only-binary=:all: --dest <pasta em projects/<p>/outputs/>`),
+    mais o `travar` que vem depois. Não baixa, não instala e não roda nada: só confere o candidato, a skill, a pasta de
+    destino e cada pacote, e imprime. `--isolated` ignora o pip.conf e as variáveis PIP_* da máquina (um índice extra
+    trocaria o pacote); `--only-binary=:all:` recusa código-fonte, que rodaria na instalação; sem `--no-deps`, porque o
+    preparo instala sem rede e sem dependências, e o lock precisa de todas as rodas. Candidato fora de `projects/<p>/
+    plugins-candidatos/`, skill sem script, destino fora de `outputs/` ou não vazio e pacote fora da forma:
+    `CandidatoRecusado`."""
+    pasta, projeto_dir = _skill_do_candidato(pasta, skill, "baixar")
+    destino, rel = _destino_do_download(projeto_dir, rodas)
+    _dentro_da_sessao(destino)
+    pacotes = _pacotes_fixos(pacotes)
+    opcoes = _opcoes_de_destino(python_versao, plataformas)
+    python, script = "python" if os.name == "nt" else "python3", Path(__file__).resolve()
+    comando = " ".join([python, "-I", "-m", "pip", "download", "--isolated", "--only-binary=:all:",
+                        "--disable-pip-version-check", *opcoes, "--dest", _para_o_terminal(destino), *pacotes])
+    # --skill e --rodas vão sem aspas: o nome da skill (NOME_DA_SKILL) e a origem da ficha (problema_da_origem) só têm
+    # letra ASCII, número, ponto, hífen e sublinhado.
+    travar_depois = (f"{_python_do_terminal()} -I -B {_para_o_terminal(script)} travar --pasta "
+                     f"{_para_o_terminal(pasta)} --skill {skill} --rodas {rel}")
+    aviso = [] if plataformas else [
+        "sem --plataforma o pip baixa as rodas do sistema de quem cola o comando (no Windows, win_amd64) e a venv da skill "
+        "é do Ubuntu: o preparo as recusaria; para o Ubuntu, rode de novo com --python-versao X.Y (o da ficha) e "
+        "--plataforma manylinux2014_x86_64"]
+    return {"schema_version": ESQUEMA, "feito": "baixar", "nada_foi_baixado": True, "comando": comando,
+            "rodas_pasta": rel, "pacotes": pacotes,
+            "proximos_passos": ["o titular cola o comando no terminal dele (não no da sessão: lá o PyPI não está na ficha), "
+                                "com um Python que tenha o pip e sem ambiente virtual ativo", *aviso,
+                                "o pip baixa também as dependências dos pacotes: a pasta tem de ter todas as rodas do lock",
+                                "se o pip disser que não há roda (.whl) para o pacote, a biblioteca não serve: o preparo "
+                                "não compila código-fonte",
+                                travar_depois,
                                 "o lock muda o manifesto: a ficha de aberturas leva o manifesto_sha256 e o "
                                 "skills_com_scripts novos (a linha pronta sai do conferir)"]}
 
@@ -1634,10 +1791,21 @@ def main(argv: list | None = None) -> int:
     t = sub.add_parser("travar", allow_abbrev=False, help="grava o requirements.lock da skill a partir das rodas (.whl)")
     for opcao in ("--pasta", "--skill", "--rodas"):
         t.add_argument(opcao, required=True)
+    b = sub.add_parser("baixar", allow_abbrev=False, help="imprime o comando que o titular cola no terminal dele para "
+                                                          "baixar as rodas (não baixa nada)")
+    for opcao in ("--pasta", "--skill", "--rodas"):
+        b.add_argument(opcao, required=True)
+    b.add_argument("--pacote", action="append", help="nome==versão de uma biblioteca da skill (repita a opção)")
+    b.add_argument("--python-versao", help="X.Y do Python da venv (3.12): baixa rodas desse Python")
+    b.add_argument("--plataforma", action="append", help="etiqueta do pip (manylinux2014_x86_64): rodas de outro sistema")
     args = ap.parse_args(argv)
     try:
         if args.acao == "montar":
             res = montar(args.raiz, args.projeto, args.nome, args.origem, args.descricao, args.com_scripts)
+            print(json.dumps(res, ensure_ascii=False, indent=1))
+            return 0
+        if args.acao == "baixar":
+            res = baixar(args.pasta, args.skill, args.rodas, args.pacote, args.python_versao, args.plataforma)
             print(json.dumps(res, ensure_ascii=False, indent=1))
             return 0
         if args.acao == "travar":

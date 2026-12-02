@@ -486,6 +486,51 @@ class AncoraComNamespaceDaFicha(_Base):
                 self.assertEqual(dados["linhas"], esperado)
 
 
+    def test_mesma_chave_com_opcao_alem_de_namespaces_e_conflito_e_so_trocar_chave_a_troca(self):
+        """1.7.12, F10b: a linha antiga com a mesma chave e os três namespaces, mas com `cert-authority` (ou
+        `valid-before`), não é a linha do script: é conflito, como a de outra chave. Com -TrocarChave a troca é
+        aceita (a ação passa a ser 'trocar'). Contraprova: antes, as duas davam 'igual' e o preparo as deixava."""
+        publica = gerar_chave(self.chave, SENHA_DE_ENSAIO)
+        outra = gerar_chave(self.base / "ssh" / "outra", SENHA_DE_ENSAIO)
+        nova = 'titular namespaces="fundacao-decisao,fundacao-abertura,fundacao-copia" ' + publica
+        com_ca = 'titular cert-authority,namespaces="fundacao-decisao,fundacao-abertura,fundacao-copia" ' + publica
+        com_validade = ('titular namespaces="fundacao-decisao,fundacao-abertura,fundacao-copia",valid-before="20300101" '
+                        + publica)
+        alheia = 'revisor namespaces="fundacao-decisao" ' + outra
+        for linha in (com_ca, com_validade):
+            with self.subTest(linha=linha.split()[1]):
+                lista = ", ".join("'" + l.replace("'", "''") + "'" for l in ("# comentário", linha, alheia))
+                dados = self.ps(f"$n = Get-LinhaAncora -Titular 'titular' -LinhaPublica '{publica}'\n"
+                                f"$c = Merge-Ancora -Linhas @({lista}) -Titular 'titular' -LinhaNova $n\n"
+                                f"$t = Merge-Ancora -Linhas @({lista}) -Titular 'titular' -LinhaNova $n -Trocar\n"
+                                "@{ nova = $n; conflito = $c.Acao; trocar = $t.Acao; linhas = @($t.Linhas) } | "
+                                "ConvertTo-Json -Compress")
+                self.assertEqual(dados["nova"], nova)
+                self.assertEqual((dados["conflito"], dados["trocar"]), ("conflito", "trocar"))
+                self.assertEqual(dados["linhas"], ["# comentário", nova, alheia])
+
+    def test_preparo_de_verdade_acusa_conflito_e_nao_toca_a_ancora(self):
+        """A âncora com `cert-authority` na linha do titular: o preparo (simulado e com -SemUAC) diz 'conflito', sai com
+        código 1 e não muda o arquivo. Roda sem elevar e sem esperar entrada."""
+        if ELEVADO:
+            self.skipTest("o script recusa rodar elevado (código 2), por desenho: este ensaio exige a conta comum")
+        publica = gerar_chave(self.chave, SENHA_DE_ENSAIO)
+        self.ancora.parent.mkdir(parents=True)
+        linha = ('titular cert-authority,namespaces="fundacao-decisao,fundacao-abertura,fundacao-copia" ' + publica)
+        self.ancora.write_bytes((linha + "\r\n").encode())
+        antes = self.ancora.read_bytes()
+        for args in (("-Simular",), ("-SemUAC",)):
+            with self.subTest(args=args):
+                p, rel = self.rodar(*args, "-Projeto", "caso-real")
+                self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+                item = self.item(rel, "ancora")
+                self.assertEqual((item["acao"], item["conteudo_confere"]), ("conflito", False))
+                # a chave é a mesma: o texto fala da opção, não de "outra chave" (o leigo procuraria o que não existe)
+                self.assertIn("uma opção além de namespaces", item["detalhe"])
+                self.assertNotIn("outra chave", item["detalhe"])
+                self.assertEqual(self.ancora.read_bytes(), antes)
+
+
 @unittest.skipIf(ELEVADO, "o script recusa rodar elevado (código 2), por desenho: este ensaio exige a conta comum")
 class AncoraSemFundacaoCopia(_Base):
     def test_linha_da_1_7_10_pede_o_uac_e_sem_ele_a_ancora_nao_muda(self):

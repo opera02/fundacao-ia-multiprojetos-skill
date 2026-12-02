@@ -47,6 +47,32 @@ quando só multiplica mensagens, tempo e consumo.
    diz o que ficou sem fazer ou sem conferir. No fechamento do lote, o coordenador roda
    `python <skill>/scripts/chamadores_abertos.py --repositorio <worktree> --base <ref>` para achar a definição
    removida que ainda é chamada.
+8. **Revisão de lote** [Decisão 1.7.12; ideias adaptadas do learn-harness-engineering, do elephant-goldfish-model e do
+   everything-claude-code, sem texto copiado]: o lote fechado é revisado pelo modelo `assets/templates/REVISAO-LOTE.md`,
+   com seis critérios (correção, verificação, escopo, repetição, manutenção e passagem), nota 0, 1 ou 2 com a evidência
+   de cada nota, e veredito por regra fixa (Bloquear, Revisar ou Aceitar), não por opinião. O coordenador classifica o
+   risco pelo pior arquivo do diff, com `python <skill>/scripts/risco_do_lote.py --repositorio <worktree> --base <sha>
+   [--head <sha>]`: Baixo, um revisor; Médio ou Alto, dois revisores independentes (no Alto, um com foco em segurança).
+   O script não lê o conteúdo do arquivo: um texto que muda comando que o titular cola (UAC, sudo), permissão ou limite
+   declarado sai Baixo se você não passar `--muda-limite`, que sobe a Alto o que sairia Baixo (só dois textos já saem
+   Alto sozinhos: `references/seguranca-isolamento.md` e `assets/templates/AGENTS-RAIZ.md`). Passe a opção sempre que o
+   diff mexer num texto assim. Só `.md` e `.txt` fora do kit são Baixo (no kit, só `.md`), e o `test_*.py` novo também
+   (`risco_do_lote.py:126-128`, fora das pastas que já são Alto); `.json`, `.jsonl` e `.csv` (manifesto de plugin,
+   `.mcp.json`, `hooks.json`), arquivo sem extensão, `.pyw`, `.pyc` e o que o script não conhece saem Médio;
+   `entrega/dist/` e o pacote (`.zip`, `.skill`) saem Alto.
+   Risco médio e alto seguem com dois revisores porque um só deixaria passar defeito: no lote A da 1.7.10, com um
+   revisor só, 6 a 9 dos 15 defeitos médios teriam passado [Medido em 10/11/2026, leitura retroativa, sem juiz
+   independente]. A pasta `ferramentas-liberacao/` não está em repositório Git e o script não a mede: lote só dela é
+   Alto, à mão. Teto de 2 rodadas por lote: na 2ª o revisor confere só as correções exigidas, os defeitos da 1ª e as
+   contestações; depois da 2ª com Revisar ou Bloquear não abre 3ª rodada automática, e o coordenador decide (corrige
+   ele, adia, ou leva ao titular se custar). Antes da rodada seguinte o coordenador responde a cada defeito com uma só
+   categoria: CONTESTA (cita `arquivo:linha` que o revisor podia ler), LEVA AO TITULAR (a prova está fora do alcance do
+   revisor; vira item da folha), CORRIGE ou ANOTA (detalhe menor, sem correção). A gravidade não muda na resposta, e
+   contestação sem evidência que se confira vira CORRIGE ou LEVA AO TITULAR. Os contestados e os anotados ficam numa
+   lista de assentados que não reabre sem evidência nova; defeito corrigido que volta no mesmo ponto reabre (a correção
+   falhou), e defeito novo no ponto de uma correção, que some quando ela é desfeita, é vai-e-volta: o laço para.
+   Contrato de conclusão: a mensagem final do revisor e do executor é a entrega; quem recebeu a tarefa não a re-delega;
+   estouro do teto é decisão do coordenador, não rodada nova.
 
 ## Paralelismo em ondas: quem escreve, quem lê
 [Decisão; análise do vibe-coding-toolkit, 21/10/2026 — regra de ondas do toolkit, adaptada.] Antes de rodar
@@ -77,6 +103,7 @@ Regras:
 | Duas tarefas que gravam no mesmo banco ou arquivo | rodam em série (ou com recurso isolado), e o registro mostra a ordem |
 | Saída incompleta / executor indisponível | consolidado não esconde a falta |
 | Passagem que cita arquivo ausente, da pasta temporária da sessão ou com SHA-256 diferente do disco | o coordenador não registra e devolve ao executor |
+| Lote com Revisar ou Bloquear na 2ª rodada | não abre 3ª rodada automática; o coordenador decide e registra |
 | Fonte de outro projeto | negativa antes da leitura |
 | Gabarito do teste | fica fora do contexto do revisor |
 | Utilidade | comparação com versão sequencial equivalente (tempo, tentativas, defeitos); sem ganho → fluxo simples [Livro p50] |

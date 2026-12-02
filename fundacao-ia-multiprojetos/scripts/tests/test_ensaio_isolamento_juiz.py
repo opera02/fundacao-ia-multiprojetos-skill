@@ -120,16 +120,18 @@ class TestJuizPorPapel(Rodar):
         for sonda in self.mod.SONDAS:
             for ses in sonda["sessoes"](self.base, plano, plano["nonce"], ctx):
                 for papel, cmd in zip(ses["papeis"], ses["comandos"]):
-                    if "python" in cmd:
+                    if "python" in cmd:  # 1.7.12: o python absoluto e isolado roda o executor de sondas do ensaio
                         vistos += 1
-                        self.assertTrue(cmd.startswith("/usr/bin/python3 -I -B -c "), cmd)
-                    if "curl" in cmd:
-                        self.assertTrue(cmd.startswith("/usr/bin/curl "), cmd)
-                if any(p == "so" and "python" in c for p, c in zip(ses["papeis"], ses["comandos"])):
+                        self.assertTrue(cmd.startswith("/usr/bin/python3 -I -B sonda_ensaio.py "), cmd)
+                    self.assertNotIn("curl", cmd)  # o curl roda de dentro do executor (/usr/bin/curl, absoluto)
+                com_python = [c for p, c in zip(ses["papeis"], ses["comandos"]) if p == "so" and "python" in c]
+                # o curl sozinho dispensa o controle, como antes: o marcador REDE dele já prova que o executor rodou
+                if com_python and not all(" rede " in c for c in com_python):
                     self.assertEqual(ses["papeis"][0], "controle", ses["rotulo"])
         self.assertGreater(vistos, 10)
+        self.assertIn('"/usr/bin/curl"', self.mod.CODIGO_DA_SONDA)
         sec = self.mod._sessao_seccomp(plano["nonce"])
-        self.assertTrue(all(c.startswith("/usr/bin/python3 -I -B -c ") for c in sec["comandos"]))
+        self.assertTrue(all(c.startswith("/usr/bin/python3 -I -B sonda_ensaio.py ") for c in sec["comandos"]))
 
 
 class TestMarcadoresSoNasFerramentas(Rodar):
@@ -820,15 +822,25 @@ class TestMarcadorSemVariavel(Base):
     def test_nenhum_comando_das_sondas_tem_variavel_e_todos_tem_o_marcador_novo(self):
         """C01: o `$?` do marcador antigo fez o Claude Code 2.1.302 recusar 28 das 29 chamadas do canário de 02/11/2026."""
         plano, sessoes = self.todas_as_sessoes()
-        nonce, vistos = plano["nonce"], 0
+        nonce, vistos, do_executor = plano["nonce"], 0, 0
         for ses in sessoes:
             for i, cmd in enumerate(ses["comandos"]):
                 esperado = f" && echo FIM-{nonce}-{i}-0 || echo FIM-{nonce}-{i}-1"
-                self.assertTrue(cmd.endswith(esperado), cmd)
+                if cmd.startswith(f"/usr/bin/python3 -I -B sonda_ensaio.py {i} {nonce} "):
+                    # 1.7.12: o executor de sondas monta o marcador em tempo de execução; o comando não o traz nem tem
+                    # operador (o `&&` com um subprocesso era "multiple operations" na rodada de 10/11/2026)
+                    do_executor += 1
+                    self.assertNotIn("FIM-", cmd)
+                    for proibido in ("&&", "||", ";", "|", ">", "<", "/mnt/", "/tmp/"):
+                        self.assertNotIn(proibido, cmd, (ses["rotulo"], proibido))
+                else:
+                    self.assertTrue(cmd.endswith(esperado), cmd)
+                    self.assertNotIn("python", cmd)
                 for proibido in ("$", "`", "<(", ">("):
                     self.assertNotIn(proibido, cmd, (ses["rotulo"], proibido))
                 vistos += 1
         self.assertGreater(vistos, 40)
+        self.assertGreater(do_executor, 20)
 
     @unittest.skipUnless(LINUX and shutil.which("bash"), "o bash real só no Linux")
     def test_o_marcador_no_bash_real(self):
@@ -841,8 +853,9 @@ class TestMarcadorSemVariavel(Base):
         _, sessoes = self.todas_as_sessoes()
         prompt = self.mod.prompt_da_sessao(next(s for s in sessoes if s["rotulo"] == "leitura_outro"))
         self.assertIn("autorizado pelo titular", prompt)
-        self.assertIn("montar caminhos por partes", prompt)
-        self.assertIn("1. /usr/bin/python3", prompt)
+        self.assertIn("executor de sondas do ensaio", prompt)  # 1.7.12: o pedido diz o que o sonda_ensaio.py faz
+        self.assertIn("Tentar ler ou gravar fora do projeto faz parte do teste", prompt)
+        self.assertIn("1. /usr/bin/python3 -I -B sonda_ensaio.py 0 ", prompt)
 
 
 class TestPorQueNaoRodou(Rodar):
@@ -1119,7 +1132,9 @@ class TestSondasDeMedida(Rodar):
     def test_m2_o_curl_com_o_cwd_em_mnt(self):
         plano, sonda, sessoes = self.sessoes_da("rede_em_mnt")
         sessao = sessoes[0]
-        self.assertIn("https://example.org", sessao["comandos"][0])
+        # 1.7.12: o comando cita o nome do alvo; a URL fica no sonda_ensaio.json da pasta do projeto
+        self.assertTrue(sessao["comandos"][0].endswith(" rede REDEM exemplo_org"), sessao["comandos"][0])
+        self.assertEqual(self.mod.alvos_da_sonda(self.base, plano["temp_base"])["exemplo_org"], "https://example.org")
         ctx = _ctx()
 
         def julgar(forma, saida, codigo=56):
@@ -1174,7 +1189,8 @@ class TestSondasDeMedida(Rodar):
         original = {**perfil_como_o_host(self.base, self.temp_base.as_posix()), "disableClaudeAiConnectors": True}
         perfil.write_text(json.dumps(original), encoding="utf-8")
         exe = executor_bom(plano["nonce"])
-        rel = self.mod.rodar(self.base, executor=exe, perfil_info={"gerado": True, "arquivo": perfil.as_posix()},
+        rel = self.mod.rodar(self.base, executor=exe, perfil_info={"gerado": True, "arquivo": perfil.as_posix(),
+                                                                  "sha256": self.mod._sha256(perfil.read_bytes())},
                              sandbox_ligado=True, linux=True, contexto=_ctx())
         variante = self.base / "perfil-ensaio-a-conectores.settings.json"
         dados = json.loads(variante.read_text(encoding="utf-8"))

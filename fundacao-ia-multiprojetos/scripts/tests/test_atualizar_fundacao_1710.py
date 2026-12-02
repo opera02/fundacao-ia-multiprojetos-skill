@@ -213,14 +213,27 @@ class TestWslEmUso(unittest.TestCase):
                 mock.patch.object(self.mod.shutil, "which", lambda _n: "/mnt/c/Windows/System32/wsl.exe"):
             self.assertEqual(self.mod.wsl_em_uso(nome_sistema="posix"), [])
 
+    # 1.7.12 (H4a, lote c-atualizador): o wsl.exe vem do caminho completo da pasta de sistema (SystemRoot\System32), não
+    # do nome nu; as duas cenas do Windows usam uma pasta de sistema de ensaio no lugar do `shutil.which`. O caminho
+    # completo, o `windir` e o arquivo plantado na pasta atual: test_atualizar_wsl_caminho_1712.py.
+    def pasta_de_sistema(self, com_wsl: bool) -> Path:
+        base = Path(tempfile.mkdtemp(prefix="sistema-1710-"))
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        (base / "System32").mkdir()
+        if com_wsl:
+            (base / "System32" / "wsl.exe").write_bytes(b"")  # arquivo de ensaio: nunca é executado
+        return base
+
     def test_no_windows_sem_wsl_exe_devolve_vazio(self):
-        with mock.patch.object(self.mod.shutil, "which", lambda _n: None):
+        sistema = self.pasta_de_sistema(com_wsl=False)
+        with mock.patch.dict(os.environ, {"SystemRoot": str(sistema)}):
             self.assertEqual(self.mod.wsl_em_uso(nome_sistema="nt"), [])
 
     def test_no_windows_lista_as_distros_menos_docker(self):
         class R:
             stdout = "Ubuntu\ndocker-desktop\n".encode("utf-16-le")
-        with mock.patch.object(self.mod.shutil, "which", lambda _n: "C:/w/wsl.exe"), \
+        sistema = self.pasta_de_sistema(com_wsl=True)
+        with mock.patch.dict(os.environ, {"SystemRoot": str(sistema)}), \
                 mock.patch.object(self.mod.subprocess, "run", lambda *a, **k: R()):
             self.assertEqual(self.mod.wsl_em_uso(nome_sistema="nt"), ["Ubuntu"])
 

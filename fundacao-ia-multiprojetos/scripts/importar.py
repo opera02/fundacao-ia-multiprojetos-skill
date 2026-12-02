@@ -665,6 +665,13 @@ def ler_registro_de_origens(raiz: Path) -> dict | None:
     return dados
 
 
+def _python_do_terminal(sistema: str | None = None) -> str:
+    """O Python das linhas `-I -B` que o titular cola (lote s-pequenos da 1.7.12, resto do HOST-4): no Ubuntu, o do
+    sistema pelo caminho (`/usr/bin/python3`, como o lançador e o executor), que o PATH do terminal não troca; no
+    PowerShell do Windows, `python`."""
+    return "python" if (sistema or os.name) == "nt" else "/usr/bin/python3"
+
+
 def comando_de_registro(raiz: Path, projeto: str, origem: Path) -> str:
     """O comando que o titular roda, no terminal dele, para registrar a origem do projeto (contratos do lote 2, §6). A
     origem é escolhida pela sessão e o projeto vem do nome da pasta: cada valor vai citado para o shell de destino
@@ -672,9 +679,9 @@ def comando_de_registro(raiz: Path, projeto: str, origem: Path) -> str:
     citar com segurança (aí não há comando pronto). A raiz vai também, pela mesma citação: o `preparo_host.py
     registrar-projeto` a exige, e o comando sem ela saía com código 2 sem registrar nada [integração final da 1.7.10,
     item I23]."""
-    python = "python" if os.name == "nt" else "python3"
+    python = _python_do_terminal()
     citar = CODIGO.citar_no_terminal
-    return (f"{python} {citar(PREPARO_HOST)} registrar-projeto --raiz {citar(raiz)} --projeto {citar(projeto)} "
+    return (f"{python} -I -B {citar(PREPARO_HOST)} registrar-projeto --raiz {citar(raiz)} --projeto {citar(projeto)} "
             f"--origem {citar(origem)}")
 
 
@@ -1732,7 +1739,7 @@ def main(argv: list | None = None) -> int:
             if saida.is_relative_to(par["destino"]) or saida.is_relative_to(par["origem"]):
                 return _uso("grave o plano fora da origem e do destino")
             try:  # o comando pronto do titular cita cada caminho (segunda revisão do pacote INTEG-FLUXOB)
-                copiar = (f"{'python' if os.name == 'nt' else 'python3'} -I -B "
+                copiar = (f"{_python_do_terminal()} -I -B "
                           f"{CODIGO.citar_no_terminal(AQUI / 'importar.py')} copiar --plano "
                           f"{CODIGO.citar_no_terminal(saida)}")
             except ValueError as exc:

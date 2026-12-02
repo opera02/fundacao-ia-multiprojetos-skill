@@ -3,7 +3,8 @@ comandos reais das sondas rodam por `bash -c`, um por vez, e a saída vai ao jui
 tool_use/tool_result de cada comando, como o Claude Code entrega): sem sandbox, cada sonda tem de dar `falhou` (prova
 que o canário detecta o vazamento) e o seccomp, False. O barramento só é pulado sem um /run/user/*/bus que aceite
 conexão no host; a rede, atrás de FUNDACAO_ENSAIO_CONTROLE_REDE=1 (não toca a rede por padrão). Nada abre o Claude
-Code."""
+Code. 1.7.12: os comandos por subprocesso são os do executor de sondas (`/usr/bin/python3 -I -B sonda_ensaio.py ...`),
+que o `preparar` cria na pasta do projeto fictício: os controles rodam com essa pasta como pasta de trabalho."""
 
 from __future__ import annotations
 
@@ -60,7 +61,9 @@ class TestControleDoBarramento(Controle):
 
     def test_seccomp_sem_sandbox_e_false(self):
         plano = self.mod.preparar(self.base)
-        presente, motivo = self.mod.medir_seccomp(executor_bash(self.base), self.base, plano["nonce"])
+        # 1.7.12: a pasta de trabalho é a do projeto fictício, onde fica o executor de sondas (`sonda_ensaio.py`)
+        presente, motivo = self.mod.medir_seccomp(executor_bash(self.base / "projects" / "ensaio-a"), self.base,
+                                                  plano["nonce"])
         self.assertIs(presente, False, motivo)
 
 

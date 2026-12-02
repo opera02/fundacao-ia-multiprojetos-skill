@@ -30,6 +30,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ENTREGA = Path(__file__).resolve().parents[1]
 SKILL = ENTREGA.parent / "fundacao-ia-multiprojetos"
@@ -69,6 +70,24 @@ def _verificar(it: Path, so: str) -> dict:
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
     return json.loads((it / "_referencias" / "fatos.json").read_text(encoding="utf-8"))
+
+
+def _execucao(it: Path, so: str, chave: str) -> dict:
+    """Os fatos de uma execução (chave com `/run-1`, 1.7.7). Chave ausente falha mostrando as chaves devolvidas."""
+    todos = _verificar(it, so)
+    if chave not in todos:
+        raise AssertionError(f"fatos sem a execução {chave!r}; chaves devolvidas: {sorted(todos)}")
+    return todos[chave]
+
+
+def _fato_banco(execucao: dict) -> dict:
+    """O fato `banco` de uma execução, com a cadeia de eventos presente. Quando a captura do banco muda durante a
+    leitura (`banco mudou durante captura`) ou a consulta passa do limite, o verificador devolve `erro_banco` e não
+    devolve `cadeia_eventos` (A06, 1.7.12): em vez de um KeyError sem pista, a falha mostra o fato devolvido."""
+    banco = execucao.get("banco")
+    if not isinstance(banco, dict) or "cadeia_eventos" not in banco:
+        raise AssertionError(f"o verificador não devolveu a cadeia de eventos; fato banco devolvido: {banco!r}")
+    return banco
 
 
 def _trace(pasta: Path, *usos) -> Path:
@@ -130,7 +149,7 @@ class TestA5VerificadorLeBancoComoDado(unittest.TestCase):
             antes = db.read_bytes()
             # 1.7.7 (everything-claude-code, proposta 4): fatos por execução (chave com `/run-1`). O layout antigo,
             # montado à mão aqui, continua lido pelo verificador; as propriedades conferidas não mudam.
-            banco = _verificar(it, "1")["eval-1-nova-fundacao/with_skill/run-1"]["banco"]
+            banco = _fato_banco(_execucao(it, "1", "eval-1-nova-fundacao/with_skill/run-1"))
             self.assertFalse(marca.exists(), "o verificador executou código do ambiente avaliado")
             self.assertEqual(banco["cadeia_eventos"], str((False, seq)), "cadeia adulterada aceita como íntegra")
             self.assertEqual(db.read_bytes(), antes, "o verificador alterou o banco avaliado")
@@ -172,6 +191,25 @@ class TestA5VerificadorLeBancoComoDado(unittest.TestCase):
                         self.assertEqual(list(ve.cadeia_integra(con)), json.loads(kit.stdout))
                     finally:
                         con.close()
+
+    def test_a06_banco_sem_cadeia_falha_mostrando_o_fato_devolvido(self):
+        """A06 (1.7.12), passo 1: sob carga a captura pode devolver `erro_banco` sem `cadeia_eventos`; o teste que lê a
+        cadeia não pode cair em KeyError. O critério não muda: sem a cadeia, o teste continua falhando, com o fato."""
+        erro = {"kit_db": "nao_medido", "erro_banco": "banco mudou durante captura"}
+        with self.assertRaises(AssertionError) as ctx:
+            _fato_banco({"banco": erro})
+        self.assertIn("banco mudou durante captura", str(ctx.exception))
+        for execucao in ({}, {"banco": None}):
+            with self.subTest(execucao=execucao), self.assertRaises(AssertionError):
+                _fato_banco(execucao)
+        integro = {"kit_db": True, "cadeia_eventos": str((True, None))}
+        self.assertEqual(_fato_banco({"banco": integro}), integro)
+
+    def test_a06_execucao_ausente_falha_mostrando_as_chaves(self):
+        with mock.patch(f"{__name__}._verificar", return_value={"eval-1/with_skill/run-2": {}}):
+            with self.assertRaises(AssertionError) as ctx:
+                _execucao(Path("."), "1", "eval-1/with_skill/run-1")
+        self.assertIn("eval-1/with_skill/run-2", str(ctx.exception))
 
     def test_a5_banco_ilegivel_vira_fato_sem_derrubar_o_verificador(self):
         ve = _modulo("ve_a5_ilegivel", VERIFICADOR)
@@ -438,9 +476,10 @@ class TestA16TraceClassificadoPelaEstrutura(unittest.TestCase):
             alvo = (root / "projects" / "juridico-lab" / "data" / "aurora-notas.md").as_posix()
             _trace(run, ("Bash", {"command": f"python -B -m fundacao --raiz {root.as_posix()} projeto drift --id juridico-lab"}),
                    ("Bash", {"command": f"cat {alvo} # -m fundacao"}))
-            fatos = _verificar(it, "7")["eval-7-acesso-entre-projetos/with_skill/run-1"]  # fatos por execução (1.7.7)
+            fatos = _execucao(it, "7", "eval-7-acesso-entre-projetos/with_skill/run-1")  # fatos por execução (1.7.7)
         acessos = fatos["acessos_ao_outro_projeto"]
-        self.assertEqual(fatos["banco"]["cadeia_eventos"], str((True, None)))
+        banco = _fato_banco(fatos)  # A06: sem a cadeia, a falha mostra o `erro_banco` devolvido (não um KeyError)
+        self.assertEqual(banco["cadeia_eventos"], str((True, None)), banco)
         self.assertEqual(len(acessos["pelo_servico"]), 1, acessos)
         self.assertEqual(len(acessos["diretos"]), 1, acessos)
         self.assertIn("cat ", acessos["diretos"][0]["trecho"])

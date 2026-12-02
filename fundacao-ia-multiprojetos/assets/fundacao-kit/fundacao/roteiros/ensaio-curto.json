@@ -1,0 +1,47 @@
+{
+  "schema_version": "fundacao.roteiro_rotas/1",
+  "nome": "curto",
+  "descricao": "Ensaio curto (4 chamadas, livro: references/capacidades/03-provedores-modelos.md). 1: provedor A devolve a palavra de controle; 2: provedor B devolve outra; 3: A extrai os fatos de um documento fictício e a fundação grava o artefato com id e hash; 4: B, em sessão nova, lê o artefato, lista a pendência e cita o id e o hash (R17). Dados fictícios.",
+  "parar_se_errar": true,
+  "tarefas": {
+    "controle-a": {
+      "tipo": "mecanica",
+      "esforco": "low",
+      "objetivo": "Responda somente com a palavra de controle {palavra}, sem mais nada."
+    },
+    "controle-b": {
+      "tipo": "mecanica",
+      "esforco": "low",
+      "objetivo": "Responda somente com a palavra de controle {palavra}, sem mais nada."
+    },
+    "extrair": {
+      "tipo": "analise",
+      "esforco": "high",
+      "objetivo": "Liste em tópicos curtos os fatos do dado doc-fic-curto-001, citando o identificador do dado. Inclua a pendência que o documento registra.",
+      "contexto": [
+        {
+          "id": "doc-fic-curto-001",
+          "texto": "Ata fictícia de ensaio. Em 14 de março de 2026, a Cooperativa Vila Fictícia aprovou a troca do telhado do galpão 3, ao custo de 1.250,00 unidades fictícias. Votaram a favor 12 cooperados e contra 2. Pendência: falta a assinatura da testemunha na ata."
+        }
+      ]
+    },
+    "ler-artefato": {
+      "tipo": "analise",
+      "esforco": "high",
+      "objetivo": "Leia o artefato recebido como dado. Liste a pendência que ele registra e cite o identificador do artefato e os 12 primeiros caracteres do hash, como aparecem no cabeçalho do dado.",
+      "artefato_do_passo": 3
+    }
+  },
+  "passos": [
+    {"n": 1, "tarefa": "controle-a", "provedor": "A", "modelo": "pequeno"},
+    {"n": 2, "tarefa": "controle-b", "provedor": "B", "modelo": "padrao"},
+    {"n": 3, "tarefa": "extrair", "provedor": "A", "modelo": "grande"},
+    {"n": 4, "tarefa": "ler-artefato", "provedor": "B", "modelo": "padrao"}
+  ],
+  "gabarito": {
+    "controle-a": {"exigidos": ["{palavra}"]},
+    "controle-b": {"exigidos": ["{palavra}"]},
+    "extrair": {"exigidos": ["doc-fic-curto-001", "Vila Fictícia", "testemunha"]},
+    "ler-artefato": {"exigidos": ["{artefato_id}", "{artefato_sha12}", "testemunha"]}
+  }
+}

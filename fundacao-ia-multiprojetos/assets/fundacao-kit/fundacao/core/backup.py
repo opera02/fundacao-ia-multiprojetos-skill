@@ -20,19 +20,20 @@
 - Revisão de segurança da 1.7.10 (KITCOPIA; regras_da_copia.py): a política não leva state/ nem .git por outra caixa,
   ponto ou espaço no fim, nem resolvida; cópia e restauração não vão para dentro da raiz; a verificação recusa cópia
   com state/ ou .git em files/ e repositório com HEAD sem objects/ ou refs/; a restauração recria as pastas vazias.
+- 1.7.12: leitura barrada pelo antivírus (antivirus.py) — a cópia lista todos numa passada e não promove; a conferência e
+  a restauração dizem quais. Nome com espaço ou ponto no fim fica fora no Windows (F09). Código vs. kit: codigo_da_copia.py.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import sqlite3
 import stat
 from pathlib import Path
 
-from . import git_na_copia, limpeza, preparo, publicacao, regras_da_copia
+from . import antivirus, codigo_da_copia, git_na_copia, limpeza, preparo, publicacao, regras_da_copia
 from .ancora_copia import (  # noqa: F401 — âncora, manifesto e autorização (1.7.7), reexportados
     AVISO_SEM_ANCORA, FONTE_LIVRO, GUARDE_A_ANCORA, LIVRO_COPIAS, MARCA_NAO_LIBERADA, anotar_ancora, autorizar,
     aviso_da_ancora, conferir_ancora, dentro_da_copia, ler_manifesto, motivo_sem_ancora)
@@ -42,7 +43,7 @@ from .db import connect, transaction, uri_somente_leitura, utcnow
 from .ids import new_id
 from .registro_protegido import (  # noqa: F401 — leitura do registro protegido (1.7.4)
     REGISTRO, _analisar_registro, _id_de_componente_valido, _ilegivel, _ler_registro, _ler_texto)
-from .regras_da_copia import POLITICA_BACKUP, REGISTROS_PADRAO, registros_incluidos  # noqa: F401 (KIT-F2)
+from .regras_da_copia import DESTINO_OCUPADO, POLITICA_BACKUP, REGISTROS_PADRAO, registros_incluidos  # noqa: F401
 
 EXCLUDE_PARTS = {"__pycache__", ".venv", "node_modules", ".git", ".cache"}  # .cache: caches de ferramenta (1.7.10)
 EXCLUDE_NAMES = {".env", "state.sqlite", "state.sqlite-wal", "state.sqlite-shm"}
@@ -62,8 +63,9 @@ NAO_REAPLICADO = [
 def _files(root: Path, ligacoes: list[str] | None = None, extras: tuple[str, ...] | list[str] = (), podar=None):
     """Arquivos que entram na cópia, com o `lstat` da listagem (a identidade que a cópia confere, #12): os do kit
     (FILE_DIRS) e os registros da fundação (`extras`, pastas ou arquivos). Ligação (pasta ou arquivo) não é seguida
-    (#24): fica fora, anotada em `ligacoes`."""
-    ligacoes = [] if ligacoes is None else ligacoes
+    (#24): fica fora, anotada em `ligacoes`. F09 (1.7.12): no Windows, nome com espaço ou ponto no fim vai para a lista
+    `podar.fora`, quando a poda a traz (a assinatura fica a de antes: os testes de troca na listagem a envolvem)."""
+    ligacoes, fora = [] if ligacoes is None else ligacoes, getattr(podar, "fora", None)
     vistos: set[Path] = set()
     for top in (*FILE_DIRS, *extras):
         base = Path(root) / top
@@ -75,7 +77,8 @@ def _files(root: Path, ligacoes: list[str] | None = None, extras: tuple[str, ...
             ligacoes.append(Path(top).as_posix())
             continue
         # O .git é listado (1.7.10): a regra do que entra dele fica em git_na_copia.RegraDaCopia, pelo caminho.
-        itens = preparo.percorrer(base, EXCLUDE_PARTS - {".git"}, podar) if stat.S_ISDIR(st.st_mode) else [(base, False, st)]
+        itens = (preparo.percorrer(base, EXCLUDE_PARTS - {".git"}, podar, fora) if stat.S_ISDIR(st.st_mode)
+                 else [(base, False, st)])
         for path, ligacao, st in itens:
             if (not _copiavel(path.name) and path.name != ".git") or path in vistos:
                 continue
@@ -286,7 +289,7 @@ def _cobre(linhas: list[tuple[str, dict]], conhecido: dict) -> bool:
 def create_backup(root: Path, dest: Path, label: str, *, cifrada: bool = False) -> dict:
     root, dest = Path(os.path.abspath(root)), Path(os.path.abspath(dest))
     if dest.exists() and any(dest.iterdir()):
-        raise FileExistsError("destino de backup não vazio: não substitua uma referência anterior")
+        raise FileExistsError(DESTINO_OCUPADO)  # A14 (1.7.12): diz que o --destino é a pasta NOVA
     ligada = preparo.ligacao_no_caminho(dest) or preparo.ligacao_no_caminho(root / "state" / "state.sqlite")
     if ligada:  # #12: a cópia iria para outro lugar, ou o estado viria de outro lugar
         raise ValidationError("o caminho da raiz ou do destino da cópia passa por ligação (link simbólico ou junção): "
@@ -329,6 +332,8 @@ def create_backup(root: Path, dest: Path, label: str, *, cifrada: bool = False) 
                       "cópia: veja ligacoes_nao_seguidas")
     if (manifest.get("git") or {}).get("mudaram_durante_a_copia"):  # #2: repositório vivo mudou no meio da cópia
         avisos.append("repositórios mudaram durante a cópia (git.mudaram_durante_a_copia): feche sessões e editor e repita")
+    if manifest.get("nomes_fora_da_copia"):  # F09 (1.7.12): a CLI repete como W_NOME_FORA_DA_COPIA
+        avisos.append(regras_da_copia.AVISO_NOMES_FORA.format(n=len(manifest["nomes_fora_da_copia"])))
     try:
         anotar_ancora(root / "state" / LIVRO_COPIAS, {"rotulo": label, "criado_em": manifest["created_at"],
                                                       "destino": str(dest.resolve()), "sha256_manifesto": ancora})
@@ -354,17 +359,27 @@ def _montar_copia(root: Path, pasta: Path, label: str, extras: list[str], retira
         finally:
             dst.close()
             src.close()
-    ligacoes: list[str] = []
+    ligacoes, fora, bloqueados, certezas = [], [], [], {}
     regra = git_na_copia.RegraDaCopia(pasta / "files", {pasta}, root)  # .git dos projetos e segredos contados (1.7.10)
-    for path, st in regra.listar(_files(root, ligacoes, extras, regra.descartar)):  # #5; os adiados no fim (KIT-F3)
+
+    def podar(caminho) -> bool:  # a poda do .git (BAIXO #5), levando a lista `fora` ao _files (F09)
+        return regra.descartar(caminho)
+    podar.fora = fora
+    for path, st in regra.listar(_files(root, ligacoes, extras, podar)):  # #5; os adiados no fim (KIT-F3)
         rel = path.relative_to(root)
         try:  # presa ao objeto listado: trocado por ligação depois da listagem, fica fora como ligação (#12)
             copiado = regra.copiar(path, rel, st)  # None: fora pela regra (.git fora dos projetos, hooks, *.lock...)
         except ValidationError:
             ligacoes.append(rel.as_posix())
             continue
+        except antivirus.LeituraBloqueada as exc:  # K2 (1.7.12): todos os bloqueados numa passada; nada é promovido
+            bloqueados.append(str(path))
+            certezas[exc.details["certeza"]] = certezas.get(exc.details["certeza"], 0) + 1
+            continue
         if copiado:  # tamanho e hash do que foi COPIADO: a origem não é lida de novo depois da cópia
             files.append({"path": rel.as_posix(), "size": copiado[1], "sha256": copiado[0]})
+    if bloqueados:  # dentro do limpeza.contada de quem chama: o preparo sai, e a sobra vai contada com o erro
+        raise antivirus.copia_bloqueada(bloqueados, certezas)
     manifest = {
         "schema_version": "fundacao.backup/1",
         "label": label,
@@ -381,6 +396,8 @@ def _montar_copia(root: Path, pasta: Path, label: str, extras: list[str], retira
     }
     if ligacoes:
         manifest["ligacoes_nao_seguidas"] = sorted(ligacoes)
+    if fora:  # F09 (1.7.12): no Windows, nome com espaço ou ponto no fim não entra
+        manifest["nomes_fora_da_copia"] = sorted(p.relative_to(root).as_posix() for p in fora)
     (pasta / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
@@ -413,8 +430,7 @@ def verify_backup(backup_dir: Path, *, sha256_manifesto: str | None = None, livr
             elif stat.S_ISREG(st.st_mode):
                 comuns[rel] = (p, st)
     missing = [f["path"] for f in manifest["files"] if f["path"] not in comuns]  # ausente, ligação ou pasta
-    changed = [f["path"] for f in manifest["files"]
-               if f["path"] in comuns and preparo.resumo(*comuns[f["path"]]) != f["sha256"]]
+    changed, bloqueados = antivirus.conferir_hashes(manifest["files"], comuns, preparo.resumo)  # K3 (1.7.12)
     # Arquivo na cópia que o manifesto não lista também não confere: seria restaurado (até código
     # em fundacao/) sem que ninguém o tivesse copiado.
     listados = {f["path"] for f in manifest["files"]}
@@ -443,13 +459,14 @@ def verify_backup(backup_dir: Path, *, sha256_manifesto: str | None = None, livr
     elif esperado:
         db_problemas.append("banco ausente na cópia")
     git_incompleto = regras_da_copia.git_incompleto(manifest)  # KIT-F4: HEAD sem objects/ ou refs/ não é repositório
-    resultado = {"ok": (not changed and not missing and not extras and not db_problemas and not ligacoes
+    resultado = {"ok": (not changed and not missing and not extras and not db_problemas and not ligacoes and not bloqueados
                         and not protegidos and not git_incompleto and ancora["situacao"] != "divergente"),
                  "changed": changed, "missing": missing, "extras": extras, "db": db_check,
                  "db_problemas": db_problemas, "ancora": ancora,
                  "copia": {"rotulo": manifest.get("label"), "criada_em": manifest.get("created_at")}}  # 1.7.10
     resultado.update({k: v for k, v in (("ligacoes", sorted(ligacoes)), ("em_state_ou_git", protegidos),
-                                        ("git_incompleto", git_incompleto)) if v})
+                                        ("git_incompleto", git_incompleto), ("bloqueados_pelo_antivirus", bloqueados),
+                                        ("aviso_antivirus", bloqueados and antivirus.TEXTO_CONFERENCIA)) if v})
     resultado.update(aviso_da_ancora(ancora))
     if do_so:
         resultado["ignorados_do_so"] = do_so  # metadados do sistema: nem conferidos nem restaurados
@@ -557,7 +574,7 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
     ressalva_ancora = None
     if ancora["situacao"] != "conferida":
         motivos = [motivo_sem_ancora(ancora)]
-        codigo_diferente = _codigo_diferente_do_kit(manifest)
+        codigo_diferente = codigo_da_copia.diferente_do_kit(manifest, EXCLUDE_PARTS, _copiavel)
         if codigo_diferente:
             motivos.append("o código da cópia (fundacao/), que a raiz restaurada vai executar, difere do kit que "
                            "está restaurando")
@@ -576,6 +593,8 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
             achados = preparo.trazer_copia(backup_dir, pasta / "copia", pular=METADADOS_DO_SO)
         except ValidationError as exc:
             return nao_liberar(f"a cópia mudou durante a leitura ({exc}): não liberar; restaure de novo")
+        if achados.get("bloqueados"):  # K3 (1.7.12): antes, OSError no primeiro (ou "backup íntegro? não")
+            return nao_liberar(antivirus.TEXTO_RESTAURACAO, bloqueados=achados["bloqueados"])
         check = verify_backup(pasta / "copia", sha256_manifesto=sha256_manifesto, livro=livro)
         if achados["ligacoes"]:
             check["ok"], check["ligacoes"] = False, sorted({*check.get("ligacoes", []), *achados["ligacoes"]})
@@ -634,7 +653,7 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
     if check.get("aviso"):
         result["aviso_copia"] = check["aviso"]
     from .. import KIT_VERSION  # import tardio: versão do kit que está restaurando
-    kit_copia = _versao_do_kit(target_root)
+    kit_copia = codigo_da_copia.versao_do_kit(target_root)
     if kit_copia and kit_copia != KIT_VERSION:
         # A raiz restaurada roda o kit que veio na cópia; o registro protegido pode ter tipos mais novos.
         result["kit_da_copia"] = kit_copia
@@ -774,23 +793,3 @@ def _reaplicar(raiz: Path, manifest: dict, tombstone_log: Path, texto: str, linh
         con.close()
     return {"reapplied": reapplied, "alterados": alterados, "corte": corte, "summary": summary,
             "estado": {p.name: sha256_file(p) for p in (raiz / "state").iterdir()}}
-
-
-def _codigo_diferente_do_kit(manifest: dict) -> list[str]:
-    """Arquivos de `fundacao/` em que a cópia difere do kit que está restaurando (#8). A raiz restaurada
-    executa o código da cópia; sem âncora, nada prova que ele é o código que foi copiado (e nem o código
-    igual dispensa a decisão explícita: a cópia pode ter banco e permissões forjados — #2)."""
-    kit = Path(__file__).resolve().parents[1]
-    proprio = {f"fundacao/{p.relative_to(kit).as_posix()}": sha256_file(p)
-               for p, ligacao, st in preparo.percorrer(kit, EXCLUDE_PARTS)
-               if not ligacao and stat.S_ISREG(st.st_mode) and _copiavel(p.name)}
-    da_copia = {f["path"]: f["sha256"] for f in manifest["files"] if f["path"].startswith("fundacao/")}
-    return sorted(p for p in proprio.keys() | da_copia.keys() if proprio.get(p) != da_copia.get(p))
-
-
-def _versao_do_kit(raiz: Path) -> str | None:
-    init = Path(raiz) / "fundacao" / "__init__.py"
-    if not init.is_file():
-        return None
-    m = re.search(r'KIT_VERSION\s*=\s*"([^"]+)"', init.read_text(encoding="utf-8"))
-    return m.group(1) if m else None

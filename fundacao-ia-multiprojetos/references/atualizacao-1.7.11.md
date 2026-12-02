@@ -13,6 +13,7 @@ desenvolvimento. Este texto é só o que você precisa saber e fazer.
 - **As sessões do Ubuntu abrem com o modo sem perguntas disponível.** Ele começa desligado; você o liga com Shift+Tab
   quando quiser. Ligado, a sessão não mostra o comando antes de rodar. As regras de negação e os hooks continuam valendo,
   segundo a documentação lida em 08/11; o canário novo mede isso.
+  [1.7.12] corrigido: veja `atualizacao-1.7.12.md` (a sessão abre perguntando a cada comando; a opção de partida não liga o modo).
 - **As cópias de segurança saem cifradas** assim que a chave da cópia estiver instalada. Só você sabe a senha. Perdeu a
   senha, perdeu a cópia.
 - **Skills com scripts e agentes de arquivo** abrem pela ficha, presos por hash.
@@ -34,7 +35,8 @@ desenvolvimento. Este texto é só o que você precisa saber e fazer.
 
 ## Passo 0: feche o Ubuntu
 
-Feche as janelas do Ubuntu. No PowerShell comum:
+Feche as janelas do Ubuntu. No PowerShell comum [1.7.12: corrigido, use a janela sem perfil descrita em
+`atualizacao-1.7.12.md`, "Correções ao texto da 1.7.11", item 1]:
 
 ```
 wsl --terminate Ubuntu
@@ -84,6 +86,8 @@ Se estiver de acordo, rode o mesmo comando sem o `--simular`. Se quiser pular o 
 No fim, o script lista os comandos do canário da jaula (um por modo). Guarde essa lista para o passo 3.
 
 ## Passo 3: rode o canário novo
+
+[1.7.12] corrigido: este passo rodava o ensaio da pasta da skill no disco do Windows e numa base em `/mnt/d`; o ensaio de agora roda da cópia protegida, no disco da raiz. Veja `atualizacao-1.7.12.md`.
 
 O canário é o ensaio que mede se a sessão consegue ler ou gravar o que não é dela. Agora ele tem 25 sessões curtas (24
 sem a do filtro seccomp), com medidas novas (M1 a M3 na fundação; M6 e M7 na jaula) e gasta mais da sua assinatura do Claude do que o de antes. No terminal
@@ -138,7 +142,8 @@ navegador com perfil novo; o Codex pela sua conta; os domínios; e as skills com
 o nome do projeto e a senha da sua chave. O comando vem da própria sessão (`para_o_titular`), e você o roda pela caixa
 Executar (Win+R), fora do Claude.
 
-Depois de assinar, repita o preparo do Ubuntu deste projeto, agora com o canário e as respostas da jaula:
+Depois de assinar, repita o preparo do Ubuntu deste projeto, agora com o canário e as respostas da jaula
+[1.7.12: com o canário reprovado, repita também nos outros projetos; veja `atualizacao-1.7.12.md`, item 2]:
 
 ```
 bash "/mnt/c/Users/<usuario>/.claude/skills/fundacao-ia-multiprojetos/assets/host/wsl/preparar-wsl.sh" --raiz "/mnt/d/IA/fundacao" --projeto <projeto> --titular <titular> --claude-versao <versão> --canario ~/canario-drvfs.json --canario-jaula <resposta do modo 1> --canario-jaula <resposta do modo 2>
@@ -183,7 +188,8 @@ quiser a sessão usando o Codex, a opção é a chave de API do projeto, com tet
 
 A cópia só sai cifrada depois deste passo. Faça com calma, uma vez.
 
-1. No PowerShell comum, crie a chave. Uma janela do gpg pede a senha nova, duas vezes, e uma terceira vez para exportar
+1. [1.7.12: corrigido, veja `atualizacao-1.7.12.md`, item 3, para o Python só do usuário.] No PowerShell comum, crie a
+   chave. Uma janela do gpg pede a senha nova, duas vezes, e uma terceira vez para exportar
    a cópia protegida. Invente seis palavras sem relação entre si. Ajuste o Python para o que está instalado para todos os
    usuários:
 
@@ -228,3 +234,4 @@ disco D:: o que fazer com elas é decisão sua, e a sessão pergunta.
 - Não foi medido ainda: o canário novo, o sandbox próprio do Codex dentro da jaula e os domínios que ele usa, o
   sandbox do Chromium e o plano do ChatGPT. As medidas e o que fica para a 1.7.12 estão em `MUDANCAS-1.7.11.md`.
 - Fica para a 1.7.12: a caixa das skills com scripts (S4) e um UAC só para a âncora, a ferramenta e a chave da cópia.
+  [1.7.12] não entraram na 1.7.12: veja a seção "Fica para a 1.7.13" de `atualizacao-1.7.12.md`.

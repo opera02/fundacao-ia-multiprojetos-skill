@@ -88,6 +88,21 @@ class TestMotivoDaChave(unittest.TestCase):
                 self.assertIsNotNone(MOD.motivo_da_chave(chave, valor))
 
 
+    def test_chaves_de_ajuda_do_git_rodam_ou_apontam_para_fora(self):
+        # 1.7.12, COPIA-4: help.htmlPath/format/browser e man.viewer escolhem o que o `git help` abre.
+        for chave, valor in (("help.htmlpath", "C:/pasta-ficticia/docs"), ("help.htmlpath", "//servidor-ficticio/docs"),
+                             ("help.htmlpath", "https://exemplo.invalid/docs"), ("help.browser", "navegador-ficticio"),
+                             ("help.format", "html"), ("help.format", "web"), ("help.format", "HTML"),
+                             ("help.format", ""), ("man.viewer", "navegador-ficticio"), ("man.x.cmd", "c"),
+                             ("man.x.path", "p")):
+            with self.subTest(chave=chave, valor=valor):
+                self.assertIsNotNone(MOD.motivo_da_chave(chave, valor))
+        for chave, valor in (("help.format", "man"), ("help.format", "info"), ("help.format", " MAN "),
+                             ("help.autocorrect", "20"), ("man.x.y", "z")):
+            with self.subTest(chave=chave, valor=valor):
+                self.assertIsNone(MOD.motivo_da_chave(chave, valor))
+
+
 @unittest.skipUnless(GIT, "git ausente: os testes do git_projeto precisam dele")
 class _Base(unittest.TestCase):
     def setUp(self):
@@ -288,6 +303,21 @@ class TestConferirEPacote(_Base):
             self.assertIn(esperada, chaves)
         self.assertIn("hooks/post-checkout", {a.get("gancho") for a in res["achados"]})
         self.assertNotIn(CANARIO, r.stdout + r.stderr)
+
+    def test_conferir_acusa_as_chaves_de_ajuda_do_git(self):
+        # 1.7.12, COPIA-4: o detector da fundação viva usa a mesma regra; o valor (caminho ou endereço) não sai.
+        self.assertEqual(self.montar(self.pacote).returncode, 0)
+        repo = self.raiz / "projects" / "p" / "repo"
+        for chave, valor in (("help.htmlPath", "//servidor-ficticio/docs"), ("help.format", "html"),
+                             ("help.browser", "navegador-ficticio"), ("man.viewer", "navegador-ficticio")):
+            with self.subTest(chave=chave):
+                self.git("-C", repo, "config", chave, valor)
+                r = rodar_script("git_projeto.py", "conferir", "--repo", repo)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(chave.lower(), {a.get("chave") for a in json_de(r)["achados"]})
+                self.assertNotIn("servidor-ficticio", r.stdout + r.stderr)
+                self.git("-C", repo, "config", "--unset", chave)
+        self.assertEqual(rodar_script("git_projeto.py", "conferir", "--repo", repo).returncode, 0)
 
     def test_conferir_recusa_commondir(self):
         # Com .git/commondir o git lê config e ganchos da pasta comum; conferir não pode devolver ok: true.

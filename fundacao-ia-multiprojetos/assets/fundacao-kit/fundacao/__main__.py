@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 from . import KIT_VERSION, TEMPLATE_VERSION, cli_backup, porteiro_cliente
-from .core import backup, components, decisoes, events, memory, projects, routing, trava_banco
+from .cli_rotas import exigir as _exigir
+from .core import backup, components, decisoes, events, memory, projects, trava_banco
 from .core.auth import Policy, assinante_da_decisao, principal_from_env, projeto_travado, raiz_da_execucao
 from .core.contracts import FundacaoError
 from .core.db import connect
@@ -190,13 +191,6 @@ def cmd_acl(args) -> dict:
     return {"ok": True}
 
 
-def _exigir(con, me, *permissoes: tuple[str, str]) -> None:
-    """Exige ao menos uma das permissões (ação, recurso); a negativa fica registrada."""
-    policy = Policy(con)
-    if not any(policy.allowed(me.principal_id, acao, recurso) for acao, recurso in permissoes):
-        policy.require(me, *permissoes[0])
-
-
 def cmd_eventos(args) -> dict:
     con = _con(args.raiz)
     me = principal_from_env(con)
@@ -208,18 +202,6 @@ def cmd_eventos(args) -> dict:
     if not args.destino:
         raise FundacaoError("informe --destino")
     return {"exportados": events.export_jsonl(con, args.destino)}
-
-
-def cmd_rota(args) -> dict:
-    """Gasto de uma rota (auditoria ou administração) e reconciliação de custo (administração)."""
-    con = _con(args.raiz)
-    me = principal_from_env(con)
-    if args.acao == "gasto":
-        _exigir(con, me, ("audit", "foundation"), ("admin", "foundation"))
-        return routing.spending_report(con, args.rota)
-    if not (args.tentativa and args.custo_usd is not None and args.fonte):
-        raise FundacaoError("informe --tentativa, --custo-usd e --fonte")
-    return routing.reconcile_cost(con, me, args.rota, args.tentativa, args.custo_usd, args.fonte)
 
 
 def cmd_backup(args) -> dict:
@@ -289,18 +271,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_acl)
     s = sub.add_parser("eventos"); s.add_argument("acao", choices=["verificar", "exportar"])
     s.add_argument("--destino", type=Path); s.set_defaults(func=cmd_eventos)
-    s = sub.add_parser("rota"); s.add_argument("acao", choices=["gasto", "custo"])
-    s.add_argument("--rota", required=True); s.add_argument("--tentativa", help="event_id da tentativa")
-    s.add_argument("--custo-usd", help="custo conferido, em dólares (decimal)")
-    s.add_argument("--fonte", help="onde o custo foi conferido (painel, fatura)")
-    s.set_defaults(func=cmd_rota)
     # backup: o parser de cli_backup (1.7.10); o laço de um módulo é a forma que o verificar_referencias.py lê
     for modulo in (cli_backup,): modulo.registrar_parser(sub).set_defaults(func=cmd_backup)
     s = sub.add_parser("banco", help="trava do banco entre o Windows e o Ubuntu (state/banco.trava)")
     s.add_argument("acao", choices=["situacao", "destravar"]); s.add_argument("--confirmar", action="store_true")
     s.set_defaults(func=cmd_banco)
-    from . import cli_aberturas, cli_conhecimento, cli_copias, cli_memoria
-    for modulo in (cli_memoria, cli_copias, cli_conhecimento, cli_aberturas):
+    # o cli_rotas já veio do topo (por causa do `exigir`); fica aqui para o laço registrar o parser como os outros
+    from . import cli_aberturas, cli_conhecimento, cli_copias, cli_manutencao, cli_memoria, cli_rotas
+    for modulo in (cli_memoria, cli_copias, cli_conhecimento, cli_aberturas, cli_rotas, cli_manutencao):
         modulo.registrar_parser(sub).set_defaults(func=cmd_extensao, executor=modulo.executar)
     s = sub.add_parser("decisao", help="decisões do titular sobre entregas (assinatura ssh-keygen -Y)")
     s.add_argument("acao", choices=["preparar", "verificar", "registrar", "conferir-ancora", "comando"])

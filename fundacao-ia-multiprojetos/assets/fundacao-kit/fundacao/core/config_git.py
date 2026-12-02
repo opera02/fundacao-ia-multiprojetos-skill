@@ -1,20 +1,18 @@
 """O que um arquivo do `.git` faz o git rodar, lido como o próprio git lê (revisão de segurança da 1.7.10, KIT-F3).
 
 O kit nunca executa git: a cópia de segurança leva o `.git` dos projetos por cópia crua (git_na_copia.RegraDaCopia) e
-deixa fora o arquivo que traria credencial ou programa de volta na restauração. A conferência lia o config linha a
-linha, com uma lista mais frouxa que a de scripts/git_projeto.py (hook.<x>.command, alias com ! e outras entravam), e
-BOM, continuação de linha ou separador de linha do Unicode num valor escondiam a seção de verdade.
+deixa fora o arquivo que traria credencial ou programa de volta na restauração. Ler o config linha a linha deixava
+BOM, continuação de linha ou separador de linha do Unicode num valor esconder a seção de verdade.
 - `ler_config` lê os bytes como `git config --file X --no-includes --null --list`: BOM, CRLF, comentário, aspas,
   escape, continuação de linha, subseção nova (`[a "b"]`) e antiga (`[a.b]`) e chave na linha da seção; o que o git
   recusaria (linha ruim, BOM pela metade, escape desconhecido, aspas abertas), ou traz NUL, volta None.
-- `motivo_da_chave` é cópia da de scripts/git_projeto.py (o kit não importa os scripts da skill), com o alias que
-  começa por opção global do git (-c) e o lfs.extension.<x>.clean/smudge (correções da revisão 2):
-  scripts/tests/test_regras_da_copia_iguais.py confere que as duas dão o mesmo resultado sobre os mesmos casos, e que
-  `ler_config` dá as mesmas entradas que o git.
-- `motivo_do_config` junta a ela as credenciais (URL com usuário, http.extraheader); um config que o git não leria
-  fica fora sem conferir. `motivo_do_arquivo`: o `.git` arquivo (`gitdir:`) e o `commondir` que levam o git a uma
-  pasta que a cópia não trata como gitdir ficam fora, e o ponteiro com caminho absoluto também (revisão 2); o tipo de
-  cada arquivo e o que vale como gitdir decide a RegraDaCopia (git_na_copia.py), pela pasta e pelos HEAD da listagem.
+- `motivo_da_chave` é cópia da de scripts/git_projeto.py (o kit não importa os scripts da skill), com o alias de
+  opção global (-c) ou fora da lista de leitura (config_git_alias.py), o lfs.extension.<x>.clean/smudge e, na 1.7.12,
+  o que o `git help` abre (help.htmlPath/browser/format, man.viewer): scripts/tests/test_regras_da_copia_iguais.py
+  confere que as duas dão o mesmo resultado sobre os mesmos casos, e que `ler_config` dá as mesmas entradas que o git.
+- `motivo_do_config` junta a ela as credenciais (URL com usuário, http.extraheader); config que o git não lê fica fora.
+  `motivo_do_arquivo`: `.git` arquivo (`gitdir:`) e `commondir` que levam o git a uma pasta que a cópia não trata como
+  gitdir (pasta e HEAD da listagem, git_na_copia.py), e o ponteiro com caminho absoluto, ficam fora (revisão 2).
 """
 
 from __future__ import annotations
@@ -23,6 +21,8 @@ import os
 import posixpath
 import re
 from pathlib import Path
+
+from .config_git_alias import motivo_do_alias
 
 _ESPACO = frozenset(b" \t\n\r")  # o isspace do git (sane_ctype): \v e \f não são espaço
 _LETRA = frozenset(range(65, 91)) | frozenset(range(97, 123))
@@ -229,12 +229,13 @@ def motivo_da_chave(chave: str, valor: str | None) -> str | None:
         return "guitool.<x>.cmd roda comando"
     if secao == "pager" and texto.lower() not in FALSOS | {"true", "yes", "on", "1"}:
         return "pager.<comando> roda programa"
-    if secao == "alias" and texto.startswith("!"):
-        return "alias com ! roda comando do shell"
-    if secao == "alias" and texto.lstrip("\"'\\").startswith("-"):  # o git trata -c, --exec-path... como no comando
-        return "alias com opção global do git (-c, --config-env, --exec-path) roda programa"
+    if secao == "alias" and (motivo := motivo_do_alias(texto)):  # !, opção global e subcomando fora da lista de leitura
+        return motivo
     if secao in ("difftool", "mergetool", "browser", "man") and nome in ("cmd", "path"):
         return f"{secao}.<x>.{nome} roda programa"
+    if par in (("help", "htmlpath"), ("help", "browser"), ("man", "viewer")) or (
+            par == ("help", "format") and texto.lower() not in ("man", "info")):
+        return f"{secao}.{nome} escolhe o programa ou o endereço que o git help abre"
     if secao == "remote" and (nome in ("uploadpack", "receivepack", "vcs")
                               or (nome in ("url", "pushurl") and texto.lower().startswith(("ext::", "fd::")))):
         return f"remote.<x>.{nome} roda programa"
@@ -277,14 +278,15 @@ def motivo_do_config(dados, configuracao: bool = True) -> str | None:
     if itens is None:
         return "config que o git não lê ou com NUL (fica fora sem conferir)" if configuracao else None
     for chave, valor in itens:
-        secao, _, nome = _partes(chave)
+        secao, sub, nome = _partes(chave)
         if _credencial(chave) or _credencial(valor or ""):
             return "credencial em URL de remoto"
         if secao == "http" and nome == "extraheader":
             return "cabeçalho de autenticação (http.extraheader)"
         if motivo_da_chave(chave, valor):
             tipo = "inclusão de outra configuração" if secao.startswith("include") else "programa configurado"
-            return f"{tipo} ({secao}.{nome})"
+            nome = (sub if re.fullmatch(r"[\w.-]{1,40}", sub) else "<x>") if secao == "alias" and sub else nome
+            return f"{tipo} ({secao}.{nome})"  # [alias "l"] command: alias.l; subseção de texto livre vira <x>
     return None
 
 

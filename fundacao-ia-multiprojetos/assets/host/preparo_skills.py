@@ -87,16 +87,16 @@ def scripts_do_plugin(plugin: str, valor) -> list[dict]:
         if (not isinstance(s, dict) or not {"skill", "skill_md_sha256", "scripts"} <= set(s)
                 or set(s) - {"skill", "skill_md_sha256", "scripts", "dependencias"}
                 or not isinstance(s["skill"], str) or not isinstance(s["scripts"], list) or not s["scripts"]
-                or not isinstance(s["skill_md_sha256"], str) or not SHA256.match(s["skill_md_sha256"])):
+                or not isinstance(s["skill_md_sha256"], str) or not SHA256.fullmatch(s["skill_md_sha256"])):
             raise ruim
         for sc in s["scripts"]:
             if (not isinstance(sc, dict) or set(sc) != CAMPOS_DO_SCRIPT or not isinstance(sc["sha256"], str)
-                    or not SHA256.match(sc["sha256"]) or not all(isinstance(sc[c], str) for c in CAMPOS_DO_SCRIPT)):
+                    or not SHA256.fullmatch(sc["sha256"]) or not all(isinstance(sc[c], str) for c in CAMPOS_DO_SCRIPT)):
                 raise ruim
         dep = s.get("dependencias")
         if dep is not None and (not isinstance(dep, dict) or set(dep) != CAMPOS_DAS_DEPENDENCIAS
                                 or not all(isinstance(dep[c], str) for c in ("lock", "rodas", "python"))
-                                or not isinstance(dep["lock_sha256"], str) or not SHA256.match(dep["lock_sha256"])
+                                or not isinstance(dep["lock_sha256"], str) or not SHA256.fullmatch(dep["lock_sha256"])
                                 or isinstance(dep["pacotes"], bool) or not isinstance(dep["pacotes"], int)):
             raise ruim
         saida.append({k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v)
@@ -165,7 +165,7 @@ def listar_rodas(pasta) -> list[dict]:
     saida = []
     for e in entradas:
         st = e.stat(follow_symlinks=False)
-        if copia.e_ligacao(st) or not stat.S_ISREG(st.st_mode) or not RODA.match(e.name):
+        if copia.e_ligacao(st) or not stat.S_ISREG(st.st_mode) or not RODA.fullmatch(e.name):
             raise erro(f"a pasta das rodas tem {e.name!r}: só arquivo .whl comum com nome de roda, sem ligação nem pasta")
         try:
             saida.append({"nome": e.name, **copia.hash_conferido(e.path, dentro_de=pasta)})
@@ -181,7 +181,10 @@ def conferir_rodas(pacotes: dict, rodas: list[dict]) -> None:
     que falta, que sobra ou que mudou depois da assinatura: EntradaInvalida (e o pip nem roda)."""
     problemas, cobertos = [], set()
     for r in rodas:
-        m = RODA.match(r["nome"])
+        m = RODA.fullmatch(r["nome"])
+        if m is None:
+            problemas.append(f"o nome de roda {r['nome']!r} está fora da forma de roda")
+            continue
         chave = re.sub(r"[-_.]+", "-", m["dist"]).lower()
         p = pacotes.get(chave)
         if p is None:
@@ -462,7 +465,7 @@ def problemas_da_skill(chave: str, registro, venv_esperada=None) -> list[str]:
     r = _objeto(registro)
     inter, venv = _objeto(r.get("interpretador")), r.get("venv")
     caminho, sha = inter.get("caminho"), inter.get("sha256")
-    if not (isinstance(caminho, str) and os.path.isabs(caminho) and isinstance(sha, str) and SHA256.match(sha)):
+    if not (isinstance(caminho, str) and os.path.isabs(caminho) and isinstance(sha, str) and SHA256.fullmatch(sha)):
         return [f"skill {chave}: o hashes.json não tem o interpretador na forma esperada ({comando})"]
     problemas = []
     if os.path.realpath(PYTHON) != caminho:
@@ -479,7 +482,7 @@ def problemas_da_skill(chave: str, registro, venv_esperada=None) -> list[str]:
         return problemas
     pasta, soma = _objeto(venv).get("caminho"), _objeto(venv).get("sha256")
     if not (isinstance(pasta, str) and os.path.isabs(pasta) and ".." not in pasta.split("/") and isinstance(soma, str)
-            and SHA256.match(soma)) or (venv_esperada is not None and pasta != Path(venv_esperada).as_posix()):
+            and SHA256.fullmatch(soma)) or (venv_esperada is not None and pasta != Path(venv_esperada).as_posix()):
         return problemas + [f"skill {chave}: a venv do hashes.json está fora da forma ou fora da pasta esperada "
                             f"({str(pasta)[:120]}); {comando}"]
     try:

@@ -90,6 +90,129 @@ class TestNucleoDecisoes(unittest.TestCase):
         self.chaves.assinar(arq)
         self.assertIn("não é o dono da chave", self.recusa(arq))
 
+    def test_linha_de_principal_com_curinga_nao_vale_como_o_titular(self):
+        """1.7.12, HOST-1: uma linha `* <outra chave>` plantada na âncora fazia o kit (fnmatch) e o OpenSSH aceitarem a
+        assinatura dessa chave como do titular. O kit compara o principal por igualdade: recusa, e a linha legítima
+        continua valendo. (A linha entre aspas o kit já recusava; fica como contraprova.)"""
+        intruso = (self.chaves.pasta / "intruso.pub").read_text(encoding="ascii").strip()
+        legitima = self.chaves.ancora.read_text(encoding="ascii")
+        for n, principal in enumerate(("*", "titular-ensai?", '"titular-ensaio"')):
+            with self.subTest(principal=principal):
+                self.chaves.ancora.write_text(
+                    legitima + f'{principal} namespaces="{decisoes.NAMESPACE}" {intruso}\n', encoding="ascii")
+                arq = self.decisao(nome=f"dec-curinga-{n}")
+                self.chaves.assinar(arq, chave="intruso")
+                self.assertIn("não é o dono da chave", self.recusa(arq))
+                boa = self.decisao(nome=f"dec-legitima-{n}")
+                self.chaves.assinar(boa)
+                self.assertTrue(self.verificar(boa)["valida"])
+
+    def test_assinante_igual_ao_padrao_da_linha_plantada_e_recusado(self):
+        """1.7.12, HOST-1, revisão c-ancora r1-2, defeito 1: com `* <outra chave>` na âncora, a decisão com
+        `"assinante": "*"` (ou `titular-ensai?`) assinada pela outra chave passava: `"*" == "*"` no kit, e o
+        `ssh-keygen -Y verify -I "*"` casa o padrão. O assinante precisa ser um nome sem curinga."""
+        intruso = (self.chaves.pasta / "intruso.pub").read_text(encoding="ascii").strip()
+        legitima = self.chaves.ancora.read_text(encoding="ascii")
+        for n, principal in enumerate(("*", "titular-ensai?", "!x,*")):
+            with self.subTest(principal=principal):
+                self.chaves.ancora.write_text(
+                    legitima + f'{principal} namespaces="{decisoes.NAMESPACE}" {intruso}\n', encoding="ascii")
+                arq = self.decisao(nome=f"dec-padrao-{n}", assinante=principal)
+                self.chaves.assinar(arq, chave="intruso")
+                self.assertIn("não é o dono da chave", self.recusa(arq))
+                boa = self.decisao(nome=f"dec-legitima-padrao-{n}")
+                self.chaves.assinar(boa)
+                self.assertTrue(self.verificar(boa)["valida"])
+
+    def plantadas(self, ns: str) -> dict:
+        """As âncoras da reprodução do R2-ANCORA-1 (seguranca/r2/fatia-ancora.md, casos A, B e E): a linha plantada
+        traz a chave do titular separada por NBSP (U+00A0), onde o preparo antigo a lia, e a do intruso onde o OpenSSH a
+        lê; o RS (U+001E) e o VT (U+000B) a quebravam em duas para o `splitlines()` do kit antigo."""
+        nbsp, rs, vt, quem = chr(0xA0), chr(0x1E), chr(0x0B), "titular-ensaio"
+        tit, atk = ((self.chaves.pasta / f"{n}.pub").read_text(encoding="ascii").split()[1] for n in (quem, "intruso"))
+        legitima = f"{quem} {ns} " + (self.chaves.pasta / f"{quem}.pub").read_text(encoding="ascii").strip()
+        a = f"{quem}{nbsp}ssh-ed25519{nbsp}{tit}{nbsp},{quem} {ns} ssh-ed25519 {atk} {rs}{quem} ssh-ed25519 {atk}"
+        e = f"revisor{vt},{quem} {ns} ssh-ed25519 {atk}"
+        return {"A": ([legitima, a], "linha 2", "U+00A0"), "B": ([a], "linha 1", "U+00A0"),
+                "E": ([legitima, e], "linha 2", "U+000B"), "legitima": ([legitima], None, None)}
+
+    def test_linha_plantada_com_separador_escondido_recusa_toda_assinatura(self):
+        """1.7.12, R2-ANCORA-1: com a linha plantada dos casos A, B e E, o kit e o OpenSSH aceitavam a assinatura do
+        intruso como do titular. Agora a âncora com uma linha fora da gramática (só 0x20-0x7E, campos só por espaço)
+        não valida assinatura nenhuma, nem a do titular (falha fechada), com LF ou CRLF, e o motivo diz a linha e o
+        caractere."""
+        for caso, (linhas, linha, caractere) in self.plantadas(f'namespaces="{decisoes.NAMESPACE}"').items():
+            if linha is None:
+                continue
+            for fim in ("\n", "\r\n"):
+                with self.subTest(caso=caso, fim=repr(fim)):
+                    self.chaves.ancora.write_bytes((fim.join(linhas) + fim).encode("utf-8"))
+                    for chave in ("intruso", "titular-ensaio"):
+                        arq = self.decisao(nome=f"dec-{caso}-{len(fim)}-{chave}")
+                        self.chaves.assinar(arq, chave=chave)
+                        motivo = self.recusa(arq)
+                        self.assertIn(f"{linha} da âncora", motivo)
+                        self.assertIn(caractere, motivo)
+
+    def test_ancora_legitima_com_lf_crlf_e_comentario_continua_valendo(self):
+        """1.7.12, R2-ANCORA-1, contraprova: a âncora de hoje (o nome e a chave, com ou sem o comentário da chave), com
+        LF ou CRLF e com uma linha de comentário com acento, continua valendo para o titular."""
+        pub = (self.chaves.pasta / "titular-ensaio.pub").read_text(encoding="ascii").split()
+        ns = f'namespaces="{decisoes.NAMESPACE}"'
+        com, sem = f"titular-ensaio {ns} {' '.join(pub)}", f"titular-ensaio {ns} {' '.join(pub[:2])}"
+        for n, conteudo in enumerate((com + "\n", com + "\r\n", sem + "\r\n", "# âncora de ensaio\r\n" + sem)):
+            with self.subTest(conteudo=conteudo[:16]):
+                self.chaves.ancora.write_bytes(conteudo.encode("utf-8"))
+                arq = self.decisao(nome=f"dec-legitima-forma-{n}")
+                self.chaves.assinar(arq)
+                r = self.verificar(arq)
+                self.assertTrue(r["valida"], r)
+                self.assertEqual([li["principais"] for li in decisoes.ler_ancora(self.chaves.ancora)],
+                                 [["titular-ensaio"]])
+
+    def test_linhas_da_ancora_so_por_quebra_de_linha_e_fora_da_forma_com_motivo(self):
+        """1.7.12, R2-ANCORA-1: as linhas se separam só por \\n, como no OpenSSH (um RS num comentário criava, só para o
+        kit, uma linha com outra chave); linha fora da forma vem sem chave e com o motivo, e as outras seguem lidas."""
+        legitima = self.chaves.ancora.read_text(encoding="ascii").strip()
+        atk = (self.chaves.pasta / "intruso.pub").read_text(encoding="ascii").strip()
+        self.chaves.ancora.write_bytes(f"{legitima}\n# nota{chr(0x1E)}titular-ensaio {atk}\n".encode("utf-8"))
+        self.assertEqual([li["principais"] for li in decisoes.ler_ancora(self.chaves.ancora)], [["titular-ensaio"]])
+        casos = [(f"titular-ensaio{chr(9)}{atk}", "U+0009 na coluna 15"),
+                 (f"titular-ensaio {atk}{chr(13)}x", "U+000D"),
+                 (f"{chr(0xFEFF)}titular-ensaio {atk}", "U+FEFF na coluna 1"),
+                 # Revisão s-ancora r1-1, defeito 1 (contraprova do kit): escondido antes do '#' não faz comentário.
+                 (f"{chr(0xAD)}#,titular-ensaio {atk}", "U+00AD na coluna 1"),
+                 (f"{chr(0xFEFF)}#,titular-ensaio {atk}", "U+FEFF na coluna 1"),
+                 (f"titular-ensaio permit-pty {atk}", "fora da forma"),
+                 (f'titular-ensaio namespaces="a{chr(92)}" {atk} "', "fora da forma"),
+                 ("titular-ensaio ssh-ed25519", "fora da forma")]
+        for bruta, motivo in casos:
+            with self.subTest(motivo=motivo, inicio=ascii(bruta[:20])):
+                self.chaves.ancora.write_bytes(f"# x\n{bruta}\n{legitima}\n".encode("utf-8"))
+                lidas = decisoes.ler_ancora(self.chaves.ancora)
+                self.assertEqual(len(lidas), 2, lidas)
+                self.assertIn("linha 2 da âncora", lidas[0].get("invalida", ""))
+                self.assertIn(motivo, lidas[0]["invalida"])
+                self.assertEqual((lidas[0]["impressao_digital"], lidas[0]["principais"]), (None, []))
+                self.assertNotIn("invalida", lidas[1])
+
+    def test_ficha_de_aberturas_tambem_recusa_a_ancora_com_linha_plantada(self):
+        """1.7.12, R2-ANCORA-1: a ficha de aberturas assinada pelo intruso também conferia (aberturas.conferir_assinatura,
+        casos A e E da reprodução). Agora nenhuma confere com a linha plantada; só a legítima, a do titular, confere."""
+        from fundacao.core import aberturas
+        bruto = b'{"ficha": "ensaio"}\n'
+        arq = self.tmp / "ficha.json"
+        arq.write_bytes(bruto)
+        with mock.patch.object(decisoes, "ancora_padrao", return_value=None):  # nunca a âncora real desta máquina
+            for caso, (linhas, linha, _c) in self.plantadas(f'namespaces="{decisoes.NAMESPACE},{aberturas.NAMESPACE}"'
+                                                             ).items():
+                self.chaves.ancora.write_bytes(("\n".join(linhas) + "\n").encode("utf-8"))
+                for chave in ("intruso", "titular-ensaio"):
+                    with self.subTest(caso=caso, chave=chave):
+                        sig = self.chaves.assinar(arq, chave=chave, namespace=aberturas.NAMESPACE).read_bytes()
+                        r = aberturas.conferir_assinatura(bruto, sig, self.chaves.ancora)
+                        self.assertEqual(r["ok"], linha is None and chave == "titular-ensaio", r)
+
     def test_entrega_alterada_depois_da_decisao_e_recusada(self):
         arq = self.decisao()
         self.chaves.assinar(arq)
@@ -211,6 +334,44 @@ class TestNucleoDecisoes(unittest.TestCase):
             self.assertNotEqual(Path(decisoes.ssh_keygen()).parent, falso)
             self.assertIn("não confere com o conteúdo", self.recusa(arq))
 
+
+class TestAvisoDaAncoraNoPreparo(helpers.FoundationTestCase):
+    """1.7.12, HOST-1, revisões c-ancora r1-1 (defeito 1) e r1-2 (defeito 3): o aviso do `preparar_decisao` casava a
+    identidade com a âncora por `fnmatch`; com a âncora só `* <chave>`, o aviso "não está na âncora" não saía, e a
+    conferência recusava depois. Agora o aviso compara por igualdade, como a conferência."""
+
+    def setUp(self):
+        super().setUp()
+        from fundacao.core.tasks import Coordinator
+        self.base_chaves = self.root.parent / (self.root.name + "-chaves")
+        self.addCleanup(shutil.rmtree, self.base_chaves, True)
+        self.chaves = Chaves(self.base_chaves, principal="operador-lab")
+        (self.root / "projects" / "juridico-lab" / "outputs" / "entrega.md").write_text("Entrega de ensaio.\n",
+                                                                                        encoding="utf-8")
+        self.tarefa = Coordinator(self.root, self.con, self.admin, "juridico-lab").create_task("entrega de ensaio")
+
+    def avisos(self, ancora: Path, n: int) -> list:
+        r = decisoes.preparar_decisao(self.root, self.con, self.admin, projeto="juridico-lab", tarefa=self.tarefa,
+                                      entrega="outputs/entrega.md", tipo="aceite", motivo="Aceito a entrega de ensaio.",
+                                      decisao_id=f"dec-aviso-{n}", ancora=str(ancora))
+        return r.get("avisos", [])
+
+    def test_ancora_so_com_curinga_da_o_aviso(self):
+        publica = (self.chaves.pasta / "titular-ensaio.pub").read_text(encoding="ascii").strip()
+        ancora = self.base_chaves / "ancora-curinga"
+        ancora.write_text(f'* namespaces="{decisoes.NAMESPACE}" {publica}\n', encoding="ascii")
+        self.assertTrue(any("não está na âncora" in a for a in self.avisos(ancora, 1)))
+        self.assertFalse(any("não está na âncora" in a for a in self.avisos(self.chaves.ancora, 2)))  # contraprova
+
+    def test_ancora_com_linha_fora_da_forma_da_o_aviso(self):
+        """1.7.12, R2-ANCORA-1: com uma linha fora da gramática, nenhuma assinatura confere; o aviso diz isso já no
+        preparo, mesmo com a identidade numa linha legítima."""
+        legitima = self.chaves.ancora.read_text(encoding="ascii").strip()
+        ancora = self.base_chaves / "ancora-plantada"
+        ancora.write_bytes(f"{legitima}\nrevisor{chr(0x0B)},operador-lab {legitima.split(' ', 1)[1]}\n".encode("utf-8"))
+        avisos = self.avisos(ancora, 3)
+        self.assertTrue(any("linha 2 da âncora" in a and "U+000B" in a for a in avisos), avisos)
+        self.assertFalse(self.avisos(self.chaves.ancora, 4))  # contraprova: a âncora legítima não dá aviso
 
 
 @unittest.skipUnless(os.name == "nt", "dono, direitos e ligações do Windows")

@@ -87,9 +87,13 @@ SOFTWARE.
 ## everything-claude-code
 
 - Projeto: github.com/WorldFlowAI/everything-claude-code, fork de github.com/affaan-m/everything-claude-code
-- Commit analisado: `432485b` (23/01/2026); análise de 21/10/2026, implementada na 1.7.7
-- Licença: não confirmada — o README e o manifesto do plugin declaram MIT, mas o fork não tem arquivo de licença;
-  por isso nada foi copiado
+- Commit analisado: `432485b` (23/01/2026); análise de 21/10/2026, implementada na 1.7.7. Segunda leitura, do projeto
+  original `github.com/affaan-m/ECC`: commit `d2ef2680594f9a17526a6e1a2e18b3d242c5d17b` (06/11/2026); análise de
+  08/11/2026, usada na 1.7.12
+- Licença: não confirmada no fork do commit `432485b` — o README e o manifesto do plugin declaram MIT, mas o fork não
+  tem arquivo de licença; por isso nada foi copiado. No original (`d2ef268`), o `LICENSE` da raiz é MIT, lido na
+  análise de 08/11/2026 e visto pelo `gh api` em 11/11/2026 (há pastas com licença própria, como a de
+  `skills/osint-investigation`, CC-BY-SA-4.0); não conferido na web. Continua só ideia
 - Nomes no texto: everything-claude-code
 - Aproveitamento: ideia
 - O que foi aproveitado: ideias reescritas com palavras próprias — o inventário dos plugins do host por dentro, com
@@ -102,6 +106,11 @@ SOFTWARE.
   delegação de `references/capacidades/02-agentes-subagentes.md`).
 - Propostas aproveitadas: 1 (inventário dos plugins do host: hooks, MCP e skills de cada plugin), 3 (memória
   automática do host), 4 (avaliações repetidas: pass@k e pass^k) e 5 (passagem do trabalho delegado)
+- Aproveitado na 1.7.12, da análise de 08/11/2026 (numeração própria dela, diferente da lista acima): o contrato de
+  conclusão e o teto da delegação, reescritos com palavras próprias em `assets/templates/REVISAO-LOTE.md` e no item 8
+  do pacote de delegação de `references/capacidades/02-agentes-subagentes.md`, e a medição do gasto pelos
+  transcripts, que o degrau 0 da E3 estende em `scripts/medir_gasto.py`. Nenhum texto ou código copiado; nada do
+  projeto é instalado nem roda.
 
 ## ponytail
 
@@ -152,3 +161,45 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## openclaw
+
+- Projeto: github.com/openclaw/openclaw
+- Commit analisado: `61093f1d32cb0042c858796f87f86920f910bd6d` (08/11/2026); análise de 08/11/2026 (ideia P16-A),
+  desenhada para a 1.7.12 (E1)
+- Licença: MIT, visto pelo `gh api` em 11/11/2026; não conferido na web
+- Nomes no texto: openclaw
+- Aproveitamento: ideia
+- O que foi aproveitado: a ideia de uma lista do que, por si, não é achado de segurança e de um portão de aceite do
+  relato (caminho exato, versão ou commit, fronteira atravessada), lida no `SECURITY.md` pelo `gh api`, reescrita com
+  palavras próprias no §4.1 de `references/seguranca-isolamento.md` e no modelo e no conferidor da revisão de
+  segurança. Nenhum texto ou código copiado; nada do projeto é instalado nem roda.
+
+## learn-harness-engineering
+
+- Projeto: github.com/walkinglabs/learn-harness-engineering
+- Commit analisado: `a9342ff471f2c0e60be0c08b9f4a7c502df4e442` (22/10/2026); análise de 10/11/2026 (ideia P1-A),
+  implementada na 1.7.12 (E2)
+- Licença: MIT, visto pelo `gh api` em 11/11/2026; não conferido na web
+- Nomes no texto: learn-harness-engineering
+- Aproveitamento: ideia
+- O que foi aproveitado: a ideia da rubrica de avaliação, lida em `docs/en/resources/templates/evaluator-rubric.md`
+  pelo `gh api` e reescrita com palavras próprias (seis critérios, nota 0 a 2 com evidência e veredito por regra), em
+  `assets/templates/REVISAO-LOTE.md` e no item 8 do pacote de delegação de
+  `references/capacidades/02-agentes-subagentes.md`. Nenhum texto ou código copiado; nada do projeto é instalado nem
+  roda.
+
+## elephant-goldfish-model
+
+- Projeto: github.com/google/elephant-goldfish-model (sem endosso do autor)
+- Commit analisado: `67353fc4374383f69e61a6f375891e9797c82066` (10/11/2026); análise de 10/11/2026, ideias I1 a I3
+  implementadas na 1.7.12
+- Licença: Apache-2.0, visto pelo `gh api` em 11/11/2026 (sem arquivo NOTICE a repassar, pela análise); não conferido
+  na web
+- Nomes no texto: elephant-goldfish-model
+- Aproveitamento: ideia
+- O que foi aproveitado: três ideias, reescritas com palavras próprias, lidas só pelo `gh api` — a resposta do autor em
+  quatro categorias e a lista de assentados (I1, em `assets/templates/REVISAO-LOTE.md` e no item 8 do pacote de
+  delegação de `references/capacidades/02-agentes-subagentes.md`); o roteiro de divergência entre texto e código (I2,
+  `entrega/auditoria/ROTEIRO-DIVERGENCIA.md`, fora do pacote instalável); e o teste do leitor novo na folha do titular
+  (I3, §6 de `references/comunicacao-leigo.md`). Nenhum texto ou código copiado; nada do plugin é instalado nem roda.

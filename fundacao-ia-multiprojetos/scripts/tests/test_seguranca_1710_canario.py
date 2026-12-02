@@ -77,6 +77,7 @@ def relatorio_real(ensaio, *, forma="ext4", fs="ext4", sha_claude=SHA_CLAUDE, tr
            "claude": {"binario": "/home/ensaio/claude", "versao": "2.1.302", "sha256": sha_claude},
            "sandbox_ligado": True, "seccomp_presente": None, "perfil": {"gerado": True, "veredito": "passou"},
            "temp": {"base": "/tmp", "do_lancador": True}, "itens": itens_do_ensaio(ensaio, trocas),
+           "sonda": {"integra": True},
            "conclusao": {"forma": forma, "sistema_de_arquivos": fs, "confina_comandos": confina, "motivo": "ensaio"}}
     rel.update(mudancas)
     return rel

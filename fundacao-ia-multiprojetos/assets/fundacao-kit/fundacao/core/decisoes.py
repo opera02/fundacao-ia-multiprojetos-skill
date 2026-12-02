@@ -1,10 +1,10 @@
 r"""Decisões do titular assinadas: a barreira fora do alcance do executor (DECISAO-003 da fundação de referência).
 
-Aceite, pedido de correção e rejeição de uma entrega valem com a assinatura `ssh-keygen -Y` do titular, no
-namespace `fundacao-decisao`, conferida contra a âncora `allowed_signers` que só um administrador altera
-(`C:\ProgramData\FundacaoIA\confianca\allowed_signers` no Windows). A chave privada tem senha que só o titular
-sabe. O executor prepara a decisão — JSON canônico com o SHA-256 da entrega exata —, o titular lê e assina no
-PRÓPRIO terminal, e a conferência pode ser refeita por ele com o ssh-keygen do sistema, sem depender deste código.
+Aceite, pedido de correção e rejeição de uma entrega valem com a assinatura `ssh-keygen -Y` do titular, no namespace
+`fundacao-decisao`, conferida contra a âncora `allowed_signers` que só um administrador altera se o preparo a protegeu
+sem ligação no caminho (`C:\ProgramData\FundacaoIA\confianca\allowed_signers` no Windows). A chave privada tem senha que
+só o titular sabe. O executor prepara a decisão — JSON canônico com o SHA-256 da entrega exata —, o titular lê e assina
+no PRÓPRIO terminal, e ele pode refazer a conferência com o ssh-keygen do sistema, sem depender deste código.
 
 Conferência (`verificar_decisao`), sem alterar nada: decisão dentro de `decisoes/` do projeto, no esquema e na forma
 canônica; entrega dentro de `outputs/` com o mesmo SHA-256; assinatura no namespace da barreira, de uma chave da
@@ -18,7 +18,6 @@ então a prova independente é o titular repetir `ssh-keygen -Y verify` no próp
 from __future__ import annotations
 
 import base64
-import fnmatch
 import hashlib
 import json
 import os
@@ -64,8 +63,11 @@ ETAPA_ACEITE = "conferir-aceite"
 EVENTO_SEM_ASSINATURA = "decisao_registrada_sem_assinatura"
 DECISAO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_CHAVE_RE = re.compile(r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-[a-z0-9]+|sk-ssh-ed25519@openssh\.com"
-                       r"|sk-ecdsa-sha2-nistp256@openssh\.com)\s+([A-Za-z0-9+/=]+)")
+NOME_RE = re.compile(r"[A-Za-z0-9._@-]+")  # assinante: nome sem curinga nem aspas (HOST-1), como aberturas._PRINCIPAL
+_TIPO = r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-[a-z0-9]+|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)"
+_CHAVE_RE = re.compile(_TIPO + r"\s+([A-Za-z0-9+/=]+)")
+_OPCAO = r'(?:(?i:cert-authority)|(?i:namespaces|valid-after|valid-before)="[!#-\[\]-~]*")'  # sem aspas, \ ou espaço
+_LINHA_RE = re.compile(rf" *([!-~]+)(?: +({_OPCAO}(?:,{_OPCAO})*))? +({_TIPO} +([A-Za-z0-9+/]+={{0,2}}))(?: [ -~]*)?")
 
 
 class DecisaoInvalida(ValidationError, ValueError):
@@ -118,17 +120,19 @@ def impressao_digital(linha_chave: str) -> str | None:
 
 
 def ler_ancora(ancora) -> list[dict]:
-    """Linhas do `allowed_signers`: principais (primeiro campo, separados por vírgula), namespaces permitidos e a
-    impressão digital da chave. Comentários e linhas vazias ficam de fora."""
+    """Linhas do `allowed_signers` como o OpenSSH as separa (só no \\n; sai o CR antes dele): principais, namespaces e
+    impressão da chave, sem comentários e vazias. R2-ANCORA-1: fora de _LINHA_RE, a linha vem sem chave e `invalida`."""
     linhas = []
-    for bruta in Path(ancora).read_text(encoding="utf-8").splitlines():
-        if not bruta.strip() or bruta.lstrip().startswith("#"):
+    for n, bruta in enumerate(re.split(r"\r?\n", Path(ancora).read_bytes().decode("utf-8", "replace")), 1):
+        if not bruta.strip(" ") or bruta.lstrip(" ").startswith("#"):
             continue
-        principal = bruta.split()[0]
-        ns = re.search(r'namespaces="([^"]*)"', bruta)
-        linhas.append({"principal": principal, "principais": principal.split(","),
-                       "namespaces": ns.group(1).split(",") if ns else None,
-                       "impressao_digital": impressao_digital(bruta)})
+        m = None if (fora := re.search(r"[^ -~]", bruta)) else _LINHA_RE.fullmatch(bruta)  # a gramática do preparo
+        ns = re.search(r'(?i)namespaces="([^"]*)"', m.group(2) or "") if m else None
+        linhas.append({"principal": m.group(1), "principais": m.group(1).split(","), "impressao_digital":
+                       impressao_digital(m.group(3)), "namespaces": ns.group(1).split(",") if ns else None} if m else {
+                       "principal": None, "principais": [], "namespaces": None, "impressao_digital": None, "invalida":
+                       f"linha {n} da âncora " + (f"com o caractere U+{ord(fora[0]):04X} na coluna {fora.start() + 1}" if fora
+                       else "fora da forma do allowed_signers") + ": nenhuma assinatura vale até o preparo refazer a âncora"})
     return linhas
 
 
@@ -210,10 +214,11 @@ def verificar_assinatura(arquivo, ancora, identidade: str, dados: bytes | None =
     res.update(impressao_digital=campos["impressao_digital"], namespace=campos["namespace"])
     if campos["namespace"] != namespace:
         return {**res, "motivo": f"assinatura feita em outro namespace ({campos['namespace']}), não em {namespace}"}
-    donos = [linha for linha in ler_ancora(ancora) if linha["impressao_digital"] == campos["impressao_digital"]]
-    if not donos:
-        return {**res, "motivo": "assinatura de uma chave que não está na âncora"}
-    if not any(fnmatch.fnmatchcase(identidade, p) for linha in donos for p in linha["principais"]):
+    lidas = ler_ancora(ancora)  # R2-ANCORA-1: com uma linha `invalida` (o OpenSSH a lê do jeito dele), falha fechada
+    donos = [linha for linha in lidas if linha["impressao_digital"] == campos["impressao_digital"]]
+    if (ruim := next((li["invalida"] for li in lidas if "invalida" in li), None)) or not donos:
+        return {**res, "motivo": ruim or "assinatura de uma chave que não está na âncora"}
+    if not NOME_RE.fullmatch(identidade) or identidade not in {p for linha in donos for p in linha["principais"]}:
         return {**res, "motivo": f"o assinante da decisão ({identidade}) não é o dono da chave na âncora"}
     exe = ssh_keygen()
     with tempfile.TemporaryDirectory(prefix="fundacao-assinatura-") as pasta:
@@ -261,8 +266,7 @@ def verificar_decisao(arquivo, pasta_projeto, ancora, politica: dict | None = No
                                  "SHA-256"}
     res.update({k: d[k] for k in ("tipo", "decisao_id", "task_id", "assinante", "entrega")})
     # `anterior_sha256` ausente: decisão que não cita outra (a primeira da tarefa); `preparado_em` é só informativo.
-    res.update(preparado_em=d.get("preparado_em"), anterior_sha256=d.get("anterior_sha256"),
-               anterior_evento=d.get("anterior_evento"))
+    res.update({k: d.get(k) for k in ("preparado_em", "anterior_sha256", "anterior_evento")})
     if canonico(d) != bruto:
         return {**res, "motivo": "decisão fora da forma canônica"}
     if d["project_id"] != pasta.name:
@@ -316,27 +320,23 @@ def _dono_windows(caminho: Path) -> str | None:
 
 # Direitos pedidos a cada ponto do caminho da âncora (`_direitos_windows`): quem os tem consegue alterá-la, apagá-la ou
 # pôr outra no mesmo caminho — renomeando uma pasta (DELETE nela ou DELETE_CHILD na de cima) ou mudando permissões.
-_NO_ARQUIVO = (("WRITE_DAC", 0x00040000), ("WRITE_OWNER", 0x00080000), ("DELETE", 0x00010000),
-               ("GENERIC_WRITE", 0x40000000))
-_NA_PASTA_DA_ANCORA = (("WRITE_DAC", 0x00040000), ("WRITE_OWNER", 0x00080000), ("DELETE", 0x00010000),
-                       ("ADD_FILE", 0x0002), ("ADD_SUBDIRECTORY", 0x0004), ("DELETE_CHILD", 0x0040))
-_NAS_PASTAS_ACIMA = (("WRITE_DAC", 0x00040000), ("WRITE_OWNER", 0x00080000), ("DELETE", 0x00010000),
-                     ("DELETE_CHILD", 0x0040))
+_DIREITOS_DE_TROCA = (("WRITE_DAC", 0x00040000), ("WRITE_OWNER", 0x00080000), ("DELETE", 0x00010000))
+_NO_ARQUIVO = (*_DIREITOS_DE_TROCA, ("GENERIC_WRITE", 0x40000000))
+_NA_PASTA_DA_ANCORA = (*_DIREITOS_DE_TROCA, ("ADD_FILE", 0x0002), ("ADD_SUBDIRECTORY", 0x0004), ("DELETE_CHILD", 0x0040))
+_NAS_PASTAS_ACIMA = (*_DIREITOS_DE_TROCA, ("DELETE_CHILD", 0x0040))
 
 
 def _sondas_de_escrita(ancora: Path) -> tuple[bool, bool]:
     """(abre a âncora para escrita, cria arquivo na pasta dela), sem alterar nada: abrir para escrita sem escrever não
     muda o arquivo, e o arquivo-sonda criado ao lado é apagado na hora."""
     try:
-        with open(ancora, "r+b"):
-            pass
+        open(ancora, "r+b").close()
         abre = True
     except PermissionError:
         abre = False
     sonda = ancora.parent / f"sonda-executor-{uuid.uuid4().hex[:8]}.tmp"
     try:
-        fd = os.open(sonda, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        os.close(fd)
+        os.close(os.open(sonda, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
         os.remove(sonda)
         cria = True
     except PermissionError:
@@ -438,8 +438,7 @@ def _validar_politica(dados) -> None:
             raise DecisaoInvalida(f"tipo desconhecido na política de decisões {onde}", tipo=tipo)
         if not isinstance(regra, dict) or set(regra) != {"exige_assinatura"} or not isinstance(
                 regra["exige_assinatura"], bool):
-            raise DecisaoInvalida(f'regra da política de decisões: só {{"exige_assinatura": true|false}} {onde}',
-                                  tipo=tipo)
+            raise DecisaoInvalida(f'regra da política de decisões: só {{"exige_assinatura": true|false}} {onde}', tipo=tipo)
 
 
 def carregar_politica(raiz) -> dict:
@@ -541,8 +540,9 @@ def preparar_decisao(raiz, con, principal: Principal, *, projeto: str, tarefa: s
     avisos = []
     if ancora is None:
         avisos.append("âncora ausente nesta máquina: a assinatura só pode ser conferida depois que o titular a criar")
-    elif not any(fnmatch.fnmatchcase(principal.principal_id, p) for linha in ler_ancora(ancora)
-                 for p in linha["principais"]):
+    elif ruins := [li["invalida"] for li in ler_ancora(ancora) if "invalida" in li]:  # R2-ANCORA-1
+        avisos.append(f"a assinatura seria recusada: {ruins[0]}")
+    elif principal.principal_id not in {p for linha in ler_ancora(ancora) for p in linha["principais"]}:  # HOST-1
         avisos.append(f"a identidade {principal.principal_id} não está na âncora: a assinatura seria recusada")
     return {**out, "avisos": avisos} if avisos else out
 

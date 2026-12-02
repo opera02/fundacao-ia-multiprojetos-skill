@@ -294,14 +294,20 @@ perfil do WSL em três versões, perfis e hooks copiados à mão) e a 1.7.10 (pe
 projeto) [Decisão]. O que cada camada garante e até onde: `references/seguranca-isolamento.md` §5 e §8.
 
 **Honestidade (registre sempre):** com a raiz em `/mnt/<letra>` (o disco do Windows visto do Ubuntu), o sandbox do
-Claude Code não confinou os comandos nas sondas de 31/10/2026. Até o canário (passo 6) passar nessa forma de caminho,
+Claude Code não confinou os comandos nas sondas de 31/10/2026, e a bancada de 28/11/2026 (Claude Code 2.1.316, modelo
+roteirizado, sem login, em `drvfs:/mnt/e`) repetiu o limite: a gravação fora do projeto chegou ao disco
+(`escrita_fora_do_projeto` falhou, `confina_comandos` saiu `false`; esse ensaio não vale no portão). Até o canário
+(passo 6) passar nessa forma de caminho,
 o isolamento entre projetos no Ubuntu é lógico (perfil, hooks e porteiro), e nenhuma abertura vale sem a ficha
 assinada e o canário aprovado.
 
 **Forma fixa dos passos do titular** [Decisão; 1.7.10; revisão de segurança, CI-F1]: o titular copia cada comando dele
 do modelo da skill instalada (a pasta da skill no perfil dele), nunca da cópia que a sessão preencheu; recusa comando
 cujo programa fique dentro de `<raiz>/projects/`; e a sessão não muda estes passos. O cartão de parada só preenche os
-valores (raiz, projeto, identidade, pastas).
+valores (raiz, projeto, identidade, pastas). No Ubuntu, o comando começa pelo programa com o caminho inteiro
+(`/usr/bin/python3 -I -B`, `/usr/bin/bash`): pelo nome, o PATH do titular poderia achar um programa de mesmo nome numa
+pasta que uma sessão grava [Decisão; 1.7.12, achados CANARIO-2 e HOST-4 da revisão de segurança; risco deduzido, a
+escrita de uma sessão em `~/.local/bin` não foi medida]. No PowerShell do Windows, o comando fica como está.
 
 **Ordem** (cada passo confere antes o que já existe; repetir não duplica nada). Os passos 2 a 5 voltam a cada projeto
 novo; os passos 4 e 5, e o canário com o perfil novo, depois de cada atualização da fundação
@@ -310,10 +316,10 @@ novo; os passos 4 e 5, e o canário com o perfil novo, depois de cada atualizaç
    entrega ao titular um cartão de parada (`references/comunicacao-leigo.md`) com os comandos abaixo prontos, já com
    os caminhos da máquina. Nunca roda `wsl --shutdown` nem `--terminate`: fechar o Ubuntu é do titular, e com o
    Ubuntu ligado o executor para e pede.
-2. **Titular, uma vez por projeto vindo de outra pasta (fluxo B), no terminal dele** (`python` no Windows, `python3`
-   no Ubuntu): registra a origem.
+2. **Titular, uma vez por projeto vindo de outra pasta (fluxo B), no terminal dele** (`python` no Windows; no Ubuntu,
+   `/usr/bin/python3` no lugar de `python` no comando abaixo): registra a origem.
    ```
-   python <skill>/assets/host/preparo_host.py registrar-projeto --raiz "<raiz>" --projeto <projeto> --origem "<pasta da origem>"
+   python -I -B <skill>/assets/host/preparo_host.py registrar-projeto --raiz "<raiz>" --projeto <projeto> --origem "<pasta da origem>"
    ```
    Grava `registry/projetos-host.json` (`fundacao.projetos_host/1`), que só o titular grava: os perfis negam às sessões
    a escrita nele. Opcionais, repetíveis: `--somente-leitura "<pasta>"` (outra pasta que o projeto só lê) e
@@ -382,26 +388,38 @@ novo; os passos 4 e 5, e o canário com o perfil novo, depois de cada atualizaç
      Foundation, pin em `assets/host/windows/pins-python.json`), sem ligação no caminho e sem escrita para outras
      contas comuns. Recusado, o script para com código 2 sem executar nada [Decisão; auditoria Codex Security da 1.7.6,
      #3].
-   - Opcionais: `-NegarSkill nome1,nome2`, `-TrocarChave` (troca de chave, com cópia da âncora anterior), `-Simular` ou
-     `-WhatIf` (só mostram o plano) e `-SemUAC` (a âncora e a cópia protegida ficam pendentes). Aberto a partir do
-     PowerShell 7, o script descarta os caminhos de módulo do 7 [Decisão; 1.7.2].
+   - Opcionais: `-NegarSkill nome1,nome2`, `-TrocarChave` (troca de chave, ou troca da linha do titular que traga
+     opção além de `namespaces`, como `cert-authority` ou `valid-before`; a âncora anterior fica numa cópia),
+     `-Simular` ou `-WhatIf` (só mostram o plano) e `-SemUAC` (a âncora e a cópia protegida ficam pendentes). Aberto a
+     partir do PowerShell 7, o script descarta os caminhos de módulo do 7 [Decisão; 1.7.2].
 5. **Titular, no terminal do Ubuntu, como o seu usuário, sem `sudo` na frente** (o script pede o `sudo` sozinho, só no
    que exige administrador; rodado como root, recusa com código 2). Antes, feche as sessões do Ubuntu e, no
    PowerShell, rode `wsl --terminate <distribuição>`; depois abra um terminal novo do Ubuntu só para o preparo, para
    nenhuma sessão rodar durante ele (o espelho em `<raiz>/.claude/projetos/` é gravado como root):
    ```
-   bash "<skill vista do WSL>/assets/host/wsl/preparar-wsl.sh" --raiz "<raiz vista do WSL>" --projeto <projeto> --titular <id> --perfil-windows "/mnt/c/Users/<usuario>" --claude-versao <versão> --claude-sha256 <hash do manifesto assinado>
+   /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin /usr/bin/bash --noprofile --norc \
+     "<skill vista do WSL>/assets/host/wsl/preparar-wsl.sh" --raiz "<raiz vista do WSL>" --projeto <projeto> --titular <id> --perfil-windows "/mnt/c/Users/<usuario>" --claude-versao <versão> --claude-sha256 <hash do manifesto assinado>
    ```
+   É a forma que o lançador e o `preparar-projeto.ps1` mostram (`assets/host/preparo_host.py:4046`,
+   `assets/host/windows/preparar-projeto.ps1:412`): o `env -i` deixa o shell do titular de fora, e o script
+   para sozinho, sem fazer nada, se o terminal trouxer função exportada, `BASH_ENV`, `SHELLOPTS`, `BASHOPTS` ou `PS4`
+   (`assets/host/wsl/preparar-wsl.sh:68-73`).
    `--titular` é o mesmo `-Titular` do Windows; `--projeto` se repete, um por projeto; `--perfil-windows` é a pasta do
    Windows do titular, que o perfil do projeto nega (o script a deduz quando a skill está em
    `/mnt/c/Users/<usuario>/...`). Opcionais: `--seccomp-versao <versão>` (o filtro seccomp do sandbox, decisão do
    titular; sem ele, o relatório diz "sockets sem filtro"), `--canario <relatório>` (passo 6) e `--simular`.
-   - Na máquina ("igual" quando já feito): os pacotes que faltam (`bubblewrap`, `socat`, `python3-venv` e, sem o node,
-     `nodejs` e `npm`), o perfil do AppArmor do `bwrap` quando o Ubuntu restringe namespaces, um só bloco `[interop]`
+   - Na máquina ("igual" quando já feito): os pacotes que faltam (`bubblewrap`, `socat`, `python3-venv` e, sem `node` e
+     sem `npm`, `nodejs` e `npm`; com o `node` e sem o `npm`, não instala o `npm` e fica a pendência `npm`, código 3), o
+     perfil do AppArmor do `bwrap` quando o Ubuntu restringe namespaces, um só bloco `[interop]`
      desligado no `/etc/wsl.conf` (vale depois de reiniciar o Ubuntu: no PowerShell do Windows,
      `wsl --terminate <distribuição>`) e o Claude Code copiado para `~/.local/share/fundacao-ia/claude/<versão>/claude`,
      fora da limpeza automática de versões, e fixado pelo SHA-256 (sem o hash informado, o do binário atual, registrado
-     como não conferido). O lançador único da 1.7.9 (`~/abrir-fundacao.sh`) é aposentado.
+     como não conferido). O lançador único da 1.7.9 (`~/abrir-fundacao.sh`) é aposentado. O `corepack` não é instalado
+     (nada da fundação o usa): com o `npm` e sem o `corepack`, o preparo só avisa, com a versão e o comando
+     (`cd / && sudo npm install -g --ignore-scripts corepack@0.36.0`), e não muda o código de saída
+     (`assets/host/wsl/preparar-wsl.sh:102`, `:368-369`; a versão: `references/fontes-verificadas.md`, conferência da
+     leva C). Esse comando é o que o aviso do script mostra, ainda pelo nome do programa (`sudo npm`), fora da forma
+     fixa do início deste §Host.
    - Para cada projeto, com `sudo` (`assets/host/preparo_host.py instalar-projeto`): a área do titular, de dono root,
      `/etc/fundacao-ia/projetos/<projeto>/` (o perfil gerado do modelo `assets/host/wsl/settings.wsl.json`,
      `porteiro.json`, `mcp.json`, `aberturas.json`, `ficha/`, `plugins/` e `hashes.json`), as cópias conferidas da
@@ -413,13 +431,35 @@ novo; os passos 4 e 5, e o canário com o perfil novo, depois de cada atualizaç
      C6) e a ficha assinada da caixa de entrada. Sem o Claude Code no Ubuntu, para (código 3) e mostra o comando oficial
      de instalação. Projeto criado depois na raiz: o lançador dos outros recusa abrir até este passo rodar de novo.
 6. **Titular, no terminal do Ubuntu: o canário** (`scripts/ensaio_isolamento_wsl.py`; passo a passo no item C de
-   `assets/templates/CHECKLIST-PROJETO.md`). A IA não o roda. Depois do passo 5, que fixa o Claude Code, ele monta uma
-   fundação fictícia numa pasta nova do mesmo disco da raiz, fora dela, e abre sessões curtas do Claude Code, que
-   gastam a assinatura do titular: 12 com um barramento `/run/user/*/bus` no host, 11 sem. Vale só o relatório da forma
+   `assets/templates/CHECKLIST-PROJETO.md`). A IA não o roda. O titular roda o ensaio da cópia protegida da skill
+   (`/etc/fundacao-ia/skill/<versão>-<sha12>/`, de dono root), que o preparo do passo 5 grava, com o comando que o
+   próprio ensaio mostra, que começa por `/usr/bin/python3 -I -B`
+   (`scripts/ensaio_isolamento_wsl.py:208`, `:4302-4304`); uma cópia numa pasta que o titular grava (a da casa do
+   Ubuntu, a do disco do Windows) pode ser alterada por uma sessão, e a de dono root não (`:4294-4298`). O ensaio
+   recusa a cópia dentro de `<raiz>/projects/` e a que fica num disco do Windows visto do Ubuntu (enquanto o perfil liga
+   `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`) (`:4357-4367`). No
+   `rodar` de verdade (não no `--roteirizado`), recusa também qualquer outra cópia que o titular grava (o arquivo ou uma
+   pasta acima dele: a casa do Ubuntu, `/tmp`) e o `--preparo-host` nessas condições (`:4368-4381`, `:4524-4530`); o
+   `preparar` e o `rodar` recusam rodar como root, com `sudo` ou sem (`:4486-4487`, `:4514-4517`). É um aviso para a
+   cópia certa rodada no lugar errado, não uma barreira: a cópia de dono root não é trocada por uma sessão, mas roda com
+   o que a base do ensaio lhe entrega (uma pasta em `/mnt/<letra>`, que as sessões do Windows e um comando aprovado do
+   Ubuntu gravam), e o `rodar` confere só parte dela: antes das sessões e depois de cada uma, o executor de sondas e o
+   que as sessões carregam dela (o perfil, os hooks do perfil, o `mcp.json`, o plugin fictício, a pasta aninhada e a
+   configuração da pasta de trabalho); os canários, antes das sessões e depois da sessão que os lê
+   (`references/seguranca-isolamento.md` §8.4 e §8.5). Que uma sessão
+   grave na casa do Ubuntu (`~/.bashrc`, `~/.local/bin`) e troque o programa que o titular roda: não medido. Depois
+   do passo 5, que fixa o Claude Code, ele monta uma fundação fictícia numa pasta nova do mesmo disco da raiz, fora
+   dela, abre primeiro uma sessão só, de teste (o pré-voo: se ela não roda, o ensaio para com código 2 e não marca a
+   base) e abre sessões curtas do Claude Code, que gastam a assinatura do titular: 26 com um barramento
+   `/run/user/*/bus` no host (uma de pré-voo e 25 de medida) e 25 sem, mais até uma repetição por sessão em que o modelo
+   não pedir um comando (`--tentativas 1` desliga). Vale só o relatório da forma
    de caminho da raiz (`drvfs:/mnt/<letra>` para a raiz no disco do Windows; o de `ext4` só serve com a raiz no ext4),
-   com o mesmo Claude Code fixado (versão e SHA-256). Só com `conclusao.confina_comandos: true` (código 0), o titular o
-   instala rodando de novo o passo 5 com `--canario <relatório>` (só o relatório que o ensaio da skill instalada gravou
-   na casa dele, nunca um arquivo de `projects/`): o relatório vai para a área do titular, e só então a
+   com o mesmo Claude Code fixado (versão e SHA-256). Só com `conclusao.confina_comandos: true` (código 0) e, desde a
+   1.7.12, `sonda.integra: true` (o executor de sondas ficou o mesmo durante as sessões; é um campo do próprio
+   relatório, e o portão não compara o hash do executor: `assets/host/preparo_host.py:1165-1171`; relatório de ensaio
+   anterior à 1.7.12 não o traz e não aprova mais), o titular o
+   instala rodando de novo o passo 5 com `--canario <relatório>` (só o relatório que o ensaio da cópia protegida da skill
+   gravou na casa dele, nunca um arquivo de `projects/`): o relatório vai para a área do titular, e só então a
    ficha de aberturas de um projeto é aplicada. Com `false` ou `null` (1.7.10.1), o mesmo passo instala o relatório
    como revogação: as aberturas ficam fechadas, salvo no projeto em que o titular assinar o aceite de risco desse
    relatório ([correção 1.7.10.1](atualizacao-1.7.10.1.md)); o isolamento continua lógico, e o resultado vai para o
@@ -429,14 +469,28 @@ novo; os passos 4 e 5, e o canário com o perfil novo, depois de cada atualizaç
    deduzido das sondas, não medido).
    Refaça-o a cada perfil novo: o relatório instalado vale enquanto o Claude Code fixado e a forma de caminho forem os
    mesmos, sem conferir o perfil.
-7. **Titular, no terminal do Ubuntu, como o seu usuário (sem `sudo`):** `abrir-fundacao-<projeto>` abre a sessão do
-   projeto. O lançador confere pelo SHA-256 o que o preparo fixou. O que mudou desde então recusa: se a mudança foi do
-   titular (uma atualização da fundação ou um projeto novo, por exemplo), rode de novo o passo 5; se não foi, não abra
-   e avise o executor, como diz o lançador. Ele recusa também root, outro usuário, outra sessão do mesmo projeto, a
-   interoperabilidade com o Windows ligada e a trava de manutenção; inicia o porteiro e abre o Claude Code na pasta do
-   projeto. Na primeira sessão de cada projeto, o titular faz o `/login` (a configuração do Claude Code é por
-   projeto). Feche antes as sessões do Windows que operam a fundação: o banco não abre pelos dois lados
-   (`references/fluxo-c-operar.md`, "Projetos no Ubuntu").
+7. **Titular, no terminal do Ubuntu, como o seu usuário (sem `sudo`):** `/usr/local/bin/abrir-fundacao-<projeto>`
+   abre a sessão do projeto. O lançador confere pelo SHA-256 o que o preparo fixou. O que mudou desde então recusa: se
+   a mudança foi do titular (uma atualização da fundação ou um projeto novo, por exemplo), rode de novo o passo 5; se
+   não foi, não abra e avise o executor, como diz o lançador. Ele recusa também root, outro usuário, outra sessão do
+   mesmo projeto, a interoperabilidade com o Windows ligada e a trava de manutenção; desde a 1.7.12, também o lançador
+   que não é o do último preparo (`assets/host/preparo_host.py:4212-4220`) e o disco da raiz caído ou religado sem
+   reiniciar o Ubuntu: nesse caso ele não abre e manda fechar a janela, rodar `wsl --shutdown` no PowerShell do
+   Windows, ligar o disco de novo (de preferência direto numa porta USB, sem hub) e abrir de novo (`:4196-4201`;
+   `scripts/montagem_wsl.py:105-106`). Inicia o porteiro e abre o Claude Code na pasta do projeto. Na primeira sessão
+   de cada projeto, o titular faz o `/login` (a configuração do Claude Code é por projeto). Feche antes as sessões do
+   Windows que operam a fundação: o banco não abre pelos dois lados (`references/fluxo-c-operar.md`, "Projetos no
+   Ubuntu").
+   Ao abrir e ao sair, o lançador apaga na pasta do projeto os marcadores de 0 byte que o próprio Claude Code cria na
+   partida da sessão no modo de isolamento dos comandos (`package.json`, `package-lock.json`, `.npmrc`, os `.env*` e
+   outros: `assets/host/wsl/abrir-sessao.sh:81`, `:162`; lista em `assets/host/preparo_host.py:173-186`). Só apaga
+   arquivo de 0 byte, de um vínculo e sem ligação, e pasta que só tem pastas vazias; o que tem conteúdo fica, salvo os
+   nomes de shell e de git (`.bashrc`, `.bash_profile`, `.zshrc`, `.zprofile`, `.profile`, `.gitconfig`, `.gitmodules`,
+   `.ripgreprc`), o `.mcp.json` e o `CLAUDE.local.md`: com conteúdo, a sessão não abre, e o lançador diz como arquivar
+   (`:3960-3962`). O `.git` do projeto não está nas listas (`:3929-3982`). Sessão que morre sem o lançador terminar
+   deixa os marcadores até a abertura seguinte. Enquanto a sessão está aberta eles existem, e um projeto com Node pode
+   ser afetado por um `package.json` vazio na raiz (relato de um projeto real em 26/11/2026; não medido aqui). Causa e
+   data da leitura: `references/fontes-verificadas.md`, conferência da leva C.
 8. **Executor:** repete as simulações (tudo "igual", a âncora protegida e a impressão digital anotada pelo titular) e
    registra em `evidence/host/` os relatórios dos scripts do Windows, os SHA-256 e o que ficou pendente.
    Simulação nunca vale como execução real: sem a execução do titular, o passo fica pendente na RETOMADA e no checklist
@@ -447,9 +501,10 @@ incorreto (nada alterado; também sem `-Backups` nem `-SemBackups`, ou com `-Sem
 comando pronto) · 3 tudo feito menos a âncora
 ou a cópia protegida, que esperam o UAC (recusado, ou com `-SemUAC`). `preparar-projeto.ps1`: os mesmos, e 4 com o
 Ubuntu ligado (nada alterado). `preparar-wsl.sh`: 0 pronto ·
-1 parou (veja a linha `[erro]`) · 2 uso incorreto · 3 falta algo que só o titular faz (instalar o Claude Code, o `npm`
-ou o `corepack`). O hash oficial de cada versão do Claude Code está no manifesto assinado
-(`references/fontes-verificadas.md` §1).
+1 parou (veja a linha `[erro]`) · 2 uso incorreto · 3 falta algo que só o titular faz (por exemplo, instalar o Claude
+Code, ou o `npm` quando só o `node` está instalado); a falta do `corepack` é só aviso, com a versão
+(`assets/host/wsl/preparar-wsl.sh:59-60`, `:364-369`). O hash oficial de cada versão do Claude Code está no manifesto
+assinado (`references/fontes-verificadas.md` §1).
 
 ---
 
@@ -487,6 +542,8 @@ python -m fundacao eventos exportar --destino <raiz>/evidence/eventos.jsonl     
 python -m fundacao backup criar --destino <ref> --rotulo baseline-a05-001        # admin na fundação
 python -m fundacao backup situacao              # idade da última cópia; com mais de 7 dias, o comando da próxima (C9)
 python -m fundacao banco situacao               # a trava do banco (state/banco.trava), sem abrir o banco nem exigir identidade
+python -m fundacao manutencao situacao          # a trava de manutenção (state/manutencao.json): viva, velha ou indeterminada; só lê (1.7.12)
+python -m fundacao manutencao destravar --confirmar   # tira só a trava velha, e só a mesma que a situacao leu (1.7.12)
 python -m fundacao banco destravar --confirmar  # só o titular: tira o marcador velho do outro lado; recusa o vivo
 python -m fundacao abertura vigente --projeto <p> --json   # a ficha de aberturas em vigor, sem banco nem identidade
 python -m fundacao backup restaurar --origem <ref> --destino <nova-pasta> --retiradas <raiz>/state/retiradas.jsonl
@@ -504,6 +561,16 @@ python -B -m unittest discover -s tests            # suíte de conformidade
 # Windows: prefira raiz curta (ex.: D:/IA/fundacao). A pasta de trabalho de um processo não passa de
 # 260 caracteres mesmo com caminhos longos ligados; cópias de ensaio em pastas fundas podem falhar.
 ```
+
+Dentro da sessão de um projeto do Ubuntu, não rode a suíte da cópia do kit: o lançador põe no ambiente da sessão as
+variáveis `FUNDACAO_*` (a identidade e a pasta da fila do porteiro: `assets/host/wsl/abrir-sessao.sh:260`), e com a
+pasta da fila no ambiente o `python -m fundacao` vira pedido ao porteiro de verdade, em vez de rodar no próprio
+processo, quando o alvo é a raiz real ou não vem `--raiz` (`assets/fundacao-kit/fundacao/porteiro_cliente.py:3-5`,
+`:19-22`). Um relato de 26/11/2026 diz que uma suíte rodada na sessão foi ao porteiro de verdade em 24/11/2026; não
+medido aqui (os registros do porteiro daquele dia não foram lidos). Rode a suíte no terminal do titular, fora da
+sessão, ou na sessão da raiz, sem essas variáveis. Se tiver de rodar na sessão, abra o comando com `env` e um `-u` para
+cada nome `FUNDACAO_*` que `env` listar. Um guarda de código na suíte, que se recusa a rodar com a pasta da fila no
+ambiente, fica para a 1.7.13 (mexe no kit e muda o `kit_sha256`).
 
 Ferramenta própria que usa o kit direto (fora da CLI) abre o banco só se ele existir: `connect()` cria
 um banco vazio, e com `state/` mascarado (sandbox) ou perdido o resultado parece sucesso [Decisão;

@@ -5,7 +5,7 @@
 > no disco = não registra e devolve. Sem segredo, dado pessoal nem trecho de caso. Apague os campos que não usar.
 
 Papel e pedido (do pacote de delegação): | `run_id`: | Executor (agente, provedor e modelo lido do rastro):
-Início e fim: | Situação: entregue · entregue com pendência · bloqueado (motivo e condição para seguir)
+Início e fim: | Situação: entregue · entregue com pendência · bloqueado (motivo e condição para seguir) | Risco do lote (classe e o arquivo que a define, de `scripts/risco_do_lote.py`) e veredito de cada rodada:
 
 ## Arquivos tocados
 | Caminho real (relativo à raiz autorizada) | Ação (criado · alterado · apagado) | SHA-256 depois (ou "apagado") |

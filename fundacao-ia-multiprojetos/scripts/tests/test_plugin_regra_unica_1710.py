@@ -170,8 +170,9 @@ RECUSADOS_NOS_DOIS = {
     "demo-pasta-secrets": ({"skills/ola/secrets/nota.md": "x\n"}, "skills/ola/secrets"),
     "demo-browser-profile": ({"skills/ola/_browser_profile/x.md": "x\n"}, "skills/ola/_browser_profile"),
     # Revisão da integração, rodada 2: a menção para fora DENTRO de um trecho entre aspas (duplas, simples, cruzando
-    # linha ou fechado por um apóstrofo do texto), que o 2.1.302 lê pela segunda varredura (KIn), à parte da forma
-    # entre aspas; e o '..' no fim do especificador de allowed-tools, sem barra.
+    # linha ou fechado por um apóstrofo do texto), que o 2.1.302 lê pela segunda varredura (KIn, nome minificado do
+    # binário do Linux 2.1.302; o do Windows usa outros), à parte da forma entre aspas; e o '..' no fim do especificador
+    # de allowed-tools, sem barra.
     "demo-mencao-dentro-de-aspas": (
         {"commands/resumo.md": skill("description: X.", 'Leia @"guia.md @/etc/passwd " agora.\n')},
         "commands/resumo.md"),

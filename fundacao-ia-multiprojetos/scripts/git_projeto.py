@@ -27,7 +27,8 @@ do titular: "cada projeto tem seu próprio Git").
 - `conferir`: acusa cada chave da configuração (`.git/config` e `config.worktree`) que aponta para comando ou para
   fora (core.hooksPath fora de /dev/null, core.fsmonitor, core.sshCommand, core.editor e core.pager, filtros,
   diff.<x>.command e textconv, merge.<x>.driver, credential.helper, include e includeIf, url.<x>.insteadOf para
-  file/ext::, alias com ! ou com opção global do git como -c, lfs.extension.<x>.clean e smudge, ...) e os ganchos
+  file/ext::, alias com ! ou com opção global do git como -c ou com subcomando fora da lista de leitura, como
+  `rebase --exec` e `difftool --extcmd`, ou com `--output` (grava arquivo), lfs.extension.<x>.clean e smudge, ...) e os ganchos
   ativos em `.git/hooks`. Mostra só a chave e o motivo, nunca o valor (um credential.helper pode trazer senha). Código
   1 com achado. A regra é a mesma da cópia de segurança do kit (fundacao/core/config_git.py; teste de igualdade).
 - `pacote`: o pacote de um ramo, com o histórico inteiro, para o envio pelo porteiro (`git-enviar`, desenho §2); roda
@@ -230,6 +231,81 @@ def _local(valor: str) -> bool:
     return v.startswith(("ext::", "fd::", "file:", "/", "\\", ".", "~")) or bool(re.match(r"[a-z]:", v))
 
 
+# O alias, por lista de PERMITIDOS (1.7.12, B14; cópia de fundacao/core/config_git_alias.py, que o kit não importa daqui:
+# scripts/tests/test_regras_da_copia_iguais.py confere que dão o mesmo resultado). Só entra o alias cujo primeiro
+# subcomando só lê; `rebase --exec`, `difftool --extcmd`, `submodule foreach`, `bisect run`, `filter-branch` e o resto
+# ficam de fora. Ficam fora da lista também branch, tag, checkout, grep (-O abre um programa), reflog e whatchanged.
+LEITURA = frozenset({"status", "log", "diff", "show", "shortlog", "describe", "blame", "ls-files", "ls-tree",
+                     "rev-parse", "rev-list", "name-rev", "cat-file", "for-each-ref", "show-ref", "diff-tree"})
+# Opções que mandam o git rodar um programa ou GRAVAR um arquivo, mesmo num subcomando da lista. Levantamento da 1.7.12
+# (git 2.56.0.windows.2: `git <sub> -h` dos 16 e ensaio com o git real): a única opção que grava arquivo nos 16 é
+# --output (log, show, diff, diff-tree, rev-list, shortlog e blame; `--outp` e as outras abreviações o git recusa),
+# e com --format o conteúdo é livre: dá para reescrever o .git/config ou criar um gancho. --ext-diff, --textconv e
+# --show-signature só rodam programa que o config já traz (barrado à parte); as de programa do grep não estão na lista.
+# A regra vale para TODA palavra depois do subcomando, antes ou depois do `--` (rodada 3: no blame, `-- arquivo.txt
+# --output=x` ainda grava; não se tenta adivinhar onde cada subcomando para de ler opções). Formas curtas: nenhum dos
+# 16 tem (grep -O, rebase -x e difftool -x estão fora da lista; se a lista crescer, acrescente-as aqui).
+# --help (r3-r1-1): `<sub> --help` vira `git help <sub>`, que roda o visualizador do config (navegador, man,
+# man.<x>.cmd); --help-all só imprime o uso (ensaio com o git real). Recusa em qualquer posição, como as outras.
+OPCOES_QUE_RODAM = ("--exec", "--extcmd", "--open-files-in-pager", "--upload-pack", "--receive-pack", "--output",
+                    "--help")
+
+
+def _opcao_que_roda(palavra: str) -> bool:
+    """Uma das OPCOES_QUE_RODAM, inteira ou abreviada (qualquer começo dela, como o git aceita), com ou sem `=valor`
+    (o valor na palavra seguinte também conta: a palavra é a opção inteira), em qualquer caixa."""
+    nome = palavra.split("=", 1)[0].lower()
+    return len(nome) > 2 and nome.startswith("--") and any(o.startswith(nome) for o in OPCOES_QUE_RODAM)
+
+
+def _palavras(texto: str) -> list[str] | None:
+    """As palavras do alias como o split_cmdline do git: só espaço, tab, \\n e \\r separam (\\v e \\f não); aspas simples
+    ou duplas; a barra invertida tira o sentido do próximo caractere, menos dentro de aspas simples (lá é literal).
+    None com aspas abertas ou barra no fim (o git recusa o alias)."""
+    palavras, atual, aspa, barra = [], None, "", False
+    for c in texto:
+        if barra:
+            atual, barra = (atual or "") + c, False
+        elif c == "\\" and aspa != "'":
+            barra = True
+        elif aspa:
+            if c == aspa:
+                aspa = ""
+            else:
+                atual = (atual or "") + c
+        elif c in "\"'":
+            aspa, atual = c, atual or ""
+        elif c in " \t\n\r":
+            if atual is not None:
+                palavras.append(atual)
+            atual = None
+        else:
+            atual = (atual or "") + c
+    if aspa or barra:
+        return None
+    return palavras + ([] if atual is None else [atual])
+
+
+def motivo_do_alias(texto: str) -> str | None:
+    """Por que o alias (o valor, sem os espaços das pontas) roda programa ou não é de leitura; None se entra na cópia."""
+    if texto.startswith("!"):
+        return "alias com ! roda comando do shell"
+    if texto.lstrip("\"'\\").startswith("-"):  # o git trata -c, --exec-path... como no comando
+        return "alias com opção global do git (-c, --config-env, --exec-path) roda programa"
+    palavras = _palavras(texto)
+    if palavras is None:
+        return "alias com aspas abertas ou barra no fim: o git não o lê"
+    if not palavras:
+        return None
+    if palavras[0] not in LEITURA:
+        return "alias com subcomando fora da lista de leitura (rebase --exec, difftool --extcmd, submodule foreach, " \
+               "bisect run e outros rodam programa)"
+    if any(_opcao_que_roda(p) for p in palavras[1:]):  # em qualquer posição, antes ou depois do `--`
+        return "alias com opção que roda programa ou grava arquivo (--exec, --extcmd, --open-files-in-pager, --output, " \
+               "--help)"
+    return None
+
+
 def motivo_da_chave(chave: str, valor: str | None) -> str | None:
     """Por que a chave roda programa (ou aponta para fora); None se não roda."""
     secao, sub, nome = _partes(chave)
@@ -270,12 +346,13 @@ def motivo_da_chave(chave: str, valor: str | None) -> str | None:
         return "guitool.<x>.cmd roda comando"
     if secao == "pager" and texto.lower() not in FALSOS | {"true", "yes", "on", "1"}:
         return "pager.<comando> roda programa"
-    if secao == "alias" and texto.startswith("!"):
-        return "alias com ! roda comando do shell"
-    if secao == "alias" and texto.lstrip("\"'\\").startswith("-"):  # o git trata -c, --exec-path... como no comando
-        return "alias com opção global do git (-c, --config-env, --exec-path) roda programa"
+    if secao == "alias" and (motivo := motivo_do_alias(texto)):  # !, opção global e subcomando fora da lista de leitura
+        return motivo
     if secao in ("difftool", "mergetool", "browser", "man") and nome in ("cmd", "path"):
         return f"{secao}.<x>.{nome} roda programa"
+    if par in (("help", "htmlpath"), ("help", "browser"), ("man", "viewer")) or (
+            par == ("help", "format") and texto.lower() not in ("man", "info")):
+        return f"{secao}.{nome} escolhe o programa ou o endereço que o git help abre"
     if secao == "remote" and (nome in ("uploadpack", "receivepack", "vcs")
                               or (nome in ("url", "pushurl") and texto.lower().startswith(("ext::", "fd::")))):
         return f"remote.<x>.{nome} roda programa"

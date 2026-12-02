@@ -168,7 +168,8 @@ def skill_de_ensaio(base: Path, *, registro_porteiro: Path | None = None, regist
     skill = base / "skill-ensaio" / "fundacao-ia-multiprojetos"
     for rel in ("SKILL.md", "assets/host", "assets/hooks", "assets/fundacao-kit/fundacao", "scripts/regras_de_segredo.py",
                 "scripts/copia_segura.py", "scripts/gravacao_segura.py", "scripts/instrucoes_aninhadas.py",
-                "scripts/codigo_do_plano.py", "scripts/manifesto.py"):  # os três últimos: a conferência das aninhadas (A3)
+                "scripts/codigo_do_plano.py", "scripts/manifesto.py",  # os três últimos: a conferência das aninhadas (A3)
+                "scripts/montagem_wsl.py"):  # 1.7.12, L6: a abertura confere a montagem da raiz
         _copiar(SKILL / rel, skill / rel)
     for nome in TODOS_OS_HOOKS:
         alvo = skill / "assets" / "hooks" / nome
@@ -256,7 +257,7 @@ def relatorio_de_canario(m, raiz: Path, claude: Path, *, versao: str = "2.1.302"
                  "claude": {"binario": "/home/ensaio/claude", "versao": versao, "sha256": sha(claude)},
                  "sistema_de_arquivos": fs, "sandbox_ligado": True, "seccomp_presente": None,
                  "perfil": {"gerado": True, "veredito": "passou"}, "temp": {"base": "/tmp", "do_lancador": True},
-                 "itens": itens,
+                 "itens": itens, "sonda": {"integra": True},  # 1.7.12: o executor de sondas ficou o mesmo
                  "conclusao": {"forma": forma, "sistema_de_arquivos": fs, "confina_comandos": True, "motivo": "ensaio"}}
     relatorio.update(mudancas)
     return relatorio

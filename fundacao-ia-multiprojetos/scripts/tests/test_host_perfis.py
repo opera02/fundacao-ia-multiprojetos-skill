@@ -69,8 +69,9 @@ def ganchos(comando: str, pasta: str, sep: str, wsl: bool = False) -> dict:
             "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "regras_codigo.py"], "timeout": 3,
             "onFailure": "continue",
             "statusMessage": "regras_codigo: regras de código enxuto (só com o campo do projeto ligado)"}]})
+    # 1.7.12 (B24): os dois hooks do SubagentStart com prazo de 10 s (o disco /mnt/e é lento); o SessionStart fica em 3.
     regras_subagente = {"matcher": "*", "hooks": [{
-        "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "regras_codigo.py"], "timeout": 3,
+        "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "regras_codigo.py"], "timeout": 10,
         "onFailure": "continue",
         "statusMessage": "regras_codigo: regras de código enxuto para o subagente (só com o campo do projeto ligado)"}]}
     pre = [hook(comando, pasta + sep + "guarda_ferramentas.py", "guarda_ferramentas", "*",
@@ -89,7 +90,7 @@ def ganchos(comando: str, pasta: str, sep: str, wsl: bool = False) -> dict:
                                                                                            "guarda_leitura ")
         return {"SessionStart": inicio, "PreToolUse": pre}
     subagente = [{"matcher": "*", "hooks": [{  # 1.7.10.2: as regras da sessão para o subagente
-        "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "sinais_sessao.py"], "timeout": 3,
+        "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "sinais_sessao.py"], "timeout": 10,
         "onFailure": "block", "statusMessage": "sinais_sessao: as regras da sessão para o subagente"}]},
         regras_subagente]
     return {"SessionStart": inicio, "SubagentStart": subagente, "PreToolUse": pre}
@@ -290,6 +291,8 @@ class PerfilWsl(unittest.TestCase):
         nominais += [r for o in outros for r in (f"Read(//etc/fundacao-ia/projetos/{o}/**)",
                                                  f"Read(//usr/local/bin/abrir-fundacao-{o})",
                                                  f"Read(//usr/local/bin/fundacao-skill-{o})")]  # 1.7.11, S3
+        # 1.7.12 (canário de 10/11/2026): a pasta temporária de cada outro projeto também (regra Read e denyRead).
+        nominais += [f"Read(//tmp/fundacao-ia-{o}/**)" for o in outros]
         nominais += ["Read(//mnt/d/**)", f"Read(/{perfil_win}/**)", "Read(//mnt/wslg/**)"] + [f"Read(~/{r})" for r in (
             ".claude/projects/**", ".claude/history.jsonl", ".claude/file-history/**", ".claude/paste-cache/**",
             ".claude/session-env/**", ".claude/sessions/**", ".claude/shell-snapshots/**", ".claude/todos/**",
@@ -327,7 +330,7 @@ class PerfilWsl(unittest.TestCase):
                                   raiz + "/projects/lab-c", "/mnt/d/Origem Ç", "/mnt/c/ProgramData/FundacaoIA"],
                     "denyRead": ["~/.ssh", "~/.claude/.credentials.json", "~/.codex", perfil_win + "/.ssh",
                                  perfil_win + "/.claude/.credentials.json", perfil_win + "/.codex", "/tmp", "/run",
-                                 "/var/run", "/mnt/wsl", "/mnt/wslg"],
+                                 "/var/run", "/mnt/wsl", "/mnt/wslg"] + [f"/tmp/fundacao-ia-{o}" for o in outros],
                     "allowRead": [raiz + "/fundacao", "/mnt/c/ProgramData/FundacaoIA", "/mnt/d/Origem Ç",
                                   "/tmp/fundacao-ia-caso-real"]},
                 "network": {"allowedDomains": [], "strictAllowlist": True}},
@@ -462,16 +465,16 @@ class PerfilWslConferidoPeloModelo(unittest.TestCase):
                     self.assertTrue(self.m.conferir_perfil_wsl(self.alterado(mudanca), self.RAIZ))
 
     def test_regras_de_codigo_registradas_sem_bloquear_e_o_campo_fica_com_o_lancador(self):
-        """1.7.11 (ponytail, P7): o hook entra nos eventos SessionStart e SubagentStart com prazo de 3 s e sem bloquear;
-        o perfil (de dono root, igual para o projeto inteiro) não liga a regra: o campo vem do `projeto.json`, pelo
-        lançador."""
+        """1.7.11 (ponytail, P7): o hook entra nos eventos SessionStart e SubagentStart sem bloquear, com prazo de 3 s no
+        SessionStart e (1.7.12, B24) de 10 s no SubagentStart; o perfil (de dono root, igual para o projeto inteiro) não
+        liga a regra: o campo vem do `projeto.json`, pelo lançador."""
         grupos = [g for g in self.perfil["hooks"]["SessionStart"] + self.perfil["hooks"]["SubagentStart"]
                   if "regras_codigo.py" in json.dumps(g)]
         self.assertEqual([g["matcher"] for g in grupos], ["startup|resume|clear|compact", "*"])
-        for g in grupos:
+        for g, prazo in zip(grupos, (3, 10)):
             h = g["hooks"][0]
             self.assertEqual((h["command"], h["args"][:2], h["timeout"], h["onFailure"]),
-                             ("/usr/bin/python3", ["-I", "-B"], 3, "continue"))
+                             ("/usr/bin/python3", ["-I", "-B"], prazo, "continue"))
             self.assertEqual(h["args"][2], self.RAIZ + "/.claude/hooks/regras_codigo.py")
         self.assertNotIn("FUNDACAO_REGRAS_CODIGO", self.perfil["env"])
 

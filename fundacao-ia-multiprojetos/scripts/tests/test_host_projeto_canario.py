@@ -46,6 +46,7 @@ def relatorio(forma="ext4", fs="ext4", **mudancas) -> dict:
     base = {"schema_version": "fundacao.ensaio_isolamento/1", "data": "2026-10-31T12:00:00Z", "simulado": False,
             "forma": forma, "sistema_de_arquivos": fs, "claude": {"versao": "2.1.302", "sha256": SHA_CLAUDE},
             "sandbox_ligado": True, "perfil": {"gerado": True}, "temp": {"do_lancador": True}, "itens": itens,
+            "sonda": {"integra": True},  # 1.7.12: o ensaio grava se o executor de sondas ficou o mesmo
             "conclusao": {"forma": forma, "sistema_de_arquivos": fs, "confina_comandos": True, "motivo": "ensaio"}}
     base.update(mudancas)
     return base

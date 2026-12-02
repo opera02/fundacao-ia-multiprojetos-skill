@@ -183,7 +183,8 @@ class TestMencao(Plugin):
              "docs/${CLAUDE_PLUGIN_DATA}")
     # Revisão da integração, rodada 2 (alta): a menção para fora DENTRO de um trecho entre aspas (duplas ou simples,
     # cruzando linha, ou fechado por um apóstrofo do texto). A varredura de antes consumia o trecho inteiro e não olhava
-    # a '@' de dentro; o 2.1.302 a lê, pela segunda varredura (KIn), à parte da forma entre aspas.
+    # a '@' de dentro; o 2.1.302 a lê, pela segunda varredura (KIn, nome minificado do binário do Linux 2.1.302; o do
+    # Windows usa outros), à parte da forma entre aspas.
     ESCONDIDAS = ('Leia @"guia.md @/etc/passwd " agora.', "Leia @'guia.md @~/.ssh/id_ed25519 fim' agora.",
                   '@"guia.md\nDepois leia @/mnt/c/Users/<usuario>/notas.txt\n"',
                   "@'guia.md e @../outro/data/segredo.md. Don't stop.")
@@ -253,20 +254,20 @@ class TestMencao(Plugin):
 
 
 # Transcrição em Python das funções do Claude Code 2.1.302 que colhem as menções '@' de uma skill ou de um comando
-# (lidas no binário ~/.local/share/claude/versions/2.1.302 como texto, sem executar, em 01/11/2026), independente da
-# do kit: yJr roda a forma entre aspas duplas e, à parte, a KIn, e junta as duas; a KIn percorre cada trecho sem espaço
-# (`[^\s]+`), pega a primeira '@' do começo dele ou logo depois de um caractere de FAe e corta no fim os caracteres que
-# o J8t não aceita; o yJr descarta da KIn o que começa com aspa dupla e, da forma entre aspas, o que termina em
-# " (agent)". O \s é o do JavaScript, montado aqui pela definição da ECMAScript, à parte da lista do kit (WhiteSpace:
-# TAB, VT, FF, ZWNBSP e todo Zs; LineTerminator: LF, CR, LS e PS): com o U+FEFF, sem o FS, o GS, o RS, o US e o NEL,
-# que o \s do Python tem.
+# (lidas no binário do Linux ~/.local/share/claude/versions/2.1.302 como texto, sem executar, em 01/11/2026; os nomes
+# yJr, KIn, J8t e FAe são minificados desse binário, e o do Windows usa outros), independente da do kit: yJr roda a
+# forma entre aspas duplas e, à parte, a KIn, e junta as duas; a KIn percorre cada trecho sem espaço (`[^\s]+`), pega a
+# primeira '@' do começo dele ou logo depois de um caractere de FAe e corta no fim os caracteres que o J8t não aceita; o
+# yJr descarta da KIn o que começa com aspa dupla e, da forma entre aspas, o que termina em " (agent)". O \s é o do
+# JavaScript, montado aqui pela definição da ECMAScript, à parte da lista do kit (WhiteSpace: TAB, VT, FF, ZWNBSP e todo
+# Zs; LineTerminator: LF, CR, LS e PS): com o U+FEFF, sem o FS, o GS, o RS, o US e o NEL, que o \s do Python tem.
 ESPACO_JS = "".join(sorted({"\t", "\x0b", "\x0c", "\U0000feff", "\n", "\r", "\U00002028", "\U00002029"}
                            | {chr(c) for c in range(0x10000) if unicodedata.category(chr(c)) == "Zs"}))
 FAE = "\U00003002\U00003001\U0000ff1f\U0000ff01"
 
 
 def j8t(s: str, n: int) -> bool:
-    """J8t(e,n): o código do caractere n é [0-9A-Z_a-z]; fora do texto (NaN no JavaScript), falso."""
+    """J8t(e,n), do binário do Linux 2.1.302: o código do caractere n é [0-9A-Z_a-z]; fora do texto (NaN), falso."""
     r = ord(s[n]) if 0 <= n < len(s) else -1
     return 48 <= r <= 57 or 65 <= r <= 90 or r == 95 or 97 <= r <= 122
 
@@ -557,6 +558,40 @@ class TestLicencaDaRaiz(Plugin):
     def test_licenca_em_texto_passa(self):
         self.aceito({"LICENSE": "\U0000feffLicença fictícia.\r\nSegunda linha.\n",
                      "LICENSE.txt": "Texto MIT fictício.\n"})
+
+
+class TestMensagemDoControleEDaDirecao(unittest.TestCase):
+    """1.7.12, H04: a mensagem diz o que a regra recusa de verdade. "Caractere de controle ou de direção" podia ser lida
+    como se cobrisse também U+200E, U+200F e U+061C; a regra (_CONTROLE) recusa o controle e as marcas U+202A a U+202E e
+    U+2066 a U+2069 (e U+E0000 a U+E007F). O texto é o que muda: o critério da regra não (apertá-lo para U+200E, U+200F
+    e U+061C é decisão do coordenador, proposta da 1.7.12; se mudar, mude os casos de ACEITOS junto)."""
+    LISTA = ("U+202A a U+202E", "U+2066 a U+2069", "U+E0000 a U+E007F")  # rodada 2: as etiquetas também são recusadas
+    RECUSADOS = ("a\U0000202eb\n", "a\U0000202ab\n", "a\U00002066b\n", "a\U00002069b\n", "a\x1bb\n", "a\U000e0041b\n")
+    ACEITOS = ("a\U0000200eb\n", "a\U0000200fb\n", "a\U0000061cb\n")
+
+    def motivos(self, funcao, rel: str, texto: str) -> list[str]:
+        achados = []
+        funcao(rel, texto.encode("utf-8"), lambda campo, motivo, *_: achados.append(motivo))
+        return achados
+
+    def test_as_tres_mensagens_listam_as_marcas_de_direcao(self):
+        for nome, funcao, rel in (("Markdown", markdown._conteudo, "skills/ola/SKILL.md"),
+                                  ("licença", markdown.conferir_texto, "LICENSE"),
+                                  ("script", markdown.conferir_python, "skills/ola/scripts/x.py")):
+            for texto in self.RECUSADOS:
+                with self.subTest(nome=nome, texto=texto[:3]):
+                    (motivo,) = self.motivos(funcao, rel, texto)
+                    self.assertIn("controle", motivo)
+                    for faixa in self.LISTA:
+                        self.assertIn(faixa, motivo)
+
+    def test_o_criterio_da_regra_nao_mudou(self):
+        for nome, funcao, rel in (("Markdown", markdown._conteudo, "skills/ola/SKILL.md"),
+                                  ("licença", markdown.conferir_texto, "LICENSE"),
+                                  ("script", markdown.conferir_python, "skills/ola/scripts/x.py")):
+            for texto in self.ACEITOS:
+                with self.subTest(nome=nome, texto=texto[:3].encode("unicode_escape")):
+                    self.assertEqual(self.motivos(funcao, rel, texto), [])
 
 
 class TestBitDeExecucaoNoDrvfs(Plugin):
