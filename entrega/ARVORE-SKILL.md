@@ -1,6 +1,6 @@
 # Árvore da skill e finalidade de cada componente
 
-Raiz: `fundacao-ia-multiprojetos/` · 593 arquivos. Pastas com muitos arquivos de mesma natureza são descritas uma vez. `evals/` fica fora do pacote `.skill` (vai no pacote completo).
+Raiz: `fundacao-ia-multiprojetos/` · 594 arquivos. Pastas com muitos arquivos de mesma natureza são descritas uma vez. `evals/` fica fora do pacote `.skill` (vai no pacote completo).
 
 | Caminho | Finalidade |
 |---|---|
@@ -162,6 +162,7 @@ Raiz: `fundacao-ia-multiprojetos/` · 593 arquivos. Pastas com muitos arquivos d
 | `references/atualizacao-1.7.10.md` | Atualização para a 1.7.10 sem migração: compatibilidade, ordem com o preparo do host e o canário, o que o desfazer devolve e o que não volta, limites e o que fica para a 1.7.11. |
 | `references/atualizacao-1.7.11.1.md` | Correção 1.7.11.1 (kit 1.7.11 igual): o projeto com o inventário das instruções aninhadas parcial (Git próprio, node_modules, ligação ou teto) sai do preparo do Ubuntu sem a ferramenta Agent e abre com aviso; o que muda, a ordem dos preparos, o retorno e os limites. |
 | `references/atualizacao-1.7.11.md` | Atualização 1.7.11 para o titular: o que muda (kit 1.7.10 para 1.7.11), os quatro avisos, e os passos na ordem com o comando pronto: cópia protegida da ferramenta, preparo da máquina e do Ubuntu com o que baixa, canário novo, ficha nova do Criador, logins do navegador e do Codex, chave da cópia cifrada; retorno e limites. |
+| `references/atualizacao-1.7.12.1.md` | Correção 1.7.12.1 (kit 1.7.12 igual): a CI pública da 1.7.12 saiu vermelha por três causas em testes; o teste do roteiro de divergência passa a se pular onde entrega/auditoria não existe, a CI do Windows usa a pasta temporária em forma longa (contorno) e cada tarefa da CI ganha prazo de 120 minutos; o que muda, a ordem, o retorno e os limites. |
 | `references/atualizacao-1.7.12.md` | Atualização 1.7.12 para o titular: o que muda (canário que volta a medir e roda da cópia protegida, cópia e antivírus, revisão de segurança com pré-filtro, roteamento sem chamada real, preparo do host, âncora, alias do git, plugin), os quatro avisos, e os passos na ordem com Onde, O que esperar e Se falhar: preparo do Windows e do Ubuntu, canário pela cópia protegida no disco da raiz; o que esperar, decisões abertas, correções TT1 a TT3 ao texto da 1.7.11, limites e o que fica para a 1.7.13. |
 | `references/atualizacao-1.7.9.md` | Compatibilidade da migração 5, retorno por cópia anterior e adoção explícita do livro assinado. |
 | `references/autonomia-e-escalonamento.md` | Quando decidir sozinho, preparar e pedir decisão ou bloquear; formato de pergunta e de bloqueio. |

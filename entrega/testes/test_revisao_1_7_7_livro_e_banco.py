@@ -25,6 +25,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -325,9 +326,39 @@ class TestR177Val09SqlLimitadoNoVerificador(unittest.TestCase):
                             "INSERT INTO event (kind, payload_json) WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL "
                             "SELECT x + 1 FROM c WHERE x < 5000) SELECT 'teste', '{}' FROM c")
             self.assertNotIn("erro_banco", ve.banco(fund), "o banco legítimo não foi lido")
-            ve.banco_avaliado.LIMITE_S, ve.banco_avaliado.PASSOS = 0.0, 1  # limite já vencido na primeira conferência
+            # Limite já vencido (negativo), e não zero: com zero, a interrupção só vinha quando o relógio andasse, e o
+            # time.monotonic() do Python 3.12 no Windows anda em passos de cerca de 15,6 ms, às vezes mais. Quando as
+            # consultas terminavam antes do passo seguinte, o teste falhava (1 de 5 tarefas do Windows numa execução
+            # do ramo de teste da CI, em 02/12/2026). Com o limite negativo, a interrupção vem na abertura do banco.
+            ve.banco_avaliado.LIMITE_S, ve.banco_avaliado.PASSOS = -1.0, 1
             fatos = ve.banco(fund)
         self.assertIn("tempo limite", fatos.get("erro_banco", ""), fatos)
+
+    def test_limite_vencido_durante_a_leitura_interrompe_e_vira_fato(self):
+        ve = _modulo("ve_r177_09_leitura", VERIFICADOR)
+        with tempfile.TemporaryDirectory(prefix="r177-09-") as td:
+            fund = Path(td) / "fundacao"
+            _banco_plantado(fund / "state" / "state.sqlite", *TABELAS_DO_KIT, EVENTO,
+                            "INSERT INTO event (kind, payload_json) WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL "
+                            "SELECT x + 1 FROM c WHERE x < 5000) SELECT 'teste', '{}' FROM c")
+            # Relógio falso: parado dentro do limite enquanto o banco abre e as tabelas são conferidas, e além do
+            # limite quando a leitura das tabelas começa. A interrupção cai dentro da leitura, em qualquer sistema,
+            # sem depender do relógio da máquina (o teste acima só prova a interrupção na abertura do banco).
+            relogio = {"agora": 0.0}
+            ve.banco_avaliado.time = types.SimpleNamespace(monotonic=lambda: relogio["agora"])
+            ve.banco_avaliado.LIMITE_S, ve.banco_avaliado.PASSOS = 1.0, 1
+            leituras, ler = [], ve._ler_banco
+
+            def vencer_e_ler(con, fatos):
+                leituras.append(1)
+                relogio["agora"] = 2.0
+                return ler(con, fatos)
+
+            ve._ler_banco = vencer_e_ler
+            fatos = ve.banco(fund)
+        self.assertEqual(leituras, [1], "a leitura das tabelas não começou: a interrupção veio antes dela")
+        self.assertIn("tempo limite", fatos.get("erro_banco", ""), fatos)
+        self.assertNotIn("cadeia_eventos", fatos)
 
 
 if __name__ == "__main__":

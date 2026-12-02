@@ -128,6 +128,12 @@ deixa de causar isso, salvo pelos tetos da varredura: a `.git` lida conta nos 10
 (`scripts/instrucoes_aninhadas.py:97`, `:155-158`; veja "Inventário das skills e dos agentes aninhados", em "Projetos no
 Ubuntu").
 
+**Na 1.7.12.1** (skill nova, kit 1.7.12 igual): o `aplicar` só regenera as instruções da raiz. Muda um teste da skill,
+que passa a se pular onde não existe `entrega/auditoria/`, e a CI pública ganha o prazo de 120 minutos por tarefa; a
+do Windows ganha também um contorno para a pasta temporária com nome curto 8.3. A incoerência do kit que a CI revelou
+(avisos da cópia quando o destino vem por um apelido do caminho) fica para a próxima versão do kit. O titular não refaz
+nada se os preparos e o canário da 1.7.12 já foram feitos ([correção 1.7.12.1](atualizacao-1.7.12.1.md)).
+
 **Na 1.7.12, o `checar` e o `aplicar` mostram o tempo e vigiam o antivírus** [Decisão; 1.7.12; código em
 `scripts/atualizar_fundacao.py`, `scripts/vigia_antivirus.py` e `scripts/bloqueio_antivirus.py`; o que fazer com o
 antivírus está em C9, "Cópia e antivírus"]:

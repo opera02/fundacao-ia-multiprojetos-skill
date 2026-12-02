@@ -84,7 +84,8 @@ class TestFerramentasMcpSemAVariavel(unittest.TestCase):
         self.assertIn("nenhuma MCP vale", guarda)
 
 
-@unittest.skipUnless(ROTEIRO.parent.parent.is_dir(), "sem a pasta entrega/ (pacote instalado): o roteiro não vai nele")
+@unittest.skipUnless(ROTEIRO.parent.is_dir(),
+                     "sem entrega/auditoria/ (pacote instalado ou cópia pública): o roteiro não vai nela")
 class TestRoteiroDeDivergencia(unittest.TestCase):
     def setUp(self):
         self.assertTrue(ROTEIRO.is_file(), "a árvore de desenvolvimento tem de ter entrega/auditoria/ROTEIRO-DIVERGENCIA.md")

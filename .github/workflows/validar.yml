@@ -32,8 +32,10 @@ jobs:
     # continuam com ubuntu-latest (o test_ci_publica lê o valor da matriz e o nome dos trabalhos não muda); só a imagem do Linux é fixada no 24.04,
     # em que o 3.12.10 existe e para o qual o ajuste do AppArmor abaixo foi escrito.
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
-    # 1.7.10: o Windows já levava até 33 min de 45 e a versão acrescenta suítes; o liberar.py espera 75 min (ESPERA_CI).
-    timeout-minutes: 75
+    # 1.7.12.1: na 1.7.12 as tarefas do Windows levaram de 47 a 72 min e uma foi cancelada aos 75; o prazo sobe para
+    # 120. O liberar.py espera 4500 s por padrão (ESPERA_CI): a liberação passa --espera-ci acima de 7200 (segundos).
+    # Antes (1.7.10): o Windows já levava até 33 min de 45 e a versão acrescentava suítes.
+    timeout-minutes: 120
     env:
       PYTHONUTF8: "1"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -61,6 +63,50 @@ jobs:
           # A caixa dos testes, pela sentinela, que usa a mesma sondagem deles (--unshare-all e as montagens do plano)
           # e não uma caixa simples: falha aqui, cedo e com o motivo (revisão de segurança da 1.7.10, CI-F6).
           python -B -m unittest discover -s fundacao-ia-multiprojetos/scripts/tests -p test_sentinela_ci.py -v
+      # 1.7.12.1, contorno só do Windows, não correção: no executor hospedado a pasta temporária vem com o nome curto
+      # 8.3, e dois testes do kit (tests/test_backup_1712_nuvem.py) e o cenário CEN-12 (a suíte do kit numa instalação
+      # limpa) comparam esse caminho com o resolvido e falham. TEMP e TMP passam à forma longa da MESMA pasta para os
+      # passos seguintes; o kit não muda. Não troca a pasta por RUNNER_TEMP nem usa o bash (que converte caminhos);
+      # nunca falha, para não pular a suíte do kit, que não tem condição própria.
+      # Motivo e limites em fundacao-ia-multiprojetos/references/atualizacao-1.7.12.1.md.
+      - name: pasta temporária em forma longa (Windows; contorno da 1.7.12.1)
+        if: ${{ runner.os == 'Windows' }}
+        shell: python
+        run: |
+          import os, subprocess, sys, tempfile
+          gravado = False
+          try:
+              for nome in ("TMPDIR", "TEMP", "TMP"):
+                  print(f"{nome} antes: {os.environ.get(nome, '(ausente)')}")
+              atual = tempfile.gettempdir()
+              longa = os.path.realpath(atual)
+              prefixo = chr(92) * 2 + "?" + chr(92)
+              print(f"gettempdir antes: {atual}")
+              print(f"forma longa: {longa}")
+              if os.environ.get("TMPDIR"):
+                  motivo = "TMPDIR definido (o Python o lê antes de TEMP e TMP)"
+              elif longa.startswith(prefixo):
+                  motivo = "realpath devolveu o prefixo de caminho longo"
+              elif not (os.path.isdir(longa) and os.path.samefile(atual, longa)):
+                  motivo = "a forma longa não é a mesma pasta"
+              else:
+                  motivo = ""
+              if motivo:
+                  print(f"::warning::contorno da 1.7.12.1 não aplicado: {motivo}; TEMP e TMP ficam como estavam")
+                  sys.exit(0)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8", newline="\n") as arquivo:
+                  arquivo.write(f"TEMP={longa}\nTMP={longa}\n")
+              gravado = True
+              filho = subprocess.run([sys.executable, "-B", "-c", "import tempfile; print(tempfile.gettempdir())"],
+                                     env={**os.environ, "TEMP": longa, "TMP": longa}, capture_output=True, text=True)
+              print(f"gettempdir num processo novo com o contorno: {filho.stdout.strip() or filho.stderr.strip()}")
+              if atual == longa:
+                  print(f"::notice::contorno da 1.7.12.1: a pasta temporária já estava em forma longa: {longa}")
+              else:
+                  print(f"::notice::contorno da 1.7.12.1: TEMP e TMP de {atual} para {longa}")
+          except Exception as erro:
+              estado = "aplicado, mas a conferência falhou" if gravado else "não aplicado"
+              print(f"::warning::contorno da 1.7.12.1 {estado}: {type(erro).__name__}: {erro}")
       - name: suíte do kit
         working-directory: fundacao-ia-multiprojetos/assets/fundacao-kit
         run: python -B -m unittest discover -s tests
