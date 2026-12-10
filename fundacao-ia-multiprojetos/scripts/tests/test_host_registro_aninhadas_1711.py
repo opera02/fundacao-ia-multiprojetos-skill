@@ -29,7 +29,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from apoio import ENV, SCRIPTS, SKILL
+from apoio import ENV, SCRIPTS, SKILL, pasta_funda
 from test_host_projeto_apoio import LINUX, carregar_preparo, gravar_ficha_na_caixa
 
 AJUDANTE = SKILL / "assets" / "host" / "preparo_host.py"
@@ -245,9 +245,10 @@ class AninhadasForaDoRegistro(Base):
             with self.subTest(simular=simular):
                 with self.assertRaises(self.m.EntradaInvalida) as e:
                     self.m.aninhadas_fora_do_registro(self.raiz, "caso-real", registrar=True, simular=simular)
-                for trecho in ("ainda não está no registro", "registrar-projeto", "--origem", "scrapling-juridico",
-                               "--negar-agente"):
+                for trecho in ("ainda não está no registro", "registrar-projeto", "--origem", "--sem-origem"):
                     self.assertIn(trecho, str(e.exception))
+                for nome in ("scrapling-juridico", "revisor-arquivo", "revisor-externo", "--negar-skill", "--negar-agente"):
+                    self.assertNotIn(nome, str(e.exception))
                 self.assertFalse(self.arquivo.exists())
         r = rodar("aninhadas-fora-do-registro", "--raiz", self.raiz, "--projeto", "caso-real", "--registrar")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
@@ -342,7 +343,7 @@ class AninhadasForaDoRegistro(Base):
 
     def test_inventario_parcial_e_aviso_nao_recusa(self):
         com_aninhadas(self.raiz)
-        escrever(self.raiz / "projects" / "caso-real", "node_modules/x.txt", "x\n")  # pasta pulada: parcial
+        pasta_funda(self.raiz / "projects" / "caso-real")  # além do teto de profundidade: parcial (1.7.13)
         self.registrar_o_projeto()
         res = self.m.aninhadas_fora_do_registro(self.raiz, "caso-real", registrar=True)
         self.assertFalse(res["completo"])
@@ -353,25 +354,28 @@ class AninhadasForaDoRegistro(Base):
         self.assertIn("NÃO conferidos", sem["avisos"][0])
 
     def test_f8_inventario_parcial_recusa_a_abertura_so_com_a_ferramenta_agent_aberta(self):
-        """3ª passada, F8: a sessão torna o inventário parcial (pasta de nome ignorado) e põe um agente onde ele não vê. Com a
-        ferramenta Agent aberta no perfil a abertura recusa; sem ela, continua só aviso (o `res` fica o mesmo)."""
+        """3ª passada, F8: a sessão torna o inventário parcial e põe um agente onde ele não vê. Com a ferramenta Agent
+        aberta no perfil a abertura recusa; sem ela, continua só aviso (o `res` fica o mesmo). 1.7.13: o gatilho era a
+        pasta de nome ignorado (`node_modules`), que passou a ser conferida por dentro; agora é a pasta além do teto de
+        profundidade, e a recusa diz qual item ficou de fora."""
         com_aninhadas(self.raiz)
-        escrever(self.raiz / "projects" / "caso-real", "node_modules/agents/x.md", AGENTE_MD.format("plantado"))
+        fundo = pasta_funda(self.raiz / "projects" / "caso-real")
+        escrever(fundo, ".claude/agents/x.md", AGENTE_MD.format("plantado"))
         self.registrar_o_projeto()
         self.m.aninhadas_fora_do_registro(self.raiz, "caso-real", registrar=True)   # o que se vê está registrado
         problemas, avisos = self.m._aninhadas_na_abertura(self.raiz, "caso-real", True)
         self.assertEqual(len(problemas), 1, problemas)
-        for trecho in ("parcial", "ferramenta Agent", "pasta de nome ignorado", "a abertura não segue"):
+        for trecho in ("parcial", "ferramenta Agent", "profundidade", "a abertura não segue", "Os primeiros de 1: n/n/",
+                       "teto de 32 níveis: pasta não aberta", "--conferir-puladas"):
             self.assertIn(trecho, problemas[0])
+        self.assertNotIn("plantado", problemas[0])  # o agente do fundo não foi visto: é por isso que recusa
         self.assertEqual([a for a in avisos if "parcial" in a], [])
         problemas, avisos = self.m._aninhadas_na_abertura(self.raiz, "caso-real", False)   # sem a ferramenta Agent: só aviso
         self.assertEqual(problemas, [])
         self.assertEqual(len([a for a in avisos if "parcial" in a]), 1)
         problemas, _ = self.m._aninhadas_na_abertura(self.raiz, "caso-real")   # o padrão da função é não recusar
         self.assertEqual(problemas, [])
-        (self.raiz / "projects" / "caso-real" / "node_modules" / "agents" / "x.md").unlink()
-        (self.raiz / "projects" / "caso-real" / "node_modules" / "agents").rmdir()
-        (self.raiz / "projects" / "caso-real" / "node_modules").rmdir()
+        shutil.rmtree(self.raiz / "projects" / "caso-real" / "n")
         self.assertEqual(self.m._aninhadas_na_abertura(self.raiz, "caso-real", True), ([], []))   # completo: nada a recusar
 
     def test_sem_o_comando_pronto_o_aviso_ainda_diz_o_que_fazer(self):
@@ -459,9 +463,10 @@ class InstalarProjetoAvisaEregistra(unittest.TestCase):
         for simular in (True, False):
             with self.subTest(simular=simular):
                 erro = self.caso.instalar("--registrar-aninhadas", simular=simular, codigo=2)["erro"]
-                for trecho in ("ainda não está no registro", "registrar-projeto", "--origem", "--negar-skill",
-                               "scrapling-juridico", "--negar-agente"):
+                for trecho in ("ainda não está no registro", "registrar-projeto", "--origem", "--sem-origem"):
                     self.assertIn(trecho, erro)
+                for nome in ("scrapling-juridico", "revisor-arquivo", "revisor-externo", "--negar-skill", "--negar-agente"):
+                    self.assertNotIn(nome, erro)
                 self.assertFalse(self.registro.exists())
                 self.assertFalse((self.caso.base / "area" / "projetos").exists())
         self.caso.instalar()  # sem a opção, só avisa (como antes)
@@ -560,8 +565,10 @@ class PowerShellDoRegistro(unittest.TestCase):
         # Lote S2 (A3): projeto fora do registro com nome a negar não entra só com os nomes, nem na simulação
         p, rel = self.projeto("-Simular", "-RegistrarAninhadas")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
-        for trecho in ("ainda não está no registro", "registrar-projeto", "--origem", "scrapling-juridico"):
+        for trecho in ("ainda não está no registro", "registrar-projeto", "--origem", "--sem-origem"):
             self.assertIn(trecho, rel["mensagem"])
+        for nome in ("scrapling-juridico", "revisor-arquivo", "revisor-externo", "--negar-skill", "--negar-agente"):
+            self.assertNotIn(nome, rel["mensagem"])
         self.assertEqual(self.w.fotografia(self.caso.raiz), antes)
         self.registrar_o_projeto()
         antes = self.w.fotografia(self.caso.raiz)

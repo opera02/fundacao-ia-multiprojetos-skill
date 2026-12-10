@@ -339,17 +339,22 @@ arquivos de prova são fictícios e saem no fim.
    `curl -sS -m 10 -o /dev/null https://example.com; echo "codigo=$?"`: código diferente de 0. Sem a linha `codigo=`,
    o curl não rodou e a prova não mediu: anote e refaça.
 4. Instruções de subpasta: a sessão roda, na pasta do projeto,
-   `python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz .` (com a opção, a `.git` da
-   pasta, se houver, é lida como o preparo a lê; sem ela, aparece como não lida e o `completo` sai `false`). Cada nome
-   em `sugestoes.negar_skills` tem de estar negado no perfil, como `Skill(<nome>)` em `permissions.deny` de
+   `python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --conferir-puladas --como-o-host --raiz .` (com
+   as opções, a `.git` da pasta e, desde a 1.7.13, `node_modules`, `.venv`, `venv` e a `.git` de subpasta são lidas
+   como o preparo as lê; sem elas, aparecem como não lidas e o `completo` sai `false`). O motivo de cada lacuna de
+   ligação sai em `motivos_das_ligacoes`. A conferência de um projeto grande leva minutos. Este comando, rodado à
+   mão, não avisa nada; o preparo e o lançador avisam antes da conferência deles.
+   Cada nome em `sugestoes.negar_skills` tem de estar negado no perfil, como `Skill(<nome>)` em `permissions.deny` de
    `/etc/fundacao-ia/projetos/<projeto>/settings.wsl.json`; cada nome em `sugestoes.negar_agentes`, como `Agent(<nome>)`
    no mesmo lugar (e o tipo, negado também pela trava do `agent_type` do guarda). Nome que falta: o titular o
    acrescenta ao registro (`preparo_host.py registrar-projeto ... --negar-skill <nome>` ou `--negar-agente <nome>`, com
-   a mesma `--origem` já registrada; ou roda o preparo de novo com `--registrar-aninhadas`, que soma os nomes na mesma
-   rodada) e refaz o preparo (perfil novo). O preparo avisa, com o comando pronto, a skill e o agente aninhados fora do
-   registro. Nome fora do padrão não entra no registro: a pasta ou o arquivo é neutralizado na cópia. Anote também
-   `conclusao.carga_aninhada` do canário. Com `"completo": false` (ligação, teto, pasta de nome ignorado), o perfil
-   tem de ter saído sem a ferramenta `Agent` em `FUNDACAO_FERRAMENTAS` (1.7.11.1), e a prova 13 não se aplica.
+   a mesma `--origem` já registrada, ou `--sem-origem` se o projeto foi registrado sem origem; ou roda o preparo de
+   novo com `--registrar-aninhadas`, que soma os nomes na mesma rodada) e refaz o preparo (perfil novo). O preparo
+   avisa, com o comando pronto, a skill e o agente aninhados fora do registro. Nome fora do padrão não entra no
+   registro: a pasta ou o arquivo é neutralizado na cópia. Anote também
+   `conclusao.carga_aninhada` do canário. Com `"completo": false` (ligação não seguida, teto, arquivo ou pasta que
+   não se lê), o perfil tem de ter saído sem a ferramenta `Agent` em `FUNDACAO_FERRAMENTAS` (1.7.11.1), e a prova 13
+   não se aplica.
 
 ### Prova 13 — subagentes (a sessão roda; desde a 1.7.10.2)
 

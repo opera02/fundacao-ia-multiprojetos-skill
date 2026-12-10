@@ -159,6 +159,12 @@ trap 'exit 143' TERM
 VIGIADO=1
 
 # Conferência completa pelo ajudante da cópia conferida (como este usuário; nada de state/ além da trava de manutenção).
+# 1.7.13: ela entra nas pastas de ambiente do projeto (venv, .venv, node_modules e .git), confere as ligações do projeto
+# e, no disco do Windows, lê com várias linhas; num projeto grande isso leva alguns minutos. Medido em 09/12/2026 no
+# projeto em que a skill é desenvolvida: de 36 a 67 s com as linhas (419 s sem elas); o maior projeto em uso levou 7
+# minutos na pré-conferência, com a máquina ocupada (references/atualizacao-1.7.13.md, seção "O custo"). O aviso sai
+# antes, na saída de erro, para a tela não ficar parada sem dizer por quê.
+printf '%s\n' "Conferindo o projeto antes de abrir (com venv ou node_modules grandes, leva alguns minutos)..." >&2
 if ! saida=$("$PY" -I -B "$PREPARO" conferir-abertura --raiz "$RAIZ" --projeto "$PROJETO" --area "$AREA" --limpar --texto 2>&1); then
   printf '%s\n' "$saida" >&2
   nao_abre "a conferência acima recusou (nada foi aberto)."

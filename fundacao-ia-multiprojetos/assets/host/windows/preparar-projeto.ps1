@@ -36,12 +36,16 @@ fixos (DESENHO-1.7.10 §4; contratos do lote 2, §5 e §6). Nesta ordem:
     voltar, já está protegida); a do próprio projeto para o preparo dele (código 2, nada alterado), com a pasta na
     mensagem. Caminho só do Ubuntu (fora de /mnt/<x>) não cabe no perfil do Windows: aviso;
  3b. confere as skills e os agentes aninhados em projects\<projeto> (preparo_host.py aninhadas-fora-do-registro,
-    com os tetos do instrucoes_aninhadas.py) com as negações acumuladas do registro (lote A3, 1.7.11): cada nome que
-    falta sai nos avisos com o comando pronto do registrar-projeto; nome fora do padrão vai para a neutralização, com
-    o aviso; inventário parcial é aviso, não recusa. Com -RegistrarAninhadas, soma os nomes que faltam ao registro
-    na mesma rodada (o registro só cresce; na simulação só diz o que somaria) e o perfil já sai com eles; o projeto
-    que ainda não está no registro (sem origem) com nome a negar é recusado (código 2), com o comando pronto do
-    registrar-projeto --origem, como no instalar-projeto;
+    com as opções de opcoes_do_host: no Windows, só a leitura da .git da raiz e a conferência das pastas de ambiente,
+    com os tetos de 100 mil fora delas e 500 mil dentro, sem a regra de ligação do projeto nem linhas) com as negações
+    acumuladas do registro (lote A3, 1.7.11):
+    cada nome que falta sai nos avisos com o comando pronto do registrar-projeto; nome fora do padrão vai para a
+    neutralização, com o aviso; inventário parcial é aviso, não recusa: o preparo do Windows não confere ligação de
+    fora das pastas de ambiente e pode dizer parcial onde o preparo do Ubuntu aceita; quem decide a ferramenta Agent é o
+    preparo do Ubuntu. Com -RegistrarAninhadas, soma os nomes que faltam ao registro na mesma rodada (o registro só
+    cresce; na simulação só diz o que somaria) e o perfil já sai com eles; o projeto que ainda não está no registro
+    com nome a negar é recusado (código 2), com os dois comandos prontos do registrar-projeto (com --origem ou com
+    --sem-origem), como no instalar-projeto;
  4. roda o preparar-maquina.ps1 com -SomenteLeitura e com -Backups e -BackupsAusente (as pastas conferidas no passo
     1; ou com -SemBackups) e repassa -Simular, -SemUAC, -TrocarChave, -Python, -Chave, -Ancora e -Ferramentas (a cópia
     protegida da ferramenta do titular, que ele grava no mesmo UAC da âncora quando o Python é instalado para todos os
@@ -297,8 +301,10 @@ function Invoke-PrepararProjeto {
             $rel.aninhadas = $an
             foreach ($aviso in @($an.avisos)) { [void]$rel.avisos.Add([string]$aviso) }
         } catch { [void]$rel.avisos.Add('skills e agentes aninhados NÃO conferidos: resposta do ajudante fora da forma') }
-    } elseif ($RegistrarAninhadas -and (($rAn.Saida + $rAn.Erro) -match 'registrar-projeto')) {
-        # Lote S2 (A3): como o instalar-projeto, o projeto fora do registro com nome a negar não entra só com os nomes
+    } elseif ($RegistrarAninhadas -and (($rAn.Saida + $rAn.Erro) -match 'registrar-projeto|passaria do teto')) {
+        # Lote S2 (A3): como o instalar-projeto, o projeto fora do registro com nome a negar não entra só com os nomes.
+        # 1.7.13 (revisão de segurança, B2): a soma que deixaria o registro acima do teto de tamanho também para aqui,
+        # na simulação e na execução real (as palavras são as do RECUSA_DO_TETO do preparo_host.py)
         $motivo = ($rAn.Saida + $rAn.Erro).Trim()
         try { $motivo = [string]($rAn.Saida | Microsoft.PowerShell.Utility\ConvertFrom-Json).erro } catch { }
         return (Complete-Projeto $rel 2 ($motivo + ' (nada foi alterado)'))

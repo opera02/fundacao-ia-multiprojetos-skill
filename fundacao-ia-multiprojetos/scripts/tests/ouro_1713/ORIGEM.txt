@@ -1,0 +1,18 @@
+Ouro do teste de compatibilidade da 1.7.13: saídas de referência geradas do código já revisado, não
+escritas à mão. Os arquivos de ouro valem só para as árvores de arvores.py.
+cabeça de referência: 3e49dbb (3e49dbb267f5a766ab4c7bf24e7a6feb1afa7e05)
+sha256 do instrucoes_aninhadas.py da cabeça: 4c1acad2a2e510848e44459ac890caf7829a3da784843021afc74fd97ab3c6d0
+comando: gerar-ouro-1713.py --cabeca <pasta da cabeca>/fundacao-ia-multiprojetos/scripts --saida <árvore>/scripts/tests/ouro_1713
+rodar uma vez em cada sistema; --conferir remonta tudo e diz se o ouro bate
+
+[windows]
+sys.platform: win32
+python: 3.12.10
+data: 08/12/2026
+arquivos: clone.windows.json, host_do_windows.windows.json, linha_de_comando.windows.txt, portatil_conferir_puladas.windows.json, portatil_listar.windows.json
+
+[linux]
+sys.platform: linux
+python: 3.12.3
+data: 08/12/2026
+arquivos: clone.linux.json, com_ligacoes.linux.json, host_do_windows.linux.json, linha_de_comando.linux.txt, portatil_conferir_puladas.linux.json, portatil_listar.linux.json

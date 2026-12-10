@@ -181,7 +181,7 @@ no WSL2); ver `../seguranca-isolamento.md` §5 e `../fluxo-a-implantar.md` §Hos
 | `guarda_identidade.py` | PreToolUse `Bash\|PowerShell` | Ubuntu e Windows | troca de identidade; comando que cite outro projeto; comando recursivo conhecido (`rg`, `grep -r`, `find`, `ls -R`, `tree`, `du`, `cp -r`, `tar`, `zip`, `rsync`, `Get-ChildItem -Recurse` e afins) sobre `projects/`, a raiz ou acima; comando acima de 16 KiB |
 | `guarda_ferramentas.py` | PreToolUse `*` | só Ubuntu | só as ferramentas de `FUNDACAO_FERRAMENTAS`, a lista do `--tools`; desde a 1.7.11, também os agentes de arquivo, as skills e as ferramentas MCP que a ficha abriu, e as três travas do evento de subagente (abaixo) |
 | `guarda_rede.py` | PreToolUse `WebFetch\|WebSearch` | Ubuntu e Windows | WebFetch só para domínio da ficha; WebSearch só com a ficha |
-| `guarda_leitura.py` | PreToolUse `Read\|Grep\|Glob`, em grupo separado do de `mcp__.*` | Ubuntu e Windows | leitura de outro projeto e de `state/`; no Ubuntu, `/mnt/wslg/` e o filtro do Grep com barra invertida |
+| `guarda_leitura.py` | PreToolUse `Read\|Grep\|Glob`, em grupo separado do de `mcp__.*` | Ubuntu e Windows | leitura de outro projeto e de `state/`, julgando o caminho e o padrão como o programa os lê (1.7.13: brancos das pontas, `~nome`, padrão absoluto do Glob, padrão que o ripgrep não lê como positivo, `E:` sem barra também como a pasta atual da sessão no Windows; o estouro do orçamento de trabalho nega; alguns pedidos passam a ser negados); no Ubuntu, `/mnt/wslg/` e o filtro do Grep com barra invertida |
 | `sinais_sessao.py` | SessionStart `compact` e a linha de status | Ubuntu e Windows | lembra a retomada depois da compactação |
 | `regras_codigo.py` | SessionStart `startup\|resume\|clear\|compact` e SubagentStart (prazo de 3 s, sem bloquear) | só Ubuntu: o lançador o liga com o campo `regras_codigo` do projeto; no Windows nada liga o campo, então ele só é copiado para a raiz e não é registrado no perfil | entrega um texto fixo, o §1 de `references/codigo-enxuto.md`; sem o campo, não escreve nada. **Desligado por padrão**: a rodada P8 de 09/11/2026 mediu diff menor e nenhum ganho de tokens em tarefa pequena (`codigo-enxuto.md` §6) |
 | `aviso_copia.py` | SessionStart `startup\|resume` (prazo de 5 s, sem bloquear) | só Windows | lembra a cópia semanal |
@@ -320,7 +320,8 @@ os hashes — e confirmar que o host não a carrega mais. Só o passo 1 deixa a 
 **Skills aninhadas por projeto, com negações que acumulam** [Decisão; 1.7.10]. O nome de skill aninhada que um projeto
 traz (o `scripts/instrucoes_aninhadas.py listar` dá os nomes e as negações sugeridas, §6) vai para o
 `registry/projetos-host.json` (`aninhadas_negadas`), que só o titular grava
-(`assets/host/preparo_host.py registrar-projeto --negar-skill <nome>`; os perfis negam às sessões a escrita nele). O
+(`assets/host/preparo_host.py registrar-projeto --negar-skill <nome>`, com `--origem` ou, para o projeto sem pasta de
+origem, `--sem-origem`; os perfis negam às sessões a escrita nele). O
 preparo soma os nomes de todos os projetos e os nega por `Skill(<nome>)` no perfil do Windows e no de cada projeto do
 Ubuntu: o que um projeto trouxe aninhado fica negado também nos outros. Pela documentação (31/10/2026), desde a
 2.1.260 o nome sem qualificação também bloqueia a skill aninhada qualificada, e uma regra `allow` não abre exceção numa
@@ -619,4 +620,22 @@ quando o inventário fica parcial) [auditoria Codex Security da 1.7.6, #7]. Desd
 consegue examinar (`lstat` com erro) vai para `nao_lidos` e deixa o inventário parcial; só a que sumiu durante a
 varredura fica sem registro. Com `--ler-git-da-raiz`, a `.git` da raiz da pasta é lida pelo conteúdo, sob os mesmos
 tetos; a `.git` aninhada, `node_modules`, `.venv` e `venv` (fora de `.claude` e `.codex`) seguem pulados e vão para
-`nao_lidos` (`scripts/instrucoes_aninhadas.py:171-176`, `:180-188`, `:443`).
+`nao_lidos`. Desde a 1.7.13, com `--conferir-puladas` (é o que o preparo do host e a abertura pedem), essas pastas são
+percorridas por dentro, em qualquer nível, e as entradas contam em dois tetos (sem as opções do host, 500 mil dentro e
+100 mil fora; no Ubuntu, o preparo e a abertura pedem 2 milhões dentro e 1 milhão fora), e o resultado traz `conferidas`
+(quais pastas, quantas entradas e quantas ligações aceitas) e os padrões de `claudeMdExcludes` que o perfil do Ubuntu
+põe para excluir as instruções de dentro delas (medido só para o `CLAUDE.md`, com as fontes `local,project`); o agente
+de nome incerto conta como inventário parcial; a ligação de dentro delas deixa de ser lacuna, pela regra de antes,
+quando o alvo é da mesma pasta conferida ou, no Linux, um arquivo comum do sistema (a regra de lá examina o alvo, com
+`stat` e `realpath`, e o exame não lê o conteúdo dele; no Ubuntu, a ligação de dentro que ela não aceita é julgada
+também pela conferência seguinte); fora delas, no Ubuntu, o preparo e a abertura conferem a ligação sem atravessá-la,
+com `lstat`, `readlink` e a lista de nomes das pastas do próprio projeto no caminho (abertas por descritor), sem abrir
+o alvo e, numa pasta que não muda durante a varredura, sem abrir nem ler nada fora da pasta do projeto e do sistema
+(das pastas acima do projeto, e dos caminhos que só diferem delas, ou da própria pasta do projeto, pela forma do nome,
+caixa das letras ou variante Unicode equivalente, e que podem ser uma pasta irmã, só se olha, com `lstat`, que são
+pastas e quais são; o limite, quando a pasta muda durante a varredura, está na §6 de
+[segurança e isolamento](../seguranca-isolamento.md)): ela deixa de ser lacuna quando o alvo é arquivo comum do projeto,
+arquivo comum do sistema ou pasta do projeto fora de `data` que não é a própria pasta do projeto (a pasta de ambiente,
+ou dentro de uma, só quando o caminho da ligação passa por uma delas pelo nome exato), e segue lacuna, com o motivo
+dito, nos demais casos (`scripts/instrucoes_aninhadas.py`, funções `percorrer`, `ligacao_conferida` e `dispensa_exame`;
+[atualização 1.7.13](../atualizacao-1.7.13.md)).

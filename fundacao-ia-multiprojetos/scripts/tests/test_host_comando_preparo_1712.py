@@ -4,7 +4,8 @@
   como instalar outro (`--canario`), como a ferramenta do titular já diz.
 - F10a: o comando de registro do projeto (preparo e `importar.py`) abre com `python3 -I -B` (`python -I -B` no Windows).
 - L4: o inventário das aninhadas do preparo lê a `.git` da pasta do projeto: o projeto só com o Git próprio volta a ter o
-  inventário completo (e a ferramenta Agent); `node_modules`, `.venv`, `venv` e `.git` de subpasta seguem pulados.
+  inventário completo (e a ferramenta Agent). Na 1.7.12, `node_modules`, `.venv`, `venv` e `.git` de subpasta seguiam
+  pulados; desde a 1.7.13 o preparo os confere por dentro (os dois testes daqui que fixavam o pulo mudaram com ele).
 - HOST-2 (resíduo): a recusa do `aceitar-risco` diz o mesmo que a do preparo: só estes lugares são recusados, a casa
   não, e a defesa é conferir o SHA-256.
 
@@ -26,6 +27,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
+from apoio import pasta_funda
 from test_host_projeto_apoio import carregar_preparo
 from test_integ_fluxob_1710_importar import IMP
 
@@ -133,7 +135,7 @@ class SaidaDoLancadorComNomeRuim(Base):
                       "neutralizar": [ruim + "/.claude/skills/ok/SKILL.md", "pasta-boa/ação/SKILL.md"],
                       "itens": {"skills": [{"nome": "plug:x", "caminho": ruim + "/.claude/skills/plug:x/SKILL.md"}],
                                 "agents": []}}
-        dubles = {"instrucoes_aninhadas": types.SimpleNamespace(listar=lambda pasta, ler_git_da_raiz: inventario)}
+        dubles = {"instrucoes_aninhadas": types.SimpleNamespace(listar=lambda pasta, **kw: inventario)}
         with mock.patch.dict(self.m._SCRIPTS, dubles):
             res = self.m.aninhadas_fora_do_registro(raiz, PROJETO, registro={"projetos": {}})
         self.assertTrue(res["nao_registraveis"], res)
@@ -189,17 +191,30 @@ class InventarioComGitDaPasta(Base):
         self.assertTrue(res["completo"], res)
         self.assertEqual(res["agentes"], ["y"])
 
-    def test_node_modules_venv_e_git_de_subpasta_seguem_pulados(self):
-        for rel in ("node_modules/m/a.js", ".venv/b.py", "venv/c.py", "sub/.git/HEAD"):
+    def test_node_modules_venv_e_git_de_subpasta_sao_conferidos_desde_a_1713(self):
+        """Na 1.7.12 este teste fixava que elas seguiam puladas (inventário parcial). 1.7.13: o preparo as confere por
+        dentro, e o projeto com ambiente Python ou Node na pasta fica com o inventário completo (e com a Agent)."""
+        casos = {"node_modules/m/a.js": "node_modules", ".venv/b.py": ".venv", "venv/c.py": "venv",
+                 "sub/.git/HEAD": "sub/.git"}
+        for rel, pasta in casos.items():
             with self.subTest(rel=rel):
                 res = self.inventario(self.projeto_com(".git/HEAD", rel))
-                self.assertFalse(res["completo"], res)
-                self.assertIsNotNone(res["parcial"], res)
+                self.assertTrue(res["completo"], res)
+                self.assertIsNone(res["parcial"], res)
+                self.assertEqual(res["conferidas"]["pastas"], [".git", pasta])
+                self.assertEqual(res["lacunas"], [])
                 shutil.rmtree(self.base / "Fundacao")
 
-    def test_a_mensagem_do_parcial_cita_a_opcao_que_le_o_git(self):
-        res = self.inventario(self.projeto_com(".git/HEAD", "node_modules/m/a.js"))
-        self.assertIn("--ler-git-da-raiz", res["parcial"])
+    def test_a_mensagem_do_parcial_cita_a_opcao_e_os_primeiros_itens(self):
+        raiz = self.projeto_com(".git/HEAD", "node_modules/m/a.js")
+        pasta_funda(raiz / "projects" / PROJETO)  # o que ainda deixa parcial: além do teto de profundidade
+        res = self.inventario(raiz)
+        self.assertFalse(res["completo"], res)
+        self.assertIn("--conferir-puladas", res["parcial"])
+        self.assertNotIn("--ler-git-da-raiz", res["parcial"])
+        self.assertIn("Os primeiros de 1: n/n/", res["parcial"])
+        self.assertEqual(len(res["lacunas"]), 1)
+        self.assertIn("teto de 32 níveis: pasta não aberta", res["lacunas"][0])
 
 
 class RecusaDoAceiteDeRisco(unittest.TestCase):

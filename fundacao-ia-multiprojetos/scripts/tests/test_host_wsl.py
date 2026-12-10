@@ -295,6 +295,7 @@ class PrepararWslNoBash(unittest.TestCase):
         perfil nega) param o script (código 1) sem gravar o lançador."""
         hook = self.raiz / ".claude" / "hooks" / "guarda_identidade.py"
         regras = self.raiz / ".claude" / "hooks" / "regras_codigo.py"  # 1.7.11 (ponytail, P7): também fixado
+        modo = self.raiz / ".claude" / "hooks" / "modo_sem_perguntas.py"  # 1.7.13: também fixado
         kit = self.raiz / "fundacao" / "__init__.py"
         casos = {  # nome: (mudança, argumentos a mais, item com [erro], trecho da mensagem)
             "hook diferente do da skill": (lambda: hook.write_bytes(hook.read_bytes() + b"# alterado\n"), (),
@@ -302,11 +303,14 @@ class PrepararWslNoBash(unittest.TestCase):
             "hook das regras de código diferente do da skill": (
                 lambda: regras.write_bytes(regras.read_bytes() + b"# alterado\n"), (), "projeto caso-real",
                 "regras_codigo"),
+            "hook do modo sem perguntas diferente do da skill": (
+                lambda: modo.write_bytes(modo.read_bytes() + b"# alterado\n"), (), "projeto caso-real",
+                "modo_sem_perguntas"),
             "kit diferente do da skill": (lambda: kit.write_bytes(kit.read_bytes() + b"# alterado\n"), (),
                                           "projeto caso-real", "kit da raiz"),
             "sem a pasta do Windows": (lambda: None, ("--perfil-windows", ""), "perfil-windows", "--perfil-windows"),
         }
-        originais = {p: p.read_bytes() for p in (hook, regras, kit)}
+        originais = {p: p.read_bytes() for p in (hook, regras, modo, kit)}
         lancador = self.base / "bin" / "abrir-fundacao-caso-real"
         for nome, (mudanca, extra, item, trecho) in casos.items():
             with self.subTest(nome):

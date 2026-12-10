@@ -447,7 +447,7 @@ de cada P ou o número de céticos é verdadeiro: isso é do revisor e da confer
     titular com `-I -B -S`: a da cópia protegida do Windows, quando ela está instalada e conferida (com o Python que
     ela registra); senão, a da skill, que avisa na tela, e o motivo vai no relatório (§8.3). No fim, mostra o comando
     do Ubuntu que instala a área do projeto. Não há comando para tirar uma pasta do registro: o `registrar-projeto` só
-    acrescenta.
+    acrescenta, com `--origem` ou, para o projeto que nasceu na fundação, com `--sem-origem`.
   - `assets/host/wsl/preparar-wsl.sh` (terminal do Ubuntu, como o seu usuário, sem `sudo` na frente: o script pede o
     `sudo` só no que exige administrador): `bubblewrap` e `socat`, `python3-venv`, `npm` e `corepack` (a falta do
     `corepack` é só aviso, com a versão e o comando de instalar; desde a 1.7.12, `:368-369` do script), o perfil do
@@ -642,6 +642,39 @@ registro dentro da própria cópia não valem [revisão de segurança da 1.7.7, 
 fica como proposta. Quem verifica e restaura é decidido pela "fundação viva" da `--raiz`: a própria cópia (igual a
 `--origem`, dentro dela ou com o manifesto de uma cópia) não vale, mas outra pasta com um banco forjado ainda passa — a
 raiz é a que o lançador entrega, e a resposta a mostra resolvida em `autorizacao.raiz` [R177-KIT-02].
+O inventário das instruções aninhadas (`instrucoes_aninhadas.py`, que o preparo do Ubuntu e a abertura rodam) examina e
+lista cada pasta pelo caminho, e a conferência das ligações do projeto abre por descritor as pastas do próprio projeto
+depois de tirar a identidade delas pelo caminho; como a do `instalar_kit.py`, a conferência é **consultiva**: quem
+puder escrever na pasta do projeto ao mesmo tempo (outra sessão do mesmo projeto, código que ela rode ou um processo que
+ela tenha deixado rodando) e trocar uma pasta do projeto por uma ligação para fora durante a varredura pode fazer (1) a
+varredura listar a pasta de fora (nomes de lá, de arquivos de instrução e também de pastas, ligações e entradas que
+não se leem, podem entrar em qualquer lista do resultado; com as opções de antes do inventário, arquivos de instrução
+de lá podem ser abertos e recusados, sem leitura; o nome da pasta de cada skill e o nome do arquivo de cada agente
+achados lá, tirados do caminho, entram nas negações do resultado e, com `--registrar-aninhadas`, no registro de
+negações, que soma sem olhar se o inventário saiu completo; o inventário sai parcial ou COMPLETO, e completo pode não
+ter visto uma instrução da pasta do projeto que foi trocada, sem dizê-lo), (2) a leitura abrir todo arquivo cujo
+caminho o inventário classifica (instruções, `SKILL.md`, agentes, comandos e regras, `settings*.json` sob `.claude`,
+`.mcp.json` e o que há sob `.codex`) e ler um de fora (a soma SHA-256 dele entra no inventário e, nos de skill e de
+agente, o `name` do cabeçalho, no lugar dos do arquivo do projeto, cujo `name` então não vai às negações; o inventário
+pode sair completo, sem lacuna nem aviso; com `--registrar-aninhadas`, o nome de fora vai ao registro de negações; a
+leitura de fora foi reproduzida numa corrida de verdade, com as opções do host) e (3) a conferência das ligações
+listar uma pasta de fora e examinar nela o nome procurado (a ligação pode ser aceita ou recusada pelo que há lá, o que
+decide a ferramenta `Agent`, com a grafia de lá no alvo da ligação aceita, e o inventário pode sair completo com ela
+aceita). Do conteúdo de fora, só a soma e o `name`; o resto são nomes e o que cada um é (se existe, se é arquivo ou
+pasta). No preparo do Ubuntu (`instalar-projeto`, chamado com `sudo`), quem roda o inventário é o root, e o alcance é o
+do root; a conferência da abertura roda como o usuário do titular, e o alcance dela é o do usuário. (1), na varredura
+principal, e (2) já valiam na 1.7.12.1 (as linhas de leitura da 1.7.13 repetem o (1)); (3) é da 1.7.13. Tudo o que as
+referências dizem sobre ligação no inventário vale para a pasta que não muda durante a varredura. Como o inventário
+pode sair completo sem ter visto uma instrução do projeto, o preparo com outra sessão escrevendo na pasta é um risco
+para a decisão da ferramenta `Agent`: rode o preparo sem outra sessão do projeto aberta (a ordem da atualização manda
+fechar todas) e sem nenhum processo delas rodando (não foi medido se um processo deixado por uma sessão sobrevive ao
+fim dela). A conferência da abertura roda com outras sessões abertas e, contra essa troca, é guarda-corpo, não
+barreira. Com a raiz num disco do Windows (`/mnt/<letra>`), o isolamento entre projetos já é só lógico e o limite
+acima já declara um caminho pior (o preparo como root roda a partir de uma pasta que a conta grava); se o sandbox
+confinar os comandos da sessão à pasta do projeto (o objetivo declarado, ainda não provado) e a cópia da skill de
+que o preparo roda ficar fora do alcance dela, este passa a ser o caminho que sobra da sessão até uma leitura feita
+como root. Fica para a próxima versão descer pelas pastas e abri-las por descritor [revisão de segurança da 1.7.13,
+segunda rodada].
 
 ## 7. Catálogo de provas negativas (use marcadores-canário fictícios)
 | Prova | Onde | Resultado esperado |
@@ -782,7 +815,21 @@ assinado (§8.4), que não muda nada do que está acima.
     `\\?\UNC\...`, `\\?\Volume{...}`, `\??\Volume{...}`, `\??\GLOBALROOT\...`, `\\wsl.localhost\...`), também quando
     é a pasta atual da sessão: use o caminho pela unidade (`E:\...`). No Ubuntu, nega `/mnt/wslg/` (outro caminho
     para o disco da distribuição inteiro) e o filtro `glob` do Grep com barra invertida, que o ripgrep lê como escape;
-    no Windows, escreva o filtro com `/` [revisão de segurança, HOOK-F7 e HOOK-F8].
+    no Windows, escreva o filtro com `/` [revisão de segurança, HOOK-F7 e HOOK-F8]. Desde a 1.7.13, o guarda julga
+    também o caminho e o padrão como o programa os lê: o caminho sem os brancos das pontas, o `~nome` como nome
+    relativo, o padrão absoluto do Glob (o trecho sem curinga é a pasta), o padrão que o ripgrep não lê como positivo
+    (começa com `!` ou `#`, ou fica vazio) como "tudo", o filtro com barra também a partir da pasta da sessão, no
+    Windows o caminho que é só a letra da unidade (`E:`, sem barra) também como a pasta atual da sessão, que é onde o
+    programa o resolve, e, fora do Windows, a barra invertida antes de `..`. O estouro do orçamento de trabalho do
+    guarda, em qualquer ponto da decisão, passa a negar: a raiz e a pasta da busca nunca ficam só com a forma escrita
+    (antes, com a raiz configurada por uma ligação ou junção, uma busca na pasta real de `state/` ou de outro projeto,
+    montada para gastar o orçamento, passava; e o guarda lia `E:` só como a raiz da unidade, quando o programa o
+    resolve para a pasta atual; os dois defeitos já existiam na 1.7.12.1). É mudança intencional: alguns pedidos passam
+    a ser negados (por exemplo, o Glob de caminho absoluto sem curinga numa pasta que contém pasta protegida, como a
+    raiz da fundação (`<raiz>/AGENTS.md`): para um arquivo certo, use Read). Limite aceito, declarado no guarda:
+    `projects/<projeto da sessão><branco>`, nome que a fundação não cria, é lido como o do próprio projeto (como já
+    ocorria com ponto e espaço); o guarda não percorre a árvore (a ligação abaixo da pasta buscada e o vínculo físico
+    passam) ([atualização 1.7.13](atualizacao-1.7.13.md)).
   - `guarda_identidade.py` (PreToolUse `Bash|PowerShell`): além da troca de identidade (§2), nega o comando que cite
     `projects/<outro>/` em qualquer ponto, inclusive dentro de outro comando (`bash -c`, `python -c`), e o `..` que
     caia em outro projeto; com a pasta atual em `<raiz>/projects/` ou dentro de outro projeto, nega todo comando, salvo
@@ -1158,15 +1205,97 @@ com ela). Sem o canário aprovado, a ficha
   não liga (§5, lançador). O Shift+Tab na sessão interativa não foi medido. Se o modo ligar, a sessão não mostra o
   comando antes de rodar; as regras de negação valem em todos os modos (documentação de 08/11/2026), e os hooks e o
   sandbox continuam onde barram. Com a variável, o sandbox deixa graváveis pastas inteiras (§5, perfil do projeto).
+  **1.7.13** [medido em 03/12/2026, Claude Code 2.1.316, casa fictícia, modelo roteirizado, sem login; o modo foi
+  ligado por um hook de bancada, não pelo Shift+Tab do titular, que segue sem medida]: com o modo ligado, o Claude Code
+  continuava perguntando pelos comandos do Bash que leem fora da pasta de trabalho, porque a pergunta de
+  `permissions.blockReadsOutsideWorkingDirectories` é uma das que o modo não dispensa (classe `outsideReadsBlocked`,
+  `bypassImmune`, lida no programa). O hook `assets/hooks/modo_sem_perguntas.py`, registrado só no perfil de projeto
+  do Ubuntu (evento `PermissionRequest`, só o Bash, falha que não bloqueia), responde "pode" a essa pergunta quando o
+  modo está ligado, o Claude Code é de versão medida (hoje a 2.1.316), a sessão não é `--restricted`, o pedido não é
+  para sair do sandbox nem em segundo plano e o comando é simples e não cita `rm` nem `rmdir`; nunca nega nem muda
+  regra, modo ou entrada, e no modo normal nada muda. O hook não sabe qual pergunta chegou: o Claude Code não a
+  entrega, e as sugestões do pedido não separam uma da outra (medido: a da leitura fora chega com a sugestão de
+  `Read`, com a lista vazia e sem a chave; a do apagar perigoso, com a lista vazia e sem a chave; a de uma regra
+  `ask`, sem a chave). A decisão é só pelo texto do comando. Por isso o preparo recusa o perfil com
+  `permissions.ask` (medido num perfil de bancada: com o modo ligado, o comando de uma regra `ask` rodou com a
+  resposta do hook), com `permissions.defaultMode` e com outro hook nesse evento, e avisa quando o Claude Code fixado
+  não é de versão medida (aí o modo volta a perguntar). Limites: não é filtro de comando destrutivo (na bancada,
+  `find <pasta que não existe> -delete` foi aprovado, e o próprio modo rodou sem pergunta `rmdir`, `rm -f` de um
+  arquivo e `X=rm; $X -rf ...`; só `rm -rf` de pasta no topo de um disco, também dentro de `bash -c`, e
+  `... | xargs rm -rf` pediram aprovação); a lista do que o hook não aprova olha o texto palavra por palavra, e o
+  comando que roda outro por dentro sem a palavra escrita por extenso passa (atrás de `command`, `env`, `timeout` ou
+  `find -exec`, com o nome montado por variável, ou com um shell lendo a entrada ou um arquivo: 15 formas fixadas no
+  teste do hook); com a raiz em `/mnt/<letra>` o sandbox não confinou os comandos (medido na bancada da 1.7.13: na
+  sessão final, a gravação na raiz da fundação fictícia, fora da pasta do projeto, rodou na forma direta, aprovada
+  pelo hook, e entre parênteses, pelo próprio modo, e os dois arquivos estavam no disco na listagem feita depois,
+  pelo Windows, sem arquivo de controle; numa sessão da revisão de segurança, conferida de fora pelo roteiro, com
+  arquivo de controle, cinco gravações na raiz chegaram ao disco, pelo redirecionamento e por dentro de um programa,
+  quatro pelo próprio modo, na forma direta e entre parênteses, e uma aprovada pelo hook, que respondia à pergunta
+  da leitura de `/etc`, com a montagem da raiz aparecendo ao comando como só de leitura, `ro`; o que o perfil não
+  nega pelo nome na raiz, nessas medidas arquivos soltos dela, fica ao alcance dos comandos de qualquer projeto, e
+  `<raiz>/.claude` e `<raiz>/registry`, negados pelo nome, não foram gravados nelas), e o que separa os projetos
+  nesse modo são as regras de negação e os guardas, que leem o texto do comando e não veem o caminho montado em tempo
+  de execução (medido na revisão de segurança da 1.7.13, base fictícia em `/mnt/e`: com o caminho montado assim, a
+  pasta de outro projeto e a de estado apareceram vazias para o comando, e o que ele gravou nelas não chegou ao
+  disco, na forma direta e entre parênteses; repetido em duas sessões seguidas: na primeira, com o hash do hook final
+  registrado, a conferência de fora, guardada em arquivo, não achou nenhum dos quatro arquivos gravados; na segunda,
+  o comando enxergava uma pasta em memória, `tmpfs`, montada por cima de cada uma; é o que o sandbox do Claude Code
+  2.1.316 fez nessa base, com o perfil do preparo e o gancho de bancada, e não é promessa); "a forma entre parênteses já
+  rodava sem pergunta" foi medido com a raiz em `/mnt/<letra>`, sem login e com o sandbox ligado, e depende do estado
+  do Claude Code (o controle é `(cat /etc/hostname)` com o modo ligado: tem de rodar sem pergunta); a pergunta "the
+  permission check did not finish" chega sem marca e é aprovada se o comando for simples e sem `rm`, e a do apagar
+  perigoso que o Claude Code faz quando não consegue ler o comando também (não reproduzida na bancada); a regra `ask`
+  criada na sessão, depois da abertura, não passa pelas travas, e com o modo ligado o hook responde por ela nos
+  comandos simples; regra `ask` em configuração gerenciada o hook não enxerga
+  ([atualização 1.7.13](atualizacao-1.7.13.md)).
 - **Agentes e skills da ficha.** Os perfis negam `Agent(<nome>)` dos agentes aninhados (o registro `agentes_negados`
-  só cresce; nome igual a um embutido, como `Plan` e `Explore`, fecha também o embutido naquele perfil, com aviso),
+  só cresce; o nome igual a um embutido, como `Plan` e `Explore`, o registro recusa desde a 1.7.11, e a abertura
+  recusa até o arquivo sair do projeto; escrito com outra caixa, como `explore`, o registro o aceita, e não foi
+  medido se essa negação fecha o embutido),
   `Skill(<nome>)` das skills aninhadas e a leitura do lançador do executor de outro projeto (`fundacao-skill-<outro>`),
-  além do `abrir-fundacao-<outro>`. Skill aberta pela ficha tem de ter nome novo, porque a negação do nome simples não
-  tem exceção. O inventário das aninhadas parcial (ligação, teto ou pasta de nome ignorado, como `node_modules`,
-  `.venv`, `venv` ou uma `.git` de subpasta; desde a 1.7.12 o preparo lê a `.git` da pasta do projeto,
-  `preparo_host.py:2127-2128`) tira a ferramenta `Agent` do perfil, do lançador e do `hashes.json` no preparo, e a
+  além do `abrir-fundacao-<outro>`. Skill ou agente aberto pela ficha tem de ter nome novo (a comparação não distingue
+  maiúsculas), porque a negação do nome simples não tem exceção: o nome que um projeto trouxe aninhado fica negado em
+  todos, mesmo depois de o arquivo sair. O registro tem teto de leitura (262144 bytes), e desde a 1.7.13 o que passaria
+  dele não é gravado. Não há cota por projeto nem comando que tire nome, e tirar os arquivos de um projeto não tira
+  do registro os nomes já gravados: sem espaço para a soma, outro projeto não registra nome novo e, nos últimos
+  bytes, um projeto novo não entra nele, até o titular acertar o arquivo à mão ou restaurar o da cópia de segurança
+  (a mensagem da recusa diz o que sobra, os itens maiores e as saídas; apagar o arquivo não é saída: o registro vazio
+  vale para todos; e o nome tirado à mão que ainda esteja num arquivo de um projeto só é barrado no Ubuntu, pela
+  abertura desse projeto: no Windows só o preparo desse projeto avisa, e o perfil das sessões do Windows, refeito só
+  com o registro, deixa de negá-lo). O inventário das aninhadas parcial (ligação não seguida, teto, arquivo ou
+  pasta que não se lê)
+  tira a ferramenta `Agent` do perfil, do lançador e do `hashes.json` no preparo, e a
   abertura segue com aviso; com a `Agent` no perfil, o parcial recusa a abertura, que manda rodar o preparo de novo
-  (F8 da 1.7.11; correção 1.7.11.1, [atualização](atualizacao-1.7.11.1.md)). O script de skill roda só pelo executor
+  (F8 da 1.7.11; correção 1.7.11.1, [atualização](atualizacao-1.7.11.1.md)). Até a 1.7.12.1, a pasta de nome
+  `node_modules`, `.venv` ou `venv` e a `.git` de subpasta também deixavam o inventário parcial (a `.git` da pasta do
+  projeto, só até a 1.7.12). Desde a 1.7.13, o preparo e a abertura pedem o inventário com `conferir_puladas`: essas
+  pastas são percorridas por dentro, em qualquer nível, e as entradas contam em dois tetos (sem as opções do host, 500
+  mil entradas dentro e 100 mil fora; os tetos do host, no Ubuntu: 2 milhões dentro e 1 milhão fora), e o que houver
+  nelas (instrução, skill, agente) entra no inventário e segue o registro de negações; o agente de nome incerto (o
+  cabeçalho do arquivo fora da forma simples: o nome com que o Claude Code o carregaria não se sabe) conta como
+  inventário parcial, em qualquer pasta do projeto (revisão de segurança da 1.7.13); no Windows o parcial é só aviso, e
+  quem tira a `Agent` é o preparo do Ubuntu; a skill de nome incerto continua só aviso (vai às negações o nome da pasta
+  dela, quando cabe no padrão do registro; o preparo manda tirar a pasta da cópia do projeto; e não foi medido se o
+  Claude Code a carrega com o nome do cabeçalho); a ligação não é atravessada, numa pasta que não muda durante a
+  varredura (o limite está na §6), mas pode ser conferida: dentro dessas pastas ela deixa de ser lacuna, pela regra de
+  antes, quando o alvo é uma pasta ou um arquivo comum da mesma pasta conferida ou, no Linux, um arquivo comum do
+  sistema, e o caminho dela não é de instrução nem passa por `.claude` ou `.codex` (para decidir, a regra de dentro
+  dessas pastas examina o alvo, com `stat` e `realpath`, e o exame não lê o conteúdo dele; no Ubuntu, a ligação de
+  dentro que ela não aceita é julgada também pela conferência seguinte); fora delas, no Ubuntu, o preparo e a abertura
+  a conferem sem atravessá-la, com `lstat`, `readlink` e a lista de nomes das pastas do próprio projeto no caminho
+  (abertas por descritor), sem abrir o alvo e, numa pasta que não muda durante a varredura, sem abrir nem ler nada fora
+  da pasta do projeto e do sistema (das pastas acima do projeto, e dos caminhos que só diferem delas, ou da própria
+  pasta do projeto, pela forma do nome, caixa das letras ou variante Unicode equivalente, e que podem ser uma pasta
+  irmã, só se olha, com `lstat`, que são pastas e quais são), e ela deixa de ser lacuna quando o caminho dela não é de
+  instrução, não passa por `.claude` nem `.codex` e não fica em `data`, e o alvo é arquivo comum
+  do projeto, arquivo comum do sistema ou pasta do projeto fora de `data` que não é a própria pasta do projeto (se o
+  alvo é uma pasta de ambiente ou uma pasta dentro de uma, só quando a ligação mesma tem o nome exato de uma delas ou
+  fica dentro de uma); seguem lacuna, com o motivo dito em cada item, a pasta em `data` ou numa pasta de ambiente que o
+  caminho da ligação não nomeia, o alvo na casa do usuário, em outro projeto, em `state`, na fundação ou em outro disco,
+  a pasta do sistema, o laço para a própria pasta do projeto, a ligação quebrada e a cadeia que sai do projeto; no
+  Windows toda ligação de fora das pastas de ambiente segue lacuna. O perfil do Ubuntu
+  exclui das instruções `**/.git/**`, `**/.venv/**`, `**/node_modules/**` e `**/venv/**`
+  ([atualização 1.7.13](atualizacao-1.7.13.md)). O script de skill roda só pelo executor
   `fundacao-skill-<p>`, que confere o script, a venv e o interpretador antes de cada execução e grava o registro; no
   modo `sessao` ele tem a autoridade dos comandos da sessão
   (o executor prova a integridade, não o que o script faz), e a trava de projeto do executor é lógica. A venv é de dono
@@ -1219,7 +1348,19 @@ com ela). Sem o canário aprovado, a ficha
      pedida de dentro de um subagente (evento com `agent_id` ou `agent_type`; `guarda_ferramentas.py:305-310`);
      continua não medido se a menção `@` e o comando `/` passam pelo PreToolUse (medida do canário). A medida fica para
      a 1.7.13: a sonda se prova antes na bancada, com o modelo roteirizado, e só depois entra na rodada do titular. A
-     `.git` da pasta do projeto passou a ser lida pelo inventário (`preparo_host.py:2127-2128`).
+     `.git` da pasta do projeto passou a ser lida pelo inventário (`aninhadas_fora_do_registro`, no
+     `preparo_host.py`). Na 1.7.13 o preparo e
+     a abertura deixam de pular pasta pelo nome (`.git`, `node_modules`, `.venv` e `venv` são conferidas por dentro): o
+     que resta fora da conferência é o que fica além de um teto ou num arquivo que não se lê, e nesses casos o
+     projeto segue parcial e sem a ferramenta `Agent`. A ligação aceita é conferida sem ser atravessada: nada fica
+     atrás dela sem inventário; o que a regra não aceita segue como lacuna com o motivo dito. O agente visto e de nome incerto
+     conta do mesmo jeito (se o Claude Code o carrega, e com que nome, não foi medido). A medida da menção `@` e do
+     comando `/` não foi feita na 1.7.13 e fica para a versão seguinte. Medido na 1.7.13, na bancada (03/12/2026,
+     2.1.316), com o perfil gerado pelo preparo e a sessão aberta dentro da pasta: com as fontes `local,project`, o
+     `CLAUDE.md` posto em `node_modules`, `venv`, `.venv` e numa `.git` de subpasta não entrou no contexto, e o de uma
+     pasta de controle entrou; com a fonte do lançador (`local`), nenhum `CLAUDE.md` entrou, nem o de controle. O
+     `AGENTS.md`, o `CLAUDE.local.md`, o caminho escrito com outra caixa e a carga de quando a sessão lê um arquivo da
+     subpasta não foram medidos.
   3. O ticket do sudo da forma com senha vive no terminal da sessão até ela fechar; não há terminal próprio para a forma
      com senha (não implementado; F11).
   4. Faltam as medidas M1, M6, M7 e "jaula-acesso", feitas no canário do titular antes de abrir as sessões do Criador.

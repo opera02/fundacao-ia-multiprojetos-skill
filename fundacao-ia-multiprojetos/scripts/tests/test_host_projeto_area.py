@@ -20,6 +20,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
+from apoio import pasta_funda
 from test_host_projeto_apoio import (LINUX, carregar_preparo, claude_de_ensaio, ficha_de_ensaio,
                                      gravar_ficha_na_caixa, instalar, instalar_canario, raiz_de_ensaio,
                                      relatorio_de_canario, sha, skill_de_ensaio)
@@ -101,12 +102,12 @@ class InstalarProjeto(_Base):
         self.assertFalse(rel["sem_agente"])  # inventário completo: a Agent fica
 
     def test_1711_1_inventario_parcial_tira_a_agent_do_perfil_do_lancador_e_dos_hashes(self):
-        """1.7.11.1: o projeto cujo inventário das instruções aninhadas fica parcial no preparo (aqui, uma pasta de nome
-        ignorado) sai sem a ferramenta Agent, com a mesma lista no perfil, no lançador, no aberturas.json e no
-        hashes.json, o perfil conferido igual ao modelo e o aviso no relatório; com o inventário completo de novo, o
-        preparo devolve a Agent."""
-        (self.proj / "node_modules").mkdir()
-        (self.proj / "node_modules" / "x.txt").write_text("x\n", encoding="utf-8")
+        """1.7.11.1: o projeto cujo inventário das instruções aninhadas fica parcial no preparo sai sem a ferramenta
+        Agent, com a mesma lista no perfil, no lançador, no aberturas.json e no hashes.json, o perfil conferido igual
+        ao modelo e o aviso no relatório; com o inventário completo de novo, o preparo devolve a Agent. 1.7.13: o
+        gatilho era a pasta de nome ignorado (`node_modules`), que passou a ser conferida por dentro; agora é a pasta
+        além do teto de profundidade."""
+        pasta_funda(self.proj)
         sem = "Bash,Read,Edit,Write,Glob,Grep,Skill,TodoWrite"
         simulado = self.instalar(simular=True)
         self.assertTrue(simulado["sem_agente"], simulado)
@@ -126,7 +127,7 @@ class InstalarProjeto(_Base):
             ferramentas_lancador=sem,
             parametros={"perfil_windows": "/mnt/c/Users/<usuario>", "ancora_base": "/mnt/c/ProgramData/FundacaoIA",
                         "temp_base": (self.base / "tmp").as_posix()}), [])
-        shutil.rmtree(self.proj / "node_modules")
+        shutil.rmtree(self.proj / "n")
         rel = self.instalar()
         self.assertFalse(rel["sem_agente"], rel)
         hashes = json.loads((self.area / "hashes.json").read_text(encoding="utf-8"))
@@ -521,10 +522,10 @@ class ConferirAbertura(_Base):
         self.assertNotIn("general-purpose'", achou[0].split("registrar-projeto", 1)[-1])
 
     def test_inventario_parcial_das_aninhadas_recusa_com_a_ferramenta_agent_e_so_avisa_sem_ela(self):
-        """F8, o que faltava (3ª passada): o inventário parcial (pasta de nome ignorado) com a ferramenta Agent aberta no perfil
-        RECUSA a abertura; sem a ferramenta Agent no perfil, continua só aviso."""
-        (self.proj / "node_modules").mkdir()
-        (self.proj / "node_modules" / "x.txt").write_text("x\n", encoding="utf-8")  # pasta pulada: inventário parcial
+        """F8, o que faltava (3ª passada): o inventário parcial com a ferramenta Agent aberta no perfil RECUSA a
+        abertura; sem a ferramenta Agent no perfil, continua só aviso. 1.7.13: o gatilho é a pasta além do teto de
+        profundidade (a pasta de nome ignorado passou a ser conferida por dentro)."""
+        pasta_funda(self.proj)  # inventário parcial
         arquivo = self.area / "hashes.json"
         hashes = json.loads(arquivo.read_text(encoding="utf-8"))
         self.assertIn("Agent", hashes["ferramentas"].split(","))
@@ -542,11 +543,10 @@ class ConferirAbertura(_Base):
         self.assertTrue([a for a in res["avisos"] if "parcial" in a], res["avisos"])
 
     def test_1711_1_parcial_depois_do_preparo_recusa_e_o_preparo_de_novo_abre_sem_a_agent(self):
-        """1.7.11.1, o caminho do titular: o projeto ficou parcial depois do preparo (a sessão criou uma pasta de nome
-        ignorado), a abertura recusa e manda rodar o preparo; rodado o preparo, o perfil sai sem a Agent, a abertura
-        segue e o parcial fica como aviso."""
-        (self.proj / "node_modules").mkdir()
-        (self.proj / "node_modules" / "x.txt").write_text("x\n", encoding="utf-8")
+        """1.7.11.1, o caminho do titular: o projeto ficou parcial depois do preparo (a sessão criou uma pasta além do
+        teto de profundidade; até a 1.7.12, uma de nome ignorado), a abertura recusa e manda rodar o preparo; rodado o
+        preparo, o perfil sai sem a Agent, a abertura segue e o parcial fica como aviso."""
+        pasta_funda(self.proj)
         self.assertFalse(self.conferir()["ok"])
         self.instalar()
         hashes = json.loads((self.area / "hashes.json").read_text(encoding="utf-8"))

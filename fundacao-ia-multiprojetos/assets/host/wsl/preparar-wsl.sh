@@ -27,7 +27,8 @@
 #     Grava também a cópia protegida da ferramenta do titular em /usr/local/lib/fundacao-ia/<versão do kit>/ (root,
 #     0755/0644, com o hashes.json que ela confere): dela roda a forma do Ubuntu de assinar a ficha (folha da
 #     integração da 1.7.10, I11). Com --registrar-aninhadas, soma ao registro de negações as skills e os agentes aninhados
-#     do projeto (o projeto já registrado com a origem; senão o preparo recusa e mostra o comando do registrar-projeto).
+#     do projeto (o projeto já no registro de projetos, com a origem ou com --sem-origem; senão o preparo recusa e mostra
+#     os dois comandos do registrar-projeto).
 #     Se a ficha aplicada tem skills com scripts (1.7.11, lote S2), o mesmo passo confere as rodas que você baixou contra o
 #     requirements.lock e monta a venv SEM rede, de dono root, em /usr/local/lib/fundacao-ia/skills/<p>/<plugin>/<lock>/
 #     (o tempo e o disco saem no relatório); o próprio preparo cria a pasta skills/, ao lado da cópia da ferramenta;
@@ -123,7 +124,7 @@ ficha vale; reprovado, ele revoga e só vale no projeto com o seu aceite de risc
 canário); --canario-jaula instala a resposta do canário da jaula de um modo (repita, uma por modo); --sudo-senha é a forma
 da sudoers com senha (a sem senha só entra com a medida M1 aprovada no canário do Ubuntu: `sudo -n true` tem de falhar dentro da
 sessão; sem ela, a forma com senha vale mesmo sem a opção). --registrar-aninhadas soma
-ao registro de negações as skills e os agentes aninhados em projects/<p> (o projeto tem de estar no registro, com a origem).
+ao registro de negações as skills e os agentes aninhados em projects/<p> (o projeto tem de estar no registro, com a origem ou com --sem-origem).
 --simular só mostra o plano
 (nada é alterado). Sem --claude-versao, vale a versão para a qual
 ~/.local/bin/claude aponta. O hash oficial de cada versão está em platforms.linux-x64.checksum do manifesto

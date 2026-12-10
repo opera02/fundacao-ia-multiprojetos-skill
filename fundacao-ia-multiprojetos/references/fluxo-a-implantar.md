@@ -326,7 +326,10 @@ novo; os passos 4 e 5, e o canário com o perfil novo, depois de cada atualizaç
    `--negar-skill <nome>` (skill aninhada que `scripts/instrucoes_aninhadas.py listar` achou na origem). A pasta tem
    de existir e ficar fora da raiz; o registro feito no Windows (`D:\...`) vale no Ubuntu (`/mnt/d/...`). O registro
    só cresce: não há comando para tirar uma pasta dele (pasta que mudou de lugar: registre a nova e apague a antiga
-   da lista `origens` do projeto, à mão).
+   da lista `origens` do projeto, à mão). Projeto que nasceu na fundação, ou cuja pasta de origem não existe mais: o
+   mesmo comando com `--sem-origem` no lugar de `--origem` (os dois não se combinam). O item fica com a lista `origens`
+   vazia: sem `--origem`, não há pasta de origem só de leitura. As pastas dadas com `--somente-leitura`, neste comando
+   ou num anterior, ficam só de leitura para as sessões do mesmo jeito.
 3. **Titular, no PowerShell comum do Windows, um projeto por vez** (sem "Executar como administrador"):
    ```
    powershell -ExecutionPolicy Bypass -File "<skill>/assets/host/windows/preparar-projeto.ps1" -Raiz "<raiz>" -Titular <id> -Projeto <projeto> -Backups "<pasta das cópias, em outro disco>"

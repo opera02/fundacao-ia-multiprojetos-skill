@@ -145,7 +145,9 @@ class PlanoAMaisNegacoesNominais(Base):
                     self.assertEqual(h["args"][:2], ["-I", "-B"])
                     nome = Path(h["args"][2]).name
                     # 1.7.11 (ponytail, P7): o hook das regras de código só orienta e não bloqueia; os demais, sim.
-                    self.assertEqual(h["onFailure"], "continue" if nome == "regras_codigo.py" else "block")
+                    # 1.7.13: o do modo sem perguntas também não bloqueia (falha dele é "não decide").
+                    sem_bloquear = ("regras_codigo.py", "modo_sem_perguntas.py")
+                    self.assertEqual(h["onFailure"], "continue" if nome in sem_bloquear else "block")
                     vistos[(evento, g["matcher"], nome)] = nome
                     self.assertTrue(h["args"][2].startswith(RAIZ + "/.claude/hooks/"))
         vistos = {(e, m): n for (e, m, n) in vistos if n != "regras_codigo.py"} | {
@@ -158,7 +160,8 @@ class PlanoAMaisNegacoesNominais(Base):
                                   ("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit|mcp__.*"): "guarda_caminho.py",
                                   ("PreToolUse", "Bash|PowerShell"): "guarda_identidade.py",
                                   ("PreToolUse", "WebFetch|WebSearch"): "guarda_rede.py",
-                                  ("PreToolUse", "Read|Grep|Glob"): "guarda_leitura.py"})
+                                  ("PreToolUse", "Read|Grep|Glob"): "guarda_leitura.py",
+                                  ("PermissionRequest", "Bash"): "modo_sem_perguntas.py"})  # 1.7.13
 
     def test_skill_aninhada_negada_e_backups_recusados(self):
         self.assertIn("Skill(squad-x)", self.negacoes(self.perfil()))

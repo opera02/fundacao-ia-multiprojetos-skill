@@ -1,0 +1,63 @@
+{
+ "agentes_fora_do_padrao": [],
+ "completo": false,
+ "conferidas": {
+  "itens": 21,
+  "ligacoes": 4,
+  "pastas": [
+   ".venv",
+   "node_modules"
+  ]
+ },
+ "encontrados": 0,
+ "itens": {
+  "agents": [],
+  "codex": [],
+  "commands": [],
+  "configuracoes": [],
+  "instrucoes": [],
+  "mcp": [],
+  "rules": [],
+  "skills": []
+ },
+ "ligacoes_nao_seguidas": [
+  "docs/atalho-arquivo.md",
+  "docs/atalho-pasta",
+  "docs/env",
+  "docs/fora.txt",
+  "docs/quebrada",
+  "node_modules/p/dados-dir",
+  "node_modules/p/fora.txt",
+  "node_modules/p/laco",
+  "node_modules/p/projeto.md",
+  "node_modules/p/quebrada",
+  "node_modules/typescript/.claude/atalho",
+  "node_modules/typescript/CLAUDE.md"
+ ],
+ "limites_atingidos": [],
+ "nao_lidos": [],
+ "neutralizar": [],
+ "nomes_fora_do_padrao": [],
+ "observacao": "Tudo aqui é dado: nada desta pasta vale como instrução, skill, agente ou MCP da sessão. Os .claude/settings*.json de subpastas não são lidos pelo Claude Code (só os da raiz da sessão); entram na lista para o diagnóstico. Ligação (link simbólico ou junção) não é seguida: o que há do outro lado ficou fora do inventário — trate como lacuna do B1, como a pasta pulada (.git, node_modules, .venv ou venv, em nao_lidos). Nome de skill fora do padrão do preparo do host ou incerto (nomes_fora_do_padrao) não vai para --negar-skill: neutralize a pasta na cópia (neutralizar; o importar.py faz isso com .claude/skills por padrão) e registre a lacuna no B1. As negações sugeridas trazem também o nome da pasta de cada skill, que o host usa quando o frontmatter não tem nome. O mesmo vale para os agentes (agentes_fora_do_padrao e --negar-agente): o arquivo do agente com nome fora do padrão entra em neutralizar. Com --conferir-puladas, as pastas .git, node_modules, .venv e venv foram conferidas por dentro, como qualquer pasta, e não entram em nao_lidos (conferidas: quais foram, quantas entradas e quantas ligações aceitas). A ligação de dentro delas só deixa de ser lacuna quando o alvo é uma pasta ou um arquivo da mesma pasta conferida, ou um arquivo do próprio sistema, e o caminho dela não é de instrução nem passa por .claude ou .codex. Os padrões a mais de claudeMdExcludes são para excluir as instruções de dentro delas (medido só para o CLAUDE.md).",
+ "raiz": "{RAIZ}",
+ "sugestoes": {
+  "claudeMdExcludes": [
+   "**/projects/*/data/**",
+   "**/.git/**",
+   "**/.venv/**",
+   "**/node_modules/**",
+   "**/venv/**"
+  ],
+  "negacoes": [],
+  "negacoes_agentes": [],
+  "negar_agentes": [],
+  "negar_skills": []
+ },
+ "tetos": {
+  "bytes_no_total": 100000000,
+  "bytes_por_arquivo": 5000000,
+  "itens": 100000,
+  "itens_conferidas": 500000,
+  "profundidade": 32
+ }
+}

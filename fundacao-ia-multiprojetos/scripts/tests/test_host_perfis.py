@@ -93,7 +93,13 @@ def ganchos(comando: str, pasta: str, sep: str, wsl: bool = False) -> dict:
         "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "sinais_sessao.py"], "timeout": 10,
         "onFailure": "block", "statusMessage": "sinais_sessao: as regras da sessão para o subagente"}]},
         regras_subagente]
-    return {"SessionStart": inicio, "SubagentStart": subagente, "PreToolUse": pre}
+    # 1.7.13: o hook do modo sem perguntas, só no perfil do Ubuntu, só para o Bash e sem bloquear (falha dele é "não
+    # decide": a pergunta aparece ao titular).
+    pedido = [{"matcher": "Bash", "hooks": [{
+        "type": "command", "command": comando, "args": ["-I", "-B", pasta + sep + "modo_sem_perguntas.py"],
+        "timeout": 10, "onFailure": "continue",
+        "statusMessage": "modo_sem_perguntas: só responde com o modo sem perguntas ligado"}]}]
+    return {"SessionStart": inicio, "SubagentStart": subagente, "PreToolUse": pre, "PermissionRequest": pedido}
 
 
 class CaminhosWsl(unittest.TestCase):
@@ -307,7 +313,9 @@ class PerfilWsl(unittest.TestCase):
                 f"Edit(/{raiz}/.claude/**)", f"Edit(/{raiz}/registry/**)", f"Edit(/{proj}/.claude/**)",
                 f"Edit(/{proj}/.porteiro/respostas/**)", f"Edit(/{proj}/CLAUDE.local.md)",
                 "Edit(//mnt/c/ProgramData/FundacaoIA/**)", "Edit(//mnt/d/Origem Ç/**)"], "allow": []},
-            "claudeMdExcludes": ["**/projects/*/data/**"],
+            # 1.7.13: também as instruções de dentro das pastas que o inventário passou a conferir por dentro
+            "claudeMdExcludes": ["**/projects/*/data/**", "**/.git/**", "**/.venv/**", "**/node_modules/**",
+                                 "**/venv/**"],
             "syncClaudeAiSkills": False, "syncClaudeAiPlugins": False, "disableClaudeAiConnectors": True,
             "disableSkillShellExecution": True,  # F8 da revisão final da 1.7.11
             "env": {"FUNDACAO_" + "PRINCIPAL": "sessao-caso-real", "FUNDACAO_PROJECT": "caso-real",
@@ -457,6 +465,12 @@ class PerfilWslConferidoPeloModelo(unittest.TestCase):
             "regras de código tiradas do início": lambda p: p["hooks"]["SessionStart"].pop(1),
             "regras de código bloqueando": lambda p: p["hooks"]["SessionStart"][1]["hooks"][0].update(onFailure="block"),
             "regras de código ligadas pelo perfil": lambda p: p["env"].update(FUNDACAO_REGRAS_CODIGO="enxuto"),
+            # 1.7.13 (as travas do hook do modo sem perguntas; pelo nome, em test_host_1713_modo_sem_perguntas.py)
+            "regra ask no perfil": lambda p: p["permissions"].update(ask=["Bash(git push:*)"]),
+            "modo ligado pelo perfil": lambda p: p["permissions"].update(defaultMode="bypassPermissions"),
+            "outro hook respondendo ao pedido de permissão": lambda p: p["hooks"]["PermissionRequest"].append(
+                {"matcher": "*", "hooks": [{"type": "command", "command": "/tmp/x"}]}),
+            "hook do modo sem perguntas tirado": lambda p: p["hooks"].pop("PermissionRequest"),
         }
         for nome, mudanca in casos.items():
             with self.subTest(nome):

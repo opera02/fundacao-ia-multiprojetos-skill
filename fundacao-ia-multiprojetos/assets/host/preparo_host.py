@@ -57,8 +57,9 @@ do 0, nada é gravado):
   limpar-marcadores --raiz R --projeto P --area A
   regras-codigo --raiz R --projeto P     (o lançador: o campo regras_codigo do projeto.json, "" ou "enxuto")
   limpar-porteiro --raiz R --projeto P --casa C [--texto]   (o lançador: pastas de trabalho de porteiro morto)
-  registrar-projeto --raiz R --projeto P --origem D [--origem D]... [--somente-leitura D]... [--negar-skill N]...
-                 [--negar-agente N]...   (o registro só cresce; esquema fundacao.projetos_host/2, que ainda lê o /1)
+  registrar-projeto --raiz R --projeto P (--origem D [--origem D]... | --sem-origem) [--somente-leitura D]...
+                 [--negar-skill N]... [--negar-agente N]...   (o registro só cresce; esquema fundacao.projetos_host/2, que
+                 ainda lê o /1; --sem-origem: o projeto nasceu na fundação, ou a pasta de origem não existe mais)
   aninhadas-fora-do-registro --raiz R --projeto P [--registrar [--simular]]   (o preparar-projeto.ps1: as skills e os
                  agentes aninhados em projects/P que o registro não nega; --registrar soma os que faltam)
   ler-projetos-host --raiz R [--projeto P]
@@ -71,7 +72,10 @@ do 0, nada é gravado):
 Pastas de dados não viram instrução (análise do vibe-coding-toolkit, 21/10/2026): os perfis trazem `claudeMdExcludes`
 para `**/projects/*/data/**`, e skill aninhada sai em `permissions.deny` como `Skill(<nome>)` e agente aninhado como
 `Agent(<nome>)` (1.7.11, lote A3; negação cumulativa:
-`registry/projetos-host.json`, que só o titular grava, soma os nomes de todos os projetos). O perfil do Windows nega a
+`registry/projetos-host.json`, que só o titular grava, soma os nomes de todos os projetos). Desde a 1.7.13 o
+inventário das aninhadas confere por dentro `.git`, `.venv`, `node_modules` e `venv` (antes puladas: o projeto com
+ambiente Python ou Node na pasta ficava com o inventário parcial e sem a ferramenta Agent), e o perfil do Ubuntu traz
+um `claudeMdExcludes` para cada uma (`**/node_modules/**` e as outras três). O perfil do Windows nega a
 leitura de cada outro projeto e de `projects/*/data/**`, nega WebFetch e WebSearch e registra os hooks com `-I -B`;
 lá não há sandbox, e os hooks são guarda-corpos rotulados.
 """
@@ -110,18 +114,21 @@ MODELO_HOOKS = AQUI.parent / "hooks"  # os hooks da skill, que o preparo do Wind
 MARCADOR_DO_HOOK = {"sinais_sessao.py": "HOOK_SINAIS", "guarda_ferramentas.py": "HOOK_FERRAMENTAS",
                     "guarda_caminho.py": "HOOK_CAMINHO", "guarda_identidade.py": "HOOK_IDENTIDADE",
                     "guarda_rede.py": "HOOK_REDE", "guarda_leitura.py": "HOOK_LEITURA", "aviso_copia.py": "HOOK_AVISO",
-                    "regras_codigo.py": "HOOK_REGRAS"}
+                    "regras_codigo.py": "HOOK_REGRAS", "modo_sem_perguntas.py": "HOOK_MODO"}
 HOOKS_WSL = ("sinais_sessao.py", "guarda_ferramentas.py", "guarda_caminho.py", "guarda_identidade.py",
-             "guarda_rede.py", "guarda_leitura.py", "regras_codigo.py")
+             "guarda_rede.py", "guarda_leitura.py", "regras_codigo.py", "modo_sem_perguntas.py")
+# Só o Ubuntu: regras_codigo.py (no Windows nada liga o campo) e modo_sem_perguntas.py (a pergunta que ele dispensa é a
+# do perfil do projeto no Ubuntu).
 HOOKS_WINDOWS = ("sinais_sessao.py", "aviso_copia.py", "guarda_caminho.py", "guarda_identidade.py",
-                 "guarda_rede.py", "guarda_leitura.py")  # regras_codigo.py: só o Ubuntu (no Windows nada liga o campo)
-# Os que o preparar-maquina.ps1 copia para <raiz>/.claude/hooks (os do Ubuntu também saem daqui, o regras_codigo.py
-# inclusive, mesmo sem registro no perfil do Windows):
+                 "guarda_rede.py", "guarda_leitura.py")
+# Os que o preparar-maquina.ps1 copia para <raiz>/.claude/hooks (os do Ubuntu também saem daqui, o regras_codigo.py e o
+# modo_sem_perguntas.py inclusive, mesmo sem registro no perfil do Windows):
 HOOKS = ("guarda_caminho.py", "guarda_identidade.py", "sinais_sessao.py", "guarda_ferramentas.py", "guarda_rede.py",
-         "guarda_leitura.py", "aviso_copia.py", "regras_codigo.py")
+         "guarda_leitura.py", "aviso_copia.py", "regras_codigo.py", "modo_sem_perguntas.py")
 # [Decisão; ponytail, P7.] O hook de regras de código só orienta: falha dele não bloqueia a sessão (onFailure continue);
-# os outros bloqueiam. Sem o campo regras_codigo do projeto, ele não escreve nada.
-HOOKS_QUE_NAO_BLOQUEIAM = frozenset({"regras_codigo.py"})
+# os outros bloqueiam. Sem o campo regras_codigo do projeto, ele não escreve nada. 1.7.13: o modo_sem_perguntas.py
+# também não bloqueia: falha dele é "não decide", e a pergunta aparece ao titular como sempre.
+HOOKS_QUE_NAO_BLOQUEIAM = frozenset({"regras_codigo.py", "modo_sem_perguntas.py"})
 REGRAS_DE_CODIGO = frozenset({"enxuto"})  # lista fechada do campo regras_codigo do projeto.json
 GANCHOS_WSL = (("SessionStart", "compact", "sinais_sessao.py"), ("SubagentStart", "*", "sinais_sessao.py"),
                ("SessionStart", "startup|resume|clear|compact", "regras_codigo.py"),
@@ -130,7 +137,11 @@ GANCHOS_WSL = (("SessionStart", "compact", "sinais_sessao.py"), ("SubagentStart"
                ("PreToolUse", "Edit|Write|MultiEdit|NotebookEdit|mcp__.*", "guarda_caminho.py"),
                ("PreToolUse", "Bash|PowerShell", "guarda_identidade.py"),
                ("PreToolUse", "WebFetch|WebSearch", "guarda_rede.py"),
-               ("PreToolUse", "Read|Grep|Glob", "guarda_leitura.py"))
+               ("PreToolUse", "Read|Grep|Glob", "guarda_leitura.py"),
+               ("PermissionRequest", "Bash", "modo_sem_perguntas.py"))
+# 1.7.13: as versões do Claude Code em que o hook modo_sem_perguntas.py decide (as VERSOES_MEDIDAS dele; um teste
+# iguala as duas listas). Em outra versão o hook não responde, e o relatório do preparo avisa o titular.
+MODO_SEM_PERGUNTAS_MEDIDO = ("2.1.316",)
 ANCORA_BASE_WSL = "/mnt/c/ProgramData/FundacaoIA"  # a pasta da âncora do Windows (allowed_signers), vista do WSL
 MONTAGEM = "/mnt/"  # [automount] root padrão do WSL
 AREA_RAIZ = "/etc/fundacao-ia"  # área do titular, dono root (contratos do lote 2, §6)
@@ -157,6 +168,12 @@ CHAVE_IDENTIDADE = "FUNDACAO_" + "PRINCIPAL"  # a variável da identidade (monta
 CHAVE_PROJETO = "FUNDACAO_PROJECT"  # projeto autenticado das sessões (guarda_caminho: escrita só nele)
 NOME_DE_SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 EXCLUSAO_DE_DADOS = "**/projects/*/data/**"
+# 1.7.13: o perfil do Ubuntu exclui também as instruções de dentro das pastas que o inventário das aninhadas passou a
+# conferir por dentro (`.git`, `.venv`, `node_modules` e `venv`, em qualquer nível), para a instrução de um pacote
+# instalado não carregar. Medido só para o CLAUDE.md e com as fontes `local,project` (com a do lançador, `local`, nem o
+# de controle carregou); o AGENTS.md não foi medido. A mesma lista do scripts/instrucoes_aninhadas.py (conferida igual
+# por teste).
+EXCLUSOES_DE_CONFERIDAS = ("**/.git/**", "**/.venv/**", "**/node_modules/**", "**/venv/**")
 # Lista fechada do --tools e de FUNDACAO_FERRAMENTAS (crítica do desenho: "Bash, Read, Edit, Write, Glob, Grep, Skill,
 # Task, TodoWrite e as do projeto"); WebFetch e WebSearch só com a ficha. O canário lista as da versão fixada. A
 # ferramenta de subagentes vai com o nome da 2.1.302, `Agent` (1.7.10.2: o guarda comparava o nome exato e negava o
@@ -1573,6 +1590,15 @@ def invariantes_perfil_wsl(perfil, raiz_wsl: str, projeto: str | None = None, ab
         problemas.append("excludedCommands roda fora do sandbox ('not a security boundary'): não pode haver")
     if perm.get("blockReadsOutsideWorkingDirectories") is not True:
         problemas.append("leitura fora das pastas de trabalho liberada (blockReadsOutsideWorkingDirectories)")
+    # 1.7.13: o hook modo_sem_perguntas.py responde "pode" sem saber qual pergunta chegou (o Claude Code não a
+    # entrega). No perfil em que ele está registrado não pode haver regra `ask` (no modo sem perguntas ele responderia
+    # por ela) nem modo ligado pelo perfil (DECISAO-010: quem liga é o titular, na sessão).
+    if "ask" in perm:
+        problemas.append("permissions.ask no perfil: com o modo sem perguntas ligado, o hook modo_sem_perguntas.py "
+                         "responderia por essa pergunta (ele não a distingue da pergunta da leitura fora da pasta)")
+    if "defaultMode" in perm:
+        problemas.append("permissions.defaultMode no perfil: o modo da sessão é escolha do titular, na sessão, nunca "
+                         "do perfil (DECISAO-010)")
     if rede.get("strictAllowlist") is not True:
         problemas.append("rede sem strictAllowlist: host fora da lista vira pergunta, não recusa")
     dominios = _lista(rede.get("allowedDomains"))
@@ -1631,6 +1657,12 @@ def invariantes_perfil_wsl(perfil, raiz_wsl: str, projeto: str | None = None, ab
                          "dados que o sandbox de rede não cobre)")
     if EXCLUSAO_DE_DADOS not in _lista(perfil.get("claudeMdExcludes")):
         problemas.append("instruções de pastas de dados (CLAUDE.md, AGENTS.md) carregáveis: falta claudeMdExcludes")
+    # 1.7.13: o inventário das aninhadas confere `.git`, `.venv`, `node_modules` e `venv` por dentro, e o perfil exclui
+    # as instruções de lá (a skill e o agente de lá são negados pelo nome, como os de qualquer pasta do projeto).
+    sem_exclusao = [p for p in EXCLUSOES_DE_CONFERIDAS if p not in _lista(perfil.get("claudeMdExcludes"))]
+    if sem_exclusao:
+        problemas.append("instruções de dentro de .git, .venv, node_modules e venv sem a exclusão do perfil: falta em "
+                         "claudeMdExcludes " + ", ".join(sem_exclusao))
     for chave, esperado in (("syncClaudeAiSkills", False), ("syncClaudeAiPlugins", False)):
         if perfil.get(chave) is not esperado:
             problemas.append(f"{chave} tem de ser {str(esperado).lower()}")
@@ -1671,6 +1703,13 @@ def invariantes_perfil_wsl(perfil, raiz_wsl: str, projeto: str | None = None, ab
             for g in _lista(grupos.get(evento)))
         if not ok:
             problemas.append(f"hook {nome} da raiz ausente ou fora da forma ({evento} {matcher}, python3 -I -B)")
+    # 1.7.13: quem responde a um pedido de permissão é só o modo_sem_perguntas.py da raiz, uma vez e só para o Bash
+    # (outro hook desse evento poderia aprovar o que ele deixa com o titular).
+    pedidos = [(_objeto(g).get("matcher"), _objeto(h).get("command"), _objeto(h).get("args"))
+               for g in _lista(grupos.get("PermissionRequest")) for h in _lista(_objeto(g).get("hooks"))]
+    if pedidos and pedidos != [("Bash", PYTHON_LINUX, ["-I", "-B", f"{raiz}/.claude/hooks/modo_sem_perguntas.py"])]:
+        problemas.append("hooks.PermissionRequest: só o modo_sem_perguntas.py da raiz, uma vez e só para a ferramenta "
+                         "Bash (outro hook desse evento poderia aprovar o que ele deixa com o titular)")
     return problemas + _confere_regra_unica(perfil, regras)
 
 
@@ -1956,24 +1995,142 @@ def _somar_nomes(item: dict, chave: str, nomes, rotulo: str) -> None:
             item[chave].append(nome)
 
 
-def _gravar_registro(raiz: Path, dados: dict) -> None:
+# Palavras da recusa por tamanho: o preparar-projeto.ps1 as reconhece e para, em vez de seguir só com aviso.
+RECUSA_DO_TETO = "passaria do teto"
+
+# O que o `registrar-projeto --sem-origem` diz ao titular na saída (o item nasce com `origens` vazia).
+AVISO_SEM_ORIGEM = ("registrado sem pasta de origem: nenhuma pasta de fora da fundação fica só de leitura para as sessões "
+                    "por causa deste projeto. Se ele veio de uma pasta que ainda existe, registre-a com --origem (o "
+                    "registro só cresce). Agora rode o preparo com --registrar-aninhadas (no Windows, "
+                    "-RegistrarAninhadas): ele soma os nomes.")
+
+
+def aviso_do_registro_sem_origem(item: dict) -> str:
+    """O aviso do item que termina o comando sem pasta de origem, conforme o item (não conforme os argumentos do
+    comando): sem pasta só de leitura, o `AVISO_SEM_ORIGEM`; com pasta só de leitura (do comando ou de um anterior), o
+    texto que diz quantas ficam só de leitura para as sessões, porque o `vagas_do_registro` as entrega sem origem."""
+    quantas = len(item["somente_leitura"])
+    if not quantas:
+        return AVISO_SEM_ORIGEM
+    ficam = ("1 pasta registrada com --somente-leitura fica" if quantas == 1
+             else f"{quantas} pastas registradas com --somente-leitura ficam")
+    return (f"registrado sem pasta de origem: {ficam} só de leitura para as sessões por causa deste projeto (os "
+            "caminhos estão listados acima). Se ele veio de uma pasta que ainda existe, registre-a com --origem (o "
+            "registro só cresce). Agora rode o preparo com --registrar-aninhadas (no Windows, -RegistrarAninhadas): "
+            "ele soma os nomes.")
+
+
+def _itens_maiores_do_registro(dados: dict, quantos: int = 3) -> str:
+    """Para a mensagem da recusa do teto: os `quantos` itens maiores do registro, do maior ao menor, cada um com o
+    tamanho em bytes (a conta do item sozinho: no arquivo o recuo acrescenta um pouco) e quantos nomes nega. É o que
+    diz ao titular de quem são os nomes que ocupam o registro (revisão de segurança da 1.7.13, C1)."""
+    itens = []
+    for projeto, item in _objeto(_objeto(dados).get("projetos")).items():
+        item = _objeto(item)
+        nomes = len(_lista(item.get("aninhadas_negadas"))) + len(_lista(item.get("agentes_negados")))
+        itens.append((len(texto_json({projeto: item}).encode("utf-8")), nomes, str(projeto)))
+    itens.sort(key=lambda i: (-i[0], i[2]))
+    return ", ".join(f"{_na_tela(p)} (cerca de {b} bytes, {n} nome(s) negado(s))" for b, n, p in itens[:quantos])
+
+
+def _registro_de_hoje(raiz) -> tuple[int | None, int | None]:
+    """Para a mensagem da recusa do teto: o tamanho do registro no disco (0 quando ainda não existe, None quando não se
+    mede) e o tamanho que ele teria regravado como está, na forma do preparo (`texto_json`; None quando não existe ou
+    não se lê). Os dois diferem quando o arquivo veio do esquema /1 ou foi acertado à mão com outro espaçamento, e é
+    sobre o segundo que se conta o que o comando soma. Não levanta: a recusa do teto não pode virar outro erro por
+    causa da mensagem (releitura dos commits da revisão de segurança da 1.7.13)."""
+    try:
+        no_disco = os.lstat(Path(raiz) / REGISTRO_HOST).st_size
+    except FileNotFoundError:
+        return 0, None
+    except OSError:
+        no_disco = None
+    try:
+        return no_disco, len(texto_json(ler_projetos_host(raiz)).encode("utf-8"))
+    except Exception:  # noqa: BLE001 - só a mensagem depende disto
+        return no_disco, None
+
+
+def _gravar_registro(raiz: Path, dados: dict, simular: bool = False) -> None:
+    """Grava o registro inteiro ou nada. O texto que o leitor recusaria por tamanho (`TETO_REGISTRO`, em bytes do UTF-8:
+    a mesma conta do `ler_projetos_host`) não é gravado. Gravado, nenhum projeto abriria, seria preparado nem
+    registrado, e o registro é um só para todos: os arquivos de um projeto parariam os outros (revisão de segurança da
+    1.7.13, B2). Com `simular`, faz a mesma conta e não grava. A recusa vale também para o comando que quase nada
+    soma (o projeto novo, só com a origem), quando os nomes de outro projeto já ocupam o registro: por isso a mensagem
+    diz o tamanho de hoje, o que sobra, a soma do comando e os itens maiores, e as duas saídas (C1 da mesma revisão).
+    A soma do comando se conta sobre o registro de hoje regravado na forma do preparo, não sobre o tamanho no disco.
+    A mensagem diz ainda o que o cético do C1 mediu: tirar os arquivos de um projeto não tira do registro os nomes já
+    gravados; e apagar o arquivo não é saída (o registro vazio vale para todos). Do nome tirado do arquivo à mão que
+    ainda esteja num arquivo de um projeto, diz os dois lados (segunda releitura dos commits): no Ubuntu a abertura
+    desse projeto reconfere os arquivos e recusa; no Windows nenhuma abertura confere, só o preparo desse projeto
+    avisa, e o perfil das sessões, refeito só com o registro, deixa de negar o nome. Manda manter a forma do arquivo
+    (fora dela o leitor recusa, e nenhum projeto abre nem é preparado) e explica o arquivo que, regravado na forma do
+    preparo, já passa do limite sem a soma do comando (o acertado à mão com outro espaçamento)."""
     _validar_registro(dados)
+    texto = texto_json(dados).encode("utf-8")
+    if len(texto) > TETO_REGISTRO:
+        hoje, regravado = _registro_de_hoje(raiz)
+        base = regravado if regravado is not None else hoje
+        tamanho = f"Hoje ele tem {hoje} bytes" if hoje is not None else "O tamanho de hoje no disco não foi medido"
+        if regravado not in (None, hoje):
+            tamanho += f" (regravado como está, na forma do preparo, teria {regravado})"
+        if base is not None:
+            if base <= TETO_REGISTRO:
+                tamanho += f", sobram {TETO_REGISTRO - base} até o limite"
+            else:
+                tamanho += ", o que já passa do limite"
+                if regravado is not None and hoje is not None and hoje <= TETO_REGISTRO:
+                    tamanho += (" (o preparo regrava o arquivo inteiro na forma dele, e é nela que o limite conta: "
+                                "tire nomes até caber nela)")
+            if len(texto) >= base:
+                tamanho += f", e este comando somaria {len(texto) - base} bytes"
+        raise EntradaInvalida(
+            f"o registro de negações ({REGISTRO_HOST}) {RECUSA_DO_TETO}: ficaria com {len(texto)} bytes, e o limite é "
+            f"{TETO_REGISTRO}. Nada foi gravado. O registro é um só para todos os projetos e só cresce; acima do "
+            f"limite nenhum projeto abriria nem seria preparado. {tamanho}. Os itens maiores, já com esta soma: "
+            f"{_itens_maiores_do_registro(dados)}. Se o que não cabe é a soma deste comando, diminua-a (por exemplo, "
+            "tire do projeto os arquivos de .claude/skills e de .claude/agents que vieram dentro de pastas de "
+            "dependências e trouxeram os nomes) e rode de novo. Se o registro já está tomado por nomes que não são "
+            "desta soma (de outro projeto, ou antigos deste), diminuí-la não abre espaço: tirar os arquivos de um "
+            "projeto não tira do registro os nomes que já foram gravados, e nenhum comando tira nomes do registro. "
+            "Aí a saída é do titular, no arquivo: tirar dele, à mão, os nomes que não servem mais, como os de um "
+            "pacote que já saiu, mantendo a forma do arquivo (com ele fora da forma, nenhum projeto abre nem é "
+            "preparado; confira com preparo_host.py ler-projetos-host --raiz <raiz>), ou restaurar o da cópia de "
+            "segurança (que não traz o que foi registrado depois dela: esses projetos e nomes têm de ser registrados "
+            "de novo). Não tire nome que ainda esteja num arquivo de um projeto: no Ubuntu, a abertura desse projeto "
+            "recusa até o nome ser registrado de novo; no Windows nada recusa (só o preparo desse projeto avisa), e o "
+            "perfil das sessões do Windows deixa de negá-lo no próximo preparo. Apagar o arquivo não é saída: leva "
+            "junto as origens e as negações de todos os projetos. Depois de acertar o arquivo, rode de novo")
+    if simular:
+        return
     gravacao = _carregar_script("gravacao_segura")
     gravacao.pasta_sem_ligacao(raiz, "registry")
-    gravacao.publicar(raiz / REGISTRO_HOST, texto_json(dados).encode("utf-8"))
+    gravacao.publicar(raiz / REGISTRO_HOST, texto)
 
 
-def registrar_projeto(raiz, projeto: str, origens, somente_leitura=(), negar=(), negar_agente=()) -> dict:
+def registrar_projeto(raiz, projeto: str, origens, somente_leitura=(), negar=(), negar_agente=(), *,
+                      sem_origem: bool = False) -> dict:
     """Soma ao registro (só cresce) as origens, as pastas só de leitura, as skills aninhadas negadas e os agentes
     aninhados negados do projeto; cada pasta tem de existir e ficar fora da raiz. Grava inteiro ou nada (temporário e
-    troca), em LF, sem seguir ligação."""
+    troca), em LF, sem seguir ligação. A criação do item pede a declaração do titular, por uma de duas portas: `origens`
+    (a pasta de onde o projeto veio, fluxo B) ou `sem_origem` (o projeto nasceu na fundação, ou a pasta de origem não
+    existe mais; o item nasce com `origens` vazia, e uma `--origem` depois soma a pasta ao mesmo item). As duas não se
+    combinam, e `sem_origem` não vale para o projeto que já tem origem (o registro só cresce)."""
     raiz = Path(raiz)
     projeto_valido(projeto)
     if not (raiz / "projects" / projeto).is_dir():
         raise EntradaInvalida(f"o projeto {projeto} não existe em {raiz / 'projects'}")
-    if not origens:
-        raise EntradaInvalida("informe ao menos uma --origem (pasta de onde o projeto veio, fluxo B)")
+    if sem_origem and origens:
+        raise EntradaInvalida("--sem-origem não combina com --origem: use um dos dois. Nada foi gravado")
+    if not origens and not sem_origem:
+        raise EntradaInvalida("informe ao menos uma --origem (pasta de onde o projeto veio, fluxo B), ou --sem-origem "
+                              "se o projeto nasceu na fundação ou a pasta de origem não existe mais. Nada foi gravado")
     dados = ler_projetos_host(raiz)
+    ja = dados["projetos"].get(projeto)
+    if sem_origem and ja is not None and ja["origens"]:
+        raise EntradaInvalida(f"o projeto {projeto} já tem {len(ja['origens'])} pasta(s) de origem no registro: "
+                              "--sem-origem não vale para ele (o registro só cresce). Para somar nomes, use --origem "
+                              "com a pasta já registrada. Nada foi gravado")
     item = dados["projetos"].setdefault(projeto, _item_vazio())
     raiz_real = os.path.normcase(os.path.realpath(raiz))
     for chave, valores in (("origens", origens), ("somente_leitura", somente_leitura)):
@@ -1998,11 +2155,15 @@ def registrar_projeto(raiz, projeto: str, origens, somente_leitura=(), negar=(),
     return dados
 
 
-def registrar_aninhadas(raiz, projeto: str, skills=(), agentes=()) -> dict:
+def registrar_aninhadas(raiz, projeto: str, skills=(), agentes=(), simular: bool = False) -> dict:
     """Soma ao registro, na mesma rodada do preparo (`--registrar-aninhadas`), as skills e os agentes aninhados do
-    projeto que `aninhadas_fora_do_registro` achou: sem pedir a origem de novo (um projeto que ainda não está no registro
-    entra só com os nomes). O registro só cresce, como no `registrar_projeto`; nome fora do padrão: EntradaInvalida e
-    nada gravado. Devolve o item do projeto."""
+    projeto que `aninhadas_fora_do_registro` achou: sem pedir a origem de novo (chamada para um projeto que ainda não
+    está no registro, criaria o item só com os nomes, sem que o titular tenha declarado a origem nem `--sem-origem`; o
+    `aninhadas_fora_do_registro`, que é quem a chama, recusa esse caso antes e manda registrar o projeto com
+    `registrar-projeto --origem <pasta>` ou `registrar-projeto --sem-origem`). O registro só cresce, como no
+    `registrar_projeto`; nome fora do padrão, ou registro que passaria do teto de tamanho: EntradaInvalida e nada
+    gravado. Com `simular`, faz as mesmas contas e não grava: o que a execução real recusa, a simulação recusa. Devolve
+    o item do projeto."""
     raiz = Path(raiz)
     projeto_valido(projeto)
     if not (raiz / "projects" / projeto).is_dir():
@@ -2013,7 +2174,7 @@ def registrar_aninhadas(raiz, projeto: str, skills=(), agentes=()) -> dict:
     _somar_nomes(item, "aninhadas_negadas", skills, "skill")
     _somar_nomes(item, "agentes_negados", agentes, "agente")
     if _canonico(dados) != antes:
-        _gravar_registro(raiz, dados)
+        _gravar_registro(raiz, dados, simular=simular)
     return item
 
 
@@ -2062,6 +2223,12 @@ def _python_do_terminal(sistema: str | None = None) -> str:
     return "python" if (sistema or os.name) == "nt" else "/usr/bin/python3"
 
 
+def _onde_rodar(sistema: str | None = None) -> str:
+    """Onde o titular cola o comando pronto (JULG3 D8): a mesma conta de `_python_do_terminal`, pelo sistema em que o
+    preparo roda."""
+    return "no PowerShell" if (sistema or os.name) == "nt" else "no terminal do Ubuntu"
+
+
 def _na_tela(valor) -> str:
     """R2-HOST-1 (lote s-pequenos): nome ou caminho do projeto que vai aos avisos da abertura, ao lado do comando que o
     titular cola, sai por ascii() quando não é imprimível (a regra do `mostrar` da C25); o imprimível sai como é."""
@@ -2085,6 +2252,22 @@ def _comando_do_registro(raiz, projeto: str, item: dict, skills, agentes) -> str
     return " ".join(partes)
 
 
+MARCADOR_DA_ORIGEM = "'<pasta de origem do projeto>'"  # o mesmo texto de `_comando_do_registro`
+
+
+def _comandos_de_registro(raiz, projeto: str) -> tuple[str | None, str | None]:
+    """Os dois comandos prontos do `registrar-projeto`, SEM nome de skill nem de agente (quem soma os nomes é o
+    `--registrar-aninhadas`): o com a pasta de origem (o marcador a trocar) e o `--sem-origem`. Cada valor vai citado
+    para o terminal do titular. (None, None) se algum valor não se cita com segurança."""
+    try:
+        citar = _carregar_script("codigo_do_plano").citar_no_terminal
+        base = [_python_do_terminal(), "-I", "-B", citar(Path(__file__).resolve()), "registrar-projeto",
+                "--raiz", citar(Path(raiz).resolve()), "--projeto", citar(projeto)]
+    except (ValueError, OSError, ImportError, AttributeError):  # o comando é um auxílio: sem ele, o texto genérico vale
+        return None, None
+    return " ".join(base + ["--origem", MARCADOR_DA_ORIGEM]), " ".join(base + ["--sem-origem"])
+
+
 def _nao_registraveis(inventario: dict) -> list[dict]:
     """As skills e os agentes do inventário com nome que o registro recusa (`motivo_de_nome_nao_registravel`, F9), o do
     frontmatter ou o da pasta (skill) e do arquivo (agente), com o caminho a neutralizar. Nome fora do padrão do preparo
@@ -2105,27 +2288,59 @@ def _nao_registraveis(inventario: dict) -> list[dict]:
     return saida
 
 
+LIMIAR_DA_MARGEM = 80  # 1.7.13 (P4): a porcentagem de um teto do inventário a partir da qual o preparo avisa
+_LADO_DO_TETO = {"itens": "fora das pastas de ambiente", "itens_conferidas": "dentro das pastas de ambiente"}
+
+
+def _milhar(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def _caminho_e_motivo(c, m) -> str:
+    """T12 e JULG3 D8 (DC3): o caminho é cortado pelo que sobra, para o motivo sair inteiro; [:240] final de
+    segurança."""
+    caminho, motivo = _na_tela(c), _na_tela(m)
+    return (caminho[:max(0, 240 - 2 - len(motivo))] + ": " + motivo)[:240]
+
+
 def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, simular: bool = False,
                                registro: dict | None = None) -> dict:
     """Lote A3 (DESENHO-1.7.11, §4.4): confere as skills e os agentes aninhados em `projects/<p>/` (o inventário do
-    `instrucoes_aninhadas.listar`, com os tetos de hoje) com as negações acumuladas do registro (de TODOS os projetos). O
-    que falta sai em `avisos`, cada nome com o comando pronto do `registrar-projeto`; nome fora do padrão ou incerto vai
+    `instrucoes_aninhadas.listar`, com as opções de `opcoes_do_host` (no Ubuntu, os tetos do host, a regra de ligação
+    e, no disco do Windows, as linhas de leitura)) com as negações acumuladas do registro (de TODOS os projetos). O
+    que falta sai em `avisos`, cada nome com o comando pronto do `registrar-projeto` (o projeto que ainda não está no
+    registro ganha, antes, os dois comandos curtos, com `--origem` e com `--sem-origem`); nome fora do padrão ou incerto vai
     para `neutralizar`, com o aviso (o registro não o aceita); o nome com ':' ou de agente embutido também (F9 da
     revisão final: `nao_registraveis`, com o arquivo a neutralizar); inventário parcial é aviso, não recusa. Com `registrar`
     (e sem `simular`), soma os nomes que faltam ao registro na mesma rodada (só cresce); com `simular`, diz o que seria
-    somado. O `registro` dado é o já lido (um só, o do chamador)."""
+    somado. O `registro` dado é o já lido (um só, o do chamador).
+    1.7.13: o inventário é pedido com `conferir_puladas` — `.git`, `.venv`, `node_modules` e `venv` são conferidas por
+    dentro, em qualquer nível, em vez de puladas (pulando, todo projeto com ambiente Python ou Node na pasta ficava
+    parcial e, desde a 1.7.11.1, sem a ferramenta Agent); a skill e o agente postos nelas entram nos nomes a negar, como
+    os de qualquer pasta. `conferidas` traz o resumo (quais pastas, quantas entradas e quantas ligações aceitas) e
+    `lacunas`, os primeiros itens que deixaram o inventário parcial. Revisão de segurança da 1.7.13 (B1): o agente
+    aninhado de nome INCERTO (`agentes_de_nome_incerto`: o cabeçalho fora da forma simples) entra em `parcial`, como o
+    inventário parcial; `completo` continua sendo o do inventário (o arquivo foi visto). As opções vêm de
+    `opcoes_do_host` (no Windows, só as de antes; no Ubuntu, a regra de ligação do projeto, os tetos do host e as
+    linhas). Devolve também `margem`, `uso_dos_tetos`, `ligacoes_aceitas`, `motivos_das_ligacoes` (até 10, passados por
+    `_na_tela` e cortados em 240) e `causas`."""
     raiz = Path(raiz)
     projeto_valido(projeto)
     registro = registro if registro is not None else ler_projetos_host(raiz)
     res = {"projeto": projeto, "conferido": False, "completo": False, "skills": [], "agentes": [], "fora_do_padrao": [],
            "agentes_fora_do_padrao": [], "neutralizar": [], "nao_registraveis": [], "comando": None, "registrado": None,
-           "avisos_de_recusa": [], "avisos": [], "parcial": None}
+           "avisos_de_recusa": [], "avisos": [], "parcial": None, "conferidas": None, "lacunas": [],
+           "agentes_de_nome_incerto": [], "margem": None, "uso_dos_tetos": None, "ligacoes_aceitas": 0,
+           "motivos_das_ligacoes": [], "causas": []}
     try:
         if _carregar_script("gravacao_segura").com_ligacao(raiz, f"projects/{projeto}") or not (
                 raiz / "projects" / projeto).is_dir():
             raise EntradaInvalida("a pasta do projeto não existe ou passa por ligação")
-        inventario = _carregar_script("instrucoes_aninhadas").listar((raiz / "projects" / projeto).resolve(),
-                                                           ler_git_da_raiz=True)
+        inst = _carregar_script("instrucoes_aninhadas")
+        pasta = (raiz / "projects" / projeto).resolve()
+        opcoes = getattr(inst, "opcoes_do_host", None)  # 1.7.13 (F1): o dublê sem a função segue com as de antes
+        kw = opcoes(pasta) if callable(opcoes) else {"ler_git_da_raiz": True, "conferir_puladas": True}
+        inventario = inst.listar(pasta, **kw)
     except (ValueError, OSError, RecursionError) as exc:
         res["avisos"].append(f"skills e agentes aninhados em projects/{projeto} NÃO conferidos ({type(exc).__name__}: "
                              f"{_na_tela(str(exc)[:120])}): rode de novo antes de abrir uma sessão ali")
@@ -2136,6 +2351,10 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
     ja_agentes = {n for i in projetos for n in i.get("agentes_negados", [])}
     sug = inventario["sugestoes"]
     nao_reg = _nao_registraveis(inventario)
+    lacunas = ([f"ligação não seguida: {c}" for c in _lista(inventario.get("ligacoes_nao_seguidas"))]
+               + [f"{_objeto(n).get('caminho')} ({_objeto(n).get('motivo')})"
+                  for n in _lista(inventario.get("nao_lidos"))])
+    res.update(conferidas=inventario.get("conferidas"), lacunas=[_na_tela(t)[:240] for t in lacunas[:10]])
     res.update(conferido=True, completo=inventario["completo"],
                skills=[n for n in sug["negar_skills"] if n not in ja_skills
                        and not motivo_de_nome_nao_registravel(n, "skill")],
@@ -2143,22 +2362,63 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
                         and not motivo_de_nome_nao_registravel(n, "agente")],
                fora_do_padrao=inventario["nomes_fora_do_padrao"], agentes_fora_do_padrao=inventario["agentes_fora_do_padrao"],
                neutralizar=sorted({*inventario["neutralizar"], *(i["caminho"] for i in nao_reg)}), nao_registraveis=nao_reg)
+    res["agentes_de_nome_incerto"] = sorted(str(_objeto(a).get("arquivo"))
+                                            for a in _lista(res["agentes_fora_do_padrao"])
+                                            if _objeto(a).get("nome") is None)
+    # 1.7.13: as ligações aceitas, o motivo de cada uma não aceita (T12: na tela e cortado pelo que sobra) e as causas
+    # do inventário parcial, que a recusa da abertura usa para dizer o que fazer
+    motivos = _objeto(inventario.get("motivos_das_ligacoes"))
+    res["ligacoes_aceitas"] = len(_lista(inventario.get("ligacoes_aceitas")))
+    res["motivos_das_ligacoes"] = [_caminho_e_motivo(c, m) for c, m in list(motivos.items())[:10]]
+    limites = set(_lista(inventario.get("limites_atingidos")))
+    res["causas"] = [c for c, tem in (
+        ("ligacao", bool(_lista(inventario.get("ligacoes_nao_seguidas")))),
+        ("profundidade", "profundidade" in limites),
+        ("teto", bool(limites & {"itens", "itens_conferidas", "bytes"})),
+        ("ilegivel", any(not str(_objeto(x).get("motivo", "")).startswith("teto de")
+                         for x in _lista(inventario.get("nao_lidos")))),
+        ("nome_incerto", bool(res["agentes_de_nome_incerto"]))) if tem]
+    # a margem até os tetos (só com `tetos` pedidos: no Windows não há `contagem`); com .get (dublê da forma antiga)
+    contagem, usados_tetos = _objeto(inventario.get("contagem")), _objeto(inventario.get("tetos"))
+    margem = {}
+    for lado in ("itens", "itens_conferidas"):
+        usados, teto = contagem.get(lado), usados_tetos.get(lado)
+        if type(usados) is int and type(teto) is int and teto > 0:
+            margem[lado] = {"usados": usados, "teto": teto, "porcentagem": usados * 100 // teto}
+    res["margem"] = margem or None
+    if margem:
+        res["uso_dos_tetos"] = f"uso dos tetos do inventário de projects/{projeto}: " + "; ".join(
+            f"{_LADO_DO_TETO[lado]} {m['porcentagem']}% ({_milhar(m['usados'])} de {_milhar(m['teto'])})"
+            for lado, m in margem.items())
     faltam = res["skills"] or res["agentes"]
     if faltam:
         res["comando"] = _comando_do_registro(raiz, projeto, registro["projetos"].get(projeto, {}), res["skills"],
                                               res["agentes"])
         if registrar and projeto not in registro["projetos"]:
-            # lote S2 (A3): o registro não nasce sem a origem do projeto (a soma entrava com as origens vazias). Vale para o
-            # instalar-projeto e para o preparar-projeto.ps1, na simulação também; nada é gravado.
+            # lote S2 (A3): o registro não nasce sem a declaração do titular (a soma entrava com as origens vazias): o
+            # `registrar-projeto` com `--origem` ou com `--sem-origem`, num comando que ele mesmo digita. Vale para o
+            # instalar-projeto e para o preparar-projeto.ps1, na simulação também; nada é gravado. A mensagem não traz
+            # nome de skill nem de agente: quem soma os nomes é o --registrar-aninhadas, depois do registro.
+            com, sem = _comandos_de_registro(raiz, projeto)
+            quantos = f"{len(res['skills'])} skill(s) e {len(res['agentes'])} agente(s)"
+            if com and sem:
+                como = (f" Registre-o antes, {_onde_rodar()}, com UM destes comandos, e rode de novo o mesmo preparo com "
+                        "--registrar-aninhadas (no Windows, -RegistrarAninhadas), que soma os nomes. Se o projeto veio de "
+                        f"uma pasta de fora da fundação que ainda existe, troque <pasta de origem do projeto> por ela: "
+                        f"{com} . Se ele nasceu na fundação, ou a pasta de origem não existe mais: {sem} .")
+            else:
+                como = (f" Registre-o antes, {_onde_rodar()}, com {_python_do_terminal()} -I -B <preparo_host.py da skill "
+                        "instalada> registrar-projeto --raiz R --projeto P --origem <pasta de origem> (ou --sem-origem no "
+                        "lugar de --origem quando não houver pasta de origem) e rode de novo com --registrar-aninhadas.")
             raise EntradaInvalida(
-                f"o projeto {projeto} ainda não está no registro de projetos (registry/projetos-host.json) e tem skills ou "
-                "agentes aninhados a negar: registrar as aninhadas não cria o projeto sem a pasta de origem dele. Registre-o "
-                "antes, com a origem" + (f", pelo comando: {res['comando']}" if res["comando"] else
-                                        " (preparo_host.py registrar-projeto --raiz R --projeto P --origem <pasta de origem> "
-                                        "--negar-skill <n> --negar-agente <n>)"))
-        if registrar and not simular:
-            registrar_aninhadas(raiz, projeto, res["skills"], res["agentes"])
-            res["registrado"] = {"skills": res["skills"], "agentes": res["agentes"]}
+                f"o projeto {projeto} ainda não está no registro de projetos (registry/projetos-host.json) e tem {quantos} "
+                "aninhados a negar: registrar as aninhadas não cria o projeto no registro." + como + " Nada foi gravado")
+        if registrar:
+            # a simulação faz as contas da execução real (os nomes e o tamanho do registro) e não grava: o que uma
+            # recusa, a outra recusa (revisão de segurança da 1.7.13, B2)
+            registrar_aninhadas(raiz, projeto, res["skills"], res["agentes"], simular=simular)
+            if not simular:
+                res["registrado"] = {"skills": res["skills"], "agentes": res["agentes"]}
         quais = [f"skill {n}" for n in res["skills"]] + [f"agente {n}" for n in res["agentes"]]
         if res["registrado"]:
             res["avisos"].append(f"skills e agentes aninhados em projects/{projeto} somados ao registro de negações "
@@ -2167,8 +2427,24 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
             res["avisos"].append(f"skills e agentes aninhados em projects/{projeto} FORA do registro de negações, que a "
                                  f"execução real soma ao registro (--registrar-aninhadas): {', '.join(quais)}")
         else:
-            como = ("rode de novo com --registrar-aninhadas (preparar-projeto.ps1: -RegistrarAninhadas)"
-                    + (f", ou registre pelo comando: {res['comando']}" if res["comando"] else ""))
+            if projeto not in registro["projetos"]:
+                # os dois comandos curtos antes do texto de hoje: o projeto fora do registro precisa da declaração do
+                # titular (--origem ou --sem-origem) antes de o --registrar-aninhadas somar os nomes
+                com, sem = _comandos_de_registro(raiz, projeto)
+                como = (f"o projeto ainda não está no registro de projetos: registre-o antes, {_onde_rodar()}"
+                        + (f" (se veio de uma pasta de fora que ainda existe, troque <pasta de origem do projeto> por ela: "
+                           f"{com} ; se nasceu na fundação ou a pasta não existe mais: {sem} )" if com and sem else
+                           f" ({_python_do_terminal()} -I -B <preparo_host.py da skill instalada> registrar-projeto com "
+                           "--origem <pasta> ou com --sem-origem)")
+                        + " e rode de novo com --registrar-aninhadas (preparar-projeto.ps1: -RegistrarAninhadas)"
+                        + (f"; ou registre tudo de uma vez pelo comando: {res['comando']}" if res["comando"] else ""))
+            else:
+                como = ("rode de novo com --registrar-aninhadas (preparar-projeto.ps1: -RegistrarAninhadas)"
+                        + (f", ou registre pelo comando: {res['comando']}" if res["comando"] else ""))
+                if res["comando"] and not registro["projetos"][projeto]["origens"]:  # registrado sem origem
+                    como += ("; esse comando traz <pasta de origem do projeto>: se o projeto veio de uma pasta de fora que "
+                             "ainda existe, troque o marcador por ela; se ele nasceu na fundação ou a pasta não existe "
+                             "mais, troque --origem <pasta de origem do projeto> por --sem-origem")
             res["avisos"].append(
                 f"skills e agentes aninhados em projects/{projeto} FORA do registro de negações ({', '.join(quais)}): o "
                 "Claude Code os carrega ao ler um arquivo daquela pasta, e sem a negação Skill(<nome>) ou Agent(<nome>) no "
@@ -2187,11 +2463,44 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
             "fora do padrão ou incerto: o registro não os aceita, e a negação pelo nome pode não cobri-los; antes de abrir "
             "uma sessão ali, neutralize (tire da cópia do projeto, como o importar.py faz com .claude/skills): "
             + ", ".join(_na_tela(n) for n in res["neutralizar"][:10]))
+    parciais = []
     if not res["completo"]:
-        res["parcial"] = (f"inventário das instruções aninhadas de projects/{projeto} parcial (ligação não seguida, "
-                          "teto, arquivo não lido ou pasta pulada): o que ficou de fora não foi conferido; rode "
-                          "scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz <pasta> para ver o quê")
+        primeiros = "; ".join(res["lacunas"][:3])
+        parciais.append(f"inventário das instruções aninhadas de projects/{projeto} parcial (ligação não seguida, "
+                        "teto, arquivo ou pasta não lidos): o que ficou de fora não foi conferido"
+                        + (f". Os primeiros de {len(lacunas)}: {primeiros}" if primeiros else "")
+                        + (". Por que as ligações não foram aceitas: " + "; ".join(res["motivos_das_ligacoes"][:3])
+                           if res["motivos_das_ligacoes"] else "")
+                        + ("; no Windows as ligações não são conferidas; quem decide a ferramenta Agent é o preparo do "
+                           "Ubuntu" if os.name != "posix" else "")
+                        + "; rode scripts/instrucoes_aninhadas.py listar --conferir-puladas --como-o-host --raiz "
+                        "<pasta> para ver todos")
+    if res["agentes_de_nome_incerto"]:
+        # Revisão de segurança da 1.7.13 (B1): o arquivo foi visto, mas o nome com que o Claude Code carregaria o agente
+        # não se sabe. Pode ser o de um agente embutido ou o de um agente da ficha, e nenhuma negação pelo nome o cobre:
+        # conta como o inventário parcial (o perfil sai sem a Agent; com ela aberta, a abertura recusa).
+        incertos = res["agentes_de_nome_incerto"]
+        parciais.append(f"{len(incertos)} agente(s) aninhado(s) em projects/{projeto} com o nome incerto (o cabeçalho "
+                        "do arquivo está fora da forma simples; o nome com que o Claude Code o carregaria não se sabe, "
+                        "e pode ser o de um agente embutido ou o de um agente da ficha, que a negação pelo nome não "
+                        "cobre): " + ", ".join(_na_tela(c) for c in incertos[:10])
+                        + ". Tire o arquivo da cópia do projeto, ou escreva o cabeçalho na forma simples (uma linha "
+                        "`name: <nome>`, sem aspas na chave, comentário nem bloco)")
+    if parciais:
+        res["parcial"] = "; e ".join(parciais)
         res["avisos"].append(res["parcial"])
+    # 1.7.13 (P4): perto do teto, aviso no FIM (a posição dos de antes não muda) e fora de `avisos_de_recusa`; o lado
+    # estourado já sai no `parcial`
+    for lado, m in (res["margem"] or {}).items():
+        if m["porcentagem"] >= LIMIAR_DA_MARGEM and lado not in limites:
+            onde = ("fora de venv, .venv, node_modules e .git" if lado == "itens"
+                    else "dentro de venv, .venv, node_modules e .git")
+            res["avisos"].append(
+                f"projects/{projeto}: a conferência das instruções do projeto já usa {m['porcentagem']}% do limite de "
+                f"arquivos e pastas {onde} ({_milhar(m['usados'])} de {_milhar(m['teto'])}). Ao passar do limite, a "
+                "sessão deixa de abrir até rodar de novo o preparo do Ubuntu, e depois abre sem subagentes. Para não "
+                "chegar lá, tire do projeto o que não precisa estar ali (cópias, renders, caches), ou peça à sessão da "
+                "raiz para aumentar o limite.")
     return res
 
 
@@ -3142,6 +3451,7 @@ def instalar_projeto(*, simular: bool = False, ensaio: bool = False, **kw) -> di
     raiz = Path(os.path.abspath(kw["raiz"]))
     projeto_valido(kw["projeto"])
     registro = ler_projetos_host(raiz)
+    print(f"Conferindo o projeto {kw['projeto']}: pode levar alguns minutos...", file=sys.stderr, flush=True)  # P8
     aninhadas = aninhadas_fora_do_registro(raiz, kw["projeto"], registrar=registrar, simular=True,
                                            registro=registro)  # só confere
     area = Path(kw.get("area_raiz", AREA_RAIZ)) / "projetos" / kw["projeto"]
@@ -3165,6 +3475,7 @@ def instalar_projeto(*, simular: bool = False, ensaio: bool = False, **kw) -> di
     if simular:
         return _com_aninhadas(_relatorio(plano, ficha, simular=True, risco=risco), aninhadas)
     if registrar:  # antes de refazer o plano: o perfil nasce já com as negações novas
+        print(f"Conferindo o projeto {kw['projeto']}: pode levar alguns minutos...", file=sys.stderr, flush=True)
         aninhadas = aninhadas_fora_do_registro(raiz, kw["projeto"], registrar=True)
     # 2. A ficha e o aceite vão para a área root, e o plano é refeito a partir dela (a área é a fonte que vale).
     ficha = instalar_ficha(raiz, kw["projeto"], area, vigente, simular=False, raiz_dono=raiz_dono)
@@ -3177,17 +3488,24 @@ def instalar_projeto(*, simular: bool = False, ensaio: bool = False, **kw) -> di
 
 def _com_aninhadas(relatorio: dict, aninhadas: dict) -> dict:
     """Os avisos e o resumo das skills e dos agentes aninhados fora do registro no relatório do preparo (lote A3). Com o
-    inventário parcial, também o aviso de que o perfil saiu sem a ferramenta Agent (1.7.11.1)."""
+    inventário parcial ou com agente aninhado de nome incerto (`parcial`), também o aviso de que o perfil saiu sem a
+    ferramenta Agent (1.7.11.1; o nome incerto, desde a revisão de segurança da 1.7.13, B1)."""
     relatorio["avisos"] = [*relatorio["avisos"], *aninhadas["avisos"]]
     relatorio["aninhadas"] = {k: v for k, v in aninhadas.items() if k != "avisos"}
     relatorio["sem_agente"] = bool(aninhadas.get("parcial"))
     if relatorio["sem_agente"]:
         relatorio["avisos"].append(
-            f"projects/{aninhadas.get('projeto')}: com o inventário das instruções aninhadas parcial, o perfil, o "
-            "lançador e o hashes.json saem SEM a ferramenta Agent (subagentes; 1.7.11.1): a sessão abre sem a ferramenta "
-            "de subagentes, e o modelo não chama nela os agentes da ficha. Para ter a ferramenta de volta, tire do projeto o que "
-            "impede a leitura inteira (scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz <pasta> mostra o quê) e rode de "
-            "novo o preparo")
+            f"projects/{aninhadas.get('projeto')}: com o inventário das instruções aninhadas parcial, ou com agente "
+            "aninhado de nome incerto, o perfil, o lançador e o hashes.json saem SEM a ferramenta Agent (subagentes; "
+            "1.7.11.1): a sessão abre sem a ferramenta de subagentes, e o modelo não chama nela os agentes da ficha. "
+            "Para ter a ferramenta de volta, tire do projeto o que impede a conferência (o aviso do inventário traz os "
+            "primeiros e o motivo de cada ligação; scripts/instrucoes_aninhadas.py listar --conferir-puladas "
+            "--como-o-host --raiz <pasta> mostra todos) e rode de novo o preparo. Desde a 1.7.13, venv, .venv, "
+            "node_modules e .git já não impedem: são conferidas por dentro; e a ligação para um arquivo do projeto, "
+            "para uma pasta comum do projeto, para um arquivo do sistema ou, com o nome de uma dessas pastas no "
+            "caminho, para uma pasta delas também não")
+    if aninhadas.get("uso_dos_tetos") is not None:  # 1.7.13 (P11): a margem até os tetos, fora dos avisos
+        relatorio["uso_dos_tetos"] = aninhadas.get("uso_dos_tetos")
     return relatorio
 
 
@@ -3443,6 +3761,25 @@ def aviso_do_aceite(canario: dict, aceite_da_area, risco) -> str | None:
     return "; ".join(partes) or None
 
 
+def aviso_do_modo_sem_perguntas(claude_versao) -> str:
+    """1.7.13: o que o titular lê no relatório do preparo sobre o modo sem perguntas. Na versão medida do Claude Code,
+    o que o modo passa a fazer com o hook `modo_sem_perguntas.py` e o que ele não é; em outra versão, que o hook não
+    responde e o modo volta a perguntar (a lista só cresce depois de repetidas a bancada e a leitura da tabela)."""
+    if isinstance(claude_versao, str) and claude_versao in MODO_SEM_PERGUNTAS_MEDIDO:
+        return ("modo sem perguntas (você o liga com Shift+Tab na sessão; a sessão abre com ele desligado): com ele "
+                "ligado, os comandos simples do Bash não perguntam mais pela leitura fora da pasta do projeto. O hook "
+                "não responde por rm, rmdir, pelo pedido de rodar fora do sandbox nem pelas outras ferramentas: a "
+                "pergunta que o Claude Code fizer sobre eles continua com você. Atenção: isso não é filtro de comando "
+                "destrutivo; nesse modo o próprio Claude Code roda sem perguntar parte dos comandos que apagam "
+                "(medido: rmdir e rm -f de um arquivo), e o que segura os comandos são as regras de negação e os "
+                "guardas, não a pergunta. Uma regra de perguntar sempre (ask) criada na sessão, pelo /permissions, não "
+                "segura o comando simples enquanto o modo estiver ligado")
+    versao = claude_versao if isinstance(claude_versao, str) and claude_versao else "versão não informada"
+    return (f"modo sem perguntas: o Claude Code fixado ({versao}) não é de versão medida "
+            f"({', '.join(MODO_SEM_PERGUNTAS_MEDIDO)}); com o modo ligado, a sessão volta a perguntar nas leituras "
+            "fora da pasta do projeto, até a bancada da skill ser repetida nessa versão")
+
+
 def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: dict | None = None) -> dict:
     """O que o titular lê depois do preparo. Os avisos de honestidade (contratos, §0) saem cada um por si: a raiz em
     /mnt/<x> sempre (revisão do lote 2: com o filtro instalado o aviso sumia), os sockets sem filtro, o canário sem
@@ -3468,6 +3805,7 @@ def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: di
             avisos.append(f"aceite de risco do canário: {motivo}")
     if aceite_nao_instalado(risco):
         avisos.append(str(risco["detalhe"]))
+    avisos.append(aviso_do_modo_sem_perguntas(_objeto(plano["hashes"].get("claude")).get("versao")))  # 1.7.13
     gerenciadas = plano["hashes"]["arvores"].get("claude-code-gerenciado")
     if gerenciadas:
         avisos.append(f"managed settings em {gerenciadas['caminho']} (valem acima do perfil do projeto) foram fixados "
@@ -4144,32 +4482,67 @@ def problemas_do_mcp_da_abertura(area: Path, hashes: dict, projeto: str) -> list
     return problemas
 
 
-def _aninhadas_na_abertura(raiz, projeto: str, agente_aberto: bool = False) -> tuple[list[str], list[str]]:
+ACOES_POR_CAUSA = {  # 1.7.13 (P3): o que fazer, por causa do inventário parcial (só a causa presente sai na recusa)
+    "ligacao": "Ligação: peça à sessão do projeto para trocar cada ligação citada por um arquivo ou uma pasta de "
+               "verdade, ou para apontar o programa direto para o caminho real (o motivo de cada uma está acima). Se o "
+               "alvo fica em node_modules, venv, .venv ou .git (as pastas de ambiente), a ligação só é conferida "
+               "quando ela mesma tem um desses nomes ou fica dentro de uma pasta com um desses nomes; se o alvo fica "
+               "em data, copie para fora de data o que o programa precisa.",
+    "profundidade": "Pasta funda demais: encurte o caminho (no máximo 32 níveis abaixo da pasta do projeto).",
+    "teto": "Entradas ou bytes acima do teto: tire do projeto o que não precisa estar ali (cópias, renders, caches).",
+    "ilegivel": "Arquivo ou pasta que não se lê: confira se o seu usuário do Ubuntu tem permissão de leitura nele.",
+    "nome_incerto": "Agente de nome incerto: escreva o cabeçalho na forma simples (uma linha name: <nome>) ou tire o "
+                    "arquivo.",
+}
+
+
+def _aninhadas_na_abertura(raiz, projeto: str, agente_aberto: bool = False,
+                           comando: str | None = None) -> tuple[list[str], list[str]]:
     """F8 da revisão final da 1.7.11: a abertura refaz o inventário das skills e dos agentes aninhados em `projects/<p>/`
-    (`aninhadas_fora_do_registro`: o `instrucoes_aninhadas.listar`, com os tetos de hoje) e RECUSA quando algum nome falta
+    (`aninhadas_fora_do_registro`: o `instrucoes_aninhadas.listar`, com as opções de `opcoes_do_host`: no Ubuntu, os
+    tetos do host, a regra de ligação e, no disco do Windows, as linhas de leitura) e RECUSA quando algum nome falta
     no registro de negações (com o comando pronto do `registrar-projeto`) ou quando o nome é um que o registro não aceita
     (arquivo a neutralizar): a sessão pode ter plantado a skill ou o agente depois do preparo, e o perfil só nega o que o
-    registro tinha então. Inventário parcial (pasta de nome ignorado, profundidade ou itens acima do teto, arquivo não lido):
-    com a ferramenta Agent aberta no perfil (`agente_aberto`) RECUSA, porque um agente posto na parte não vista não seria
-    negado (3ª passada da revisão, F8); sem ela, continua só aviso, como no A3. Desde a 1.7.11.1 o preparo tira a Agent do
-    perfil quando acha o inventário parcial; a recusa fica para o projeto que ficou parcial depois do preparo, e a
-    mensagem manda rodar o preparo de novo. Devolve (problemas, avisos)."""
+    registro tinha então. Inventário parcial (ligação para fora, profundidade ou itens acima do teto, arquivo ou pasta
+    não lidos; desde a 1.7.13 `.git`, `.venv`, `node_modules` e `venv` são conferidas por dentro e não deixam mais
+    parcial): com a ferramenta Agent aberta no perfil (`agente_aberto`) RECUSA, porque um agente posto na parte não
+    vista não seria negado (3ª passada da revisão, F8); sem ela, continua só aviso, como no A3. Desde a 1.7.11.1
+    o preparo tira a Agent do perfil quando acha o inventário parcial; a recusa fica para o projeto que ficou parcial
+    depois do preparo, e a mensagem manda rodar o preparo de novo. O agente aninhado de nome INCERTO (cabeçalho fora
+    da forma simples) conta como o inventário parcial, em qualquer pasta (revisão de segurança da 1.7.13, B1): o
+    arquivo foi visto, mas o nome com que o Claude Code o carregaria não se sabe, e nenhuma negação o cobre.
+    `comando` é o comando do preparo só deste projeto; sem ele a mensagem sai sem o trecho que o traz. As frases de
+    ação saem só para a causa presente. Devolve (problemas, avisos)."""
     try:
         res = aninhadas_fora_do_registro(raiz, projeto)
     except ValueError as exc:  # EntradaInvalida: o registro não se lê
         return [f"registro de negações ({REGISTRO_HOST}) ilegível ({str(exc)[:120]}): as skills e os agentes aninhados em "
-                f"projects/{projeto} não foram conferidos; rode de novo o preparo"], []
+                f"projects/{projeto} não foram conferidos. O preparo lê o mesmo arquivo e para no mesmo ponto: antes "
+                "de rodá-lo de novo, o titular conserta o arquivo (restaura o da cópia de segurança, ou corrige o "
+                "texto dele); nenhum comando tira nomes do registro"], []
     problemas = [f"{t}; a abertura não segue com isso: registre, rode de novo o preparo (que refaz o perfil) e abra de novo"
                  for t in res["avisos_de_recusa"]]
     avisos = [a for a in res["avisos"] if a not in res["avisos_de_recusa"]]
     if agente_aberto and res["parcial"]:
-        problemas.append(f"{res['parcial']}; o perfil abre a ferramenta Agent e um agente posto na parte não vista não seria "
-                         "negado: a abertura não segue. Rode de novo o preparo do Ubuntu (preparar-wsl.sh) para este "
-                         "projeto: com o inventário parcial, o perfil sai sem a ferramenta Agent (a sessão fica sem a "
-                         "ferramenta de subagentes) e a abertura segue com aviso (1.7.11.1). Para manter a Agent, tire do "
-                         "projeto o que "
-                         "impede a leitura inteira (pasta de nome ignorado, ligação, profundidade ou número de itens "
-                         "acima do teto) e abra de novo")
+        texto = (f"{res['parcial']}; o perfil abre a ferramenta Agent (subagentes) e um agente posto na parte não "
+                 "vista, ou de nome incerto, não seria negado: a abertura não segue. Para abrir já, sem a ferramenta "
+                 "de subagentes: rode de novo o preparo do Ubuntu (preparar-wsl.sh) só para este projeto; ele confere "
+                 "o projeto de novo (num projeto grande, alguns minutos) e grava o perfil sem a ferramenta Agent, e a "
+                 "abertura segue com aviso (1.7.11.1).")
+        if comando:  # 1.7.13 (P3): o comando só deste projeto, e o que esperar dele (JULG3 D8, DC5)
+            texto += (" Copie este comando e cole no terminal do Ubuntu (ele pede a sua senha do sudo):" + NOVA_LINHA
+                      + "  " + comando + NOVA_LINHA
+                      + "O comando leva alguns minutos num projeto grande e termina com a linha \"Resultado (código "
+                      "0)\". Se terminar com \"código 3\", falta algo que só você faz: a linha [pendente] diz o quê; "
+                      "faça e rode o mesmo comando de novo (o próprio preparo manda rodar de novo, e o registro só "
+                      "cresce). Se terminar com \"código 1\", copie a linha [erro] e leve à sessão da raiz, sem rodar "
+                      "de novo antes disso: nada além do que aparece acima foi alterado.")
+        texto += (" Para manter os subagentes, tire do projeto o que impede a conferência e abra de novo."
+                  + "".join(" " + ACOES_POR_CAUSA[c] for c in res.get("causas", []) if c in ACOES_POR_CAUSA)
+                  + " O que impede: ligação que não pôde ser conferida, profundidade acima de 32 níveis, número de "
+                  "entradas acima do teto, arquivo ou pasta que não se lê, agente com o cabeçalho fora da forma "
+                  "simples")
+        problemas.append(texto)
         avisos = [a for a in avisos if a != res["parcial"]]
     return problemas, avisos
 
@@ -4314,7 +4687,11 @@ def conferir_abertura(raiz, projeto: str, area, *, limpar: bool = False, hoje: d
     problemas += p_marc + conferir_configuracoes_do_projeto(raiz, projeto, ferramentas) + _mcp_json_acima(raiz, projeto)
     avisos += a_marc
     # F8: a skill ou o agente plantado depois do preparo; o inventário parcial recusa quando o perfil abre a ferramenta Agent
-    p_aninhadas, a_aninhadas = _aninhadas_na_abertura(raiz, projeto, "Agent" in ferramentas)
+    try:  # 1.7.13 (P3): o comando do preparo só deste projeto; sem ele, a recusa sai sem o trecho
+        comando = comando_de_preparar_wsl(area, hashes, [projeto])
+    except (ValueError, OSError, EntradaInvalida):
+        comando = None
+    p_aninhadas, a_aninhadas = _aninhadas_na_abertura(raiz, projeto, "Agent" in ferramentas, comando)
     problemas += p_aninhadas
     avisos += a_aninhadas
     # I19: o canário não mede esta pasta. O `conclusao.carga_aninhada` cobre a skill e o agente de uma `.claude/` em
@@ -4791,7 +5168,9 @@ def main(argv: list | None = None) -> int:
     r = sub.add_parser("registrar-projeto", allow_abbrev=False)
     r.add_argument("--raiz", required=True)
     r.add_argument("--projeto", required=True)
-    r.add_argument("--origem", action="append", required=True)
+    r.add_argument("--origem", action="append", default=[])  # um dos dois, nunca os dois: a regra é do registrar_projeto
+    r.add_argument("--sem-origem", action="store_true",
+                   help="o projeto nasceu na fundação, ou a pasta de onde veio não existe mais")
     r.add_argument("--somente-leitura", action="append", default=[])
     r.add_argument("--negar-skill", action="append", default=[])
     r.add_argument("--negar-agente", action="append", default=[])
@@ -4947,9 +5326,13 @@ def main(argv: list | None = None) -> int:
                 print(f"aviso: pastas de trabalho do porteiro mantidas em {res['pasta']} ({res['motivo']}): "
                       + ", ".join(res["mantidas"]))
         elif a.cmd == "registrar-projeto":
-            dados = registrar_projeto(a.raiz, a.projeto, a.origem, a.somente_leitura, a.negar_skill, a.negar_agente)
-            _imprimir({"registro": (Path(a.raiz) / REGISTRO_HOST).as_posix(), "projeto": a.projeto,
-                       **dados["projetos"][a.projeto]})
+            dados = registrar_projeto(a.raiz, a.projeto, a.origem, a.somente_leitura, a.negar_skill, a.negar_agente,
+                                      sem_origem=a.sem_origem)
+            item = dados["projetos"][a.projeto]
+            saida = {"registro": (Path(a.raiz) / REGISTRO_HOST).as_posix(), "projeto": a.projeto, **item}
+            if not item["origens"]:
+                saida["aviso"] = aviso_do_registro_sem_origem(item)
+            _imprimir(saida)
         elif a.cmd == "aninhadas-fora-do-registro":
             _imprimir(aninhadas_fora_do_registro(a.raiz, projeto_valido(a.projeto), registrar=a.registrar,
                                                  simular=a.simular))

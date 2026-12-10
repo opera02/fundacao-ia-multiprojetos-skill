@@ -35,8 +35,11 @@ class TestPerfisDaVersao170(unittest.TestCase):
     def test_pastas_de_dados_excluidas_nos_dois_perfis(self):
         win = self.m.perfil_windows(raiz=r"E:\Fundacao Exemplo", python=r"C:\Py\python.exe")
         wsl = self.m.perfil_wsl(**self.kw)
-        for perfil in (win, wsl):
-            self.assertEqual(perfil["claudeMdExcludes"], ["**/projects/*/data/**"])
+        self.assertEqual(win["claudeMdExcludes"], ["**/projects/*/data/**"])
+        # 1.7.13: o do Ubuntu exclui também as instruções de dentro de .git, .venv, node_modules e venv (o inventário
+        # das aninhadas passou a conferi-las por dentro); o do Windows não mudou.
+        self.assertEqual(wsl["claudeMdExcludes"], ["**/projects/*/data/**", "**/.git/**", "**/.venv/**",
+                                                   "**/node_modules/**", "**/venv/**"])
 
     def test_web_negada_nos_dois_perfis(self):
         """1.7.10 (DESENHO §4 e §10): as sessões do Windows na raiz também ficam sem web; a pesquisa externa vai para

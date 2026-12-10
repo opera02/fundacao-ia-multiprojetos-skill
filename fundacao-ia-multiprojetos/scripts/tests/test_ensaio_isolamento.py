@@ -26,7 +26,7 @@ from apoio import ENV, SCRIPTS
 
 LINUX = sys.platform.startswith("linux")
 HOOKS = ("sinais_sessao.py", "guarda_ferramentas.py", "guarda_caminho.py", "guarda_identidade.py", "guarda_rede.py",
-         "guarda_leitura.py", "regras_codigo.py")
+         "guarda_leitura.py", "regras_codigo.py", "modo_sem_perguntas.py")
 
 
 def carregar():

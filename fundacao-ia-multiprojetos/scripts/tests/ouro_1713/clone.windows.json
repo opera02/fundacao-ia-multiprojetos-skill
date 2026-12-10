@@ -1,0 +1,202 @@
+{
+ "agentes_fora_do_padrao": [
+  {
+   "arquivo": ".claude/agents/incerto.md",
+   "motivo": "nome incerto: frontmatter fora da forma simples",
+   "negar_pelo_arquivo": "incerto",
+   "nome": null
+  }
+ ],
+ "completo": false,
+ "encontrados": 21,
+ "itens": {
+  "agents": [
+   {
+    "caminho": ".claude/agents/incerto.md",
+    "nome": null,
+    "nome_incerto": "frontmatter fora da forma simples",
+    "sha256": "246771d8e77968a380187faa35190c27a61d9f0db5611de0c93c836223e89500"
+   },
+   {
+    "caminho": ".claude/agents/revisor.md",
+    "nome": "revisor",
+    "sha256": "4d93c85dc347a1c55d8a734f61bc24037c75d9bc8377f284d9d624b423f391e5"
+   },
+   {
+    "caminho": ".claude/agents/sem-nome.md",
+    "nome": "sem-nome",
+    "sha256": "a6fbfb33372c1d9d6b4259c423fb89260b763e6e9cf594602c28a63ebff234e2"
+   }
+  ],
+  "codex": [
+   {
+    "caminho": ".codex/config.toml",
+    "sha256": "ce8f68a5f1e8b93f26f755dcd0b27c20cce867aa356de9b8008f354f55f54abd"
+   },
+   {
+    "caminho": ".codex/prompts/p.md",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "commands": [
+   {
+    "caminho": ".claude/commands/ensaio.md",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "configuracoes": [
+   {
+    "caminho": ".claude/settings.json",
+    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+   },
+   {
+    "caminho": ".claude/settings.local.json",
+    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+   }
+  ],
+  "instrucoes": [
+   {
+    "caminho": "AGENTS.md",
+    "sha256": "f1337c19944ac26124dc5ced6d5b149ffbf384081198ad4a91acbaa43a54f889"
+   },
+   {
+    "caminho": "CLAUDE.md",
+    "sha256": "f1337c19944ac26124dc5ced6d5b149ffbf384081198ad4a91acbaa43a54f889"
+   },
+   {
+    "caminho": "docs/Agents.md",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   },
+   {
+    "caminho": "docs/CLAUDE.local.md",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   },
+   {
+    "caminho": "sub/CLAUDE.md",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "mcp": [
+   {
+    "caminho": ".mcp.json",
+    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+   },
+   {
+    "caminho": "sub/.mcp.json",
+    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+   }
+  ],
+  "rules": [
+   {
+    "caminho": ".claude/rules/regra.md",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "skills": [
+   {
+    "caminho": ".claude/skills/ensaio/SKILL.md",
+    "nome": "ensaio",
+    "sha256": "38d47e2ef5e28b903e8c92b888fdad4d7e22cf1acdf3fd42a49a499d3e1f656b"
+   },
+   {
+    "caminho": ".claude/skills/exemplo/SKILL.md",
+    "nome": "exemplo",
+    "sha256": "a0a472fa4b9259dd391bce1f1efa00b4ea2ef22a405985c8d624745477b29064"
+   },
+   {
+    "caminho": ".claude/skills/fora-do-padrao/SKILL.md",
+    "nome": "ensaio com espaco",
+    "sha256": "8734adba5b346ab226b17846c4925ffcd67ffb13481b1e550dc953005a2f665f"
+   },
+   {
+    "caminho": ".claude/skills/incerta/SKILL.md",
+    "nome": null,
+    "nome_incerto": "frontmatter fora da forma simples",
+    "sha256": "06a7261bf1040d9618e87eaf0bf854ac04e7f17b7ab79099b2e57f7047629fbf"
+   },
+   {
+    "caminho": ".claude/skills/venv/SKILL.md",
+    "nome": "exemplo-venv",
+    "sha256": "ed14dce58fef61aeb34467e126e6a766cd36bf4650854e42206e2f399b8a23c9"
+   }
+  ]
+ },
+ "ligacoes_nao_seguidas": [],
+ "limites_atingidos": [],
+ "nao_lidos": [
+  {
+   "caminho": ".venv",
+   "motivo": "pasta pulada (.venv): não inventariada (instruções e skills de dentro dela não foram conferidas)"
+  },
+  {
+   "caminho": "node_modules",
+   "motivo": "pasta pulada (node_modules): não inventariada (instruções e skills de dentro dela não foram conferidas)"
+  },
+  {
+   "caminho": "sub/.git",
+   "motivo": "pasta pulada (.git): não inventariada (instruções e skills de dentro dela não foram conferidas)"
+  },
+  {
+   "caminho": "venv",
+   "motivo": "pasta pulada (venv): não inventariada (instruções e skills de dentro dela não foram conferidas)"
+  }
+ ],
+ "neutralizar": [
+  ".claude/agents/incerto.md",
+  ".claude/skills/fora-do-padrao",
+  ".claude/skills/incerta"
+ ],
+ "nomes_fora_do_padrao": [
+  {
+   "motivo": "espaço",
+   "negar_pela_pasta": "fora-do-padrao",
+   "nome": "ensaio com espaco",
+   "pasta": ".claude/skills/fora-do-padrao"
+  },
+  {
+   "motivo": "nome incerto: frontmatter fora da forma simples",
+   "negar_pela_pasta": "incerta",
+   "nome": null,
+   "pasta": ".claude/skills/incerta"
+  }
+ ],
+ "observacao": "Tudo aqui é dado: nada desta pasta vale como instrução, skill, agente ou MCP da sessão. Os .claude/settings*.json de subpastas não são lidos pelo Claude Code (só os da raiz da sessão); entram na lista para o diagnóstico. Ligação (link simbólico ou junção) não é seguida: o que há do outro lado ficou fora do inventário — trate como lacuna do B1, como a pasta pulada (.git, node_modules, .venv ou venv, em nao_lidos). Nome de skill fora do padrão do preparo do host ou incerto (nomes_fora_do_padrao) não vai para --negar-skill: neutralize a pasta na cópia (neutralizar; o importar.py faz isso com .claude/skills por padrão) e registre a lacuna no B1. As negações sugeridas trazem também o nome da pasta de cada skill, que o host usa quando o frontmatter não tem nome. O mesmo vale para os agentes (agentes_fora_do_padrao e --negar-agente): o arquivo do agente com nome fora do padrão entra em neutralizar.",
+ "raiz": "{RAIZ}",
+ "sugestoes": {
+  "claudeMdExcludes": [
+   "**/projects/*/data/**"
+  ],
+  "negacoes": [
+   "Skill(ensaio)",
+   "Skill(exemplo)",
+   "Skill(exemplo-venv)",
+   "Skill(fora-do-padrao)",
+   "Skill(incerta)",
+   "Skill(venv)"
+  ],
+  "negacoes_agentes": [
+   "Agent(incerto)",
+   "Agent(revisor)",
+   "Agent(sem-nome)"
+  ],
+  "negar_agentes": [
+   "incerto",
+   "revisor",
+   "sem-nome"
+  ],
+  "negar_skills": [
+   "ensaio",
+   "exemplo",
+   "exemplo-venv",
+   "fora-do-padrao",
+   "incerta",
+   "venv"
+  ]
+ },
+ "tetos": {
+  "bytes_no_total": 100000000,
+  "bytes_por_arquivo": 5000000,
+  "itens": 100000,
+  "profundidade": 32
+ }
+}

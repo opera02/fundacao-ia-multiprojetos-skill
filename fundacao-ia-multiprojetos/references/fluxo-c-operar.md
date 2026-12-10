@@ -134,6 +134,14 @@ do Windows ganha também um contorno para a pasta temporária com nome curto 8.3
 (avisos da cópia quando o destino vem por um apelido do caminho) fica para a próxima versão do kit. O titular não refaz
 nada se os preparos e o canário da 1.7.12 já foram feitos ([correção 1.7.12.1](atualizacao-1.7.12.1.md)).
 
+**Na 1.7.13** (skill nova, kit 1.7.12 igual): o `aplicar` só regenera as instruções da raiz. Mudam o preparo do host e
+o perfil de projeto do Ubuntu: um hook novo (`modo_sem_perguntas.py`) dispensa, com o modo sem perguntas ligado pelo
+titular, a pergunta dos comandos simples do Bash que leem fora da pasta do projeto; e o inventário das instruções
+aninhadas passa a conferir por dentro `node_modules`, `.venv`, `venv` e a `.git` de subpasta, em vez de pulá-las, o
+que devolve a ferramenta `Agent` ao projeto com ambiente Python ou Node na pasta. Depois da liberação, o titular roda
+o preparo do Windows (que copia o hook novo para a raiz) e o `preparar-wsl.sh` de todos os projetos, com
+`--registrar-aninhadas`; o canário não se repete ([atualização 1.7.13](atualizacao-1.7.13.md)).
+
 **Na 1.7.12, o `checar` e o `aplicar` mostram o tempo e vigiam o antivírus** [Decisão; 1.7.12; código em
 `scripts/atualizar_fundacao.py`, `scripts/vigia_antivirus.py` e `scripts/bloqueio_antivirus.py`; o que fazer com o
 antivírus está em C9, "Cópia e antivírus"]:
@@ -715,11 +723,21 @@ continuam assinadas pelo titular.
   vale "Trava de manutenção que ficou" (C6). O diagnóstico do disco foi testado com `stat` e `mountinfo` fictícios; uma
   queda de verdade e o `mountinfo` do Ubuntu do titular em estado bom não foram medidos.
 - **Inventário das skills e dos agentes aninhados.** Para ver o inventário como o preparo o vê, rode
-  `/usr/bin/python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --ler-git-da-raiz --raiz <pasta do projeto>`;
-  sem a opção, a `.git` da pasta aparece como não lida (`nao_lidos`). Desde a 1.7.12 o preparo lê a `.git` da pasta do
-  projeto (`assets/host/preparo_host.py:2128`); `node_modules`, `.venv`, `venv` e a `.git` de subpasta continuam
-  puladas (`scripts/instrucoes_aninhadas.py:44-52`, `:176-190`). Entrada cujo `lstat` falha vai para `nao_lidos`, e o
-  inventário sai parcial. Não medido: o custo de ler uma `.git` grande sobre `/mnt/<letra>`.
+  `python3 -I -B <skill>/scripts/instrucoes_aninhadas.py listar --conferir-puladas --como-o-host --raiz <pasta>`
+  (no Ubuntu, `--como-o-host` repete as opções do preparo e da abertura, inclusive os tetos e as linhas de leitura, e
+  o resultado mostra as ligações aceitas e o motivo de cada lacuna; no Windows, só as opções de antes);
+  sem as opções, a `.git` da pasta do projeto, `node_modules`, `.venv`, `venv` e a `.git` de subpasta
+  aparecem como não lidas (`nao_lidos`). Desde a 1.7.12 o preparo lê a `.git` da pasta do projeto e, desde a 1.7.13,
+  confere por dentro também as outras (`assets/host/preparo_host.py`, `aninhadas_fora_do_registro`); o resultado traz
+  `conferidas` (quais pastas, quantas entradas, quantas ligações aceitas). Entrada cujo `lstat` falha vai para
+  `nao_lidos`, e o inventário sai parcial. Custo medido em 03/12/2026 sobre `/mnt/e`, numa pasta de cerca de 80 mil
+  entradas, com uma linha de leitura: só listar os nomes, de 66 a 94 s; o inventário inteiro, 361 s e 431 s em duas
+  medidas com `--conferir-puladas` e 410 s sem a opção (a diferença ficou dentro da variação das medidas). Com as
+  linhas de leitura do host (8, no disco do Windows visto do Ubuntu), medido em 09/12/2026 numa pasta de cerca de 83
+  mil entradas: 37 s contra 419 s com uma linha; na medida feita em disco do Linux (uma pasta plana de 1 milhão de
+  arquivos), elas atrasaram, e o host usa uma linha ali ([atualização 1.7.13](atualizacao-1.7.13.md), "O custo"). A
+  abertura refaz o inventário a cada vez, e o lançador avisa antes (o preparo do Ubuntu também escreve uma linha de
+  espera antes de cada conferência).
 - **Projeto com Node** [lido no binário do Claude Code 2.1.316 em 26/11/2026, pelo coordenador; não repetido por um
   segundo revisor]. Dentro da sessão do Ubuntu, `package.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
   `bunfig.toml`, `.npmrc`, `.yarnrc`, `.yarnrc.yml`, `.gitmodules` e os `.env*` da raiz do projeto existem desde a

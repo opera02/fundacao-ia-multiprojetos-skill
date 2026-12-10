@@ -9,17 +9,40 @@ a pasta (`path` ou a atual) com o `pattern`; Grep: a pasta com cada pedaço do `
 ripgrep (por espaço e, fora de `{...}`, por vírgula; só `!`, ou nada, vale como tudo) e com o filtro inteiro.
 Relativo parte do `cwd` do evento; `~`, `..`, chaves, ligação (caminho real), unidade (`E:\\`, `\\\\?\\E:\\`) e
 `/mnt/e` traduzidos; sem caixa, sem ponto ou espaço no fim, sem `:fluxo`; nome curto 8.3 em `/mnt/<l>` fora do
-Windows (o DrvFs o resolve, o caminho real não) casa qualquer nome. Padrão que POSSA casar caminho proibido é negado
-(`projects/*/`, `**` da raiz ou de `projects/`, padrão sem pasta, que desce: E9 da coorte-14); busca a partir da raiz
-pede pasta restrita (o canário não provou que as regras Read filtram Grep e Glob). No Windows, caminho de rede ou de
-dispositivo (`\\\\srv\\c$`, `\\\\?\\UNC\\`, `\\\\?\\Volume{...}`, `\\??\\Volume{...}`, `\\\\wsl.localhost\\`) é negado:
-não se sabe se chega à raiz. Raiz: FUNDACAO_RAIZ; sem ela, a da instalação do hook e as pastas abertas (`raizes`).
+Windows (o DrvFs o resolve, o caminho real não) casa qualquer nome. O programa apara os brancos das pontas do caminho
+(`trim()` do JS) antes de decidir se ele é absoluto: o `file_path` e o `path` valem também aparados, nome terminado em
+branco (`BRANCOS`) dobra como ponto e espaço, e o que começa com `~` vale como a casa (`~nome`: a de outro usuário) e
+como nome relativo (o programa só expande `~` e `~/`). O padrão absoluto do Glob vale também como o programa o abre
+(tHo): corta no primeiro `*?[{` ou, sem curinga, no último separador sem contar as barras do fim (o `dirname` e o
+`basename` do Node); o separador é a `/` e, só no Windows, também a `\\` (fora dele a barra invertida fica no resto,
+onde é escape do ripgrep); o trecho literal, aparado e com o `..` resolvido pelo texto, é a pasta, e o resto (o
+`--glob`) vale a partir dela (sem barra, desce). O padrão relativo do Glob que começa pelos nomes do fim da pasta da
+busca vale também sem eles, ancorado nela (rHo; aqui, toda quantidade de nomes que casa, sem caixa e sem olhar o
+disco). O `--glob` que o ripgrep não lê como padrão positivo (começa com `!`, que só exclui, ou com `#`, comentário;
+ou fica vazio sem os brancos do fim) vale também como tudo (`**`) a partir da pasta da busca: no padrão do Glob e em
+cada pedaço do filtro do Grep. Fora do Windows o `normalize` do programa só divide na `/`: o `file_path`, o `path` e
+a pasta do padrão absoluto do Glob com barra invertida valem também normalizados assim (`\\.`, `\\\\` e `a\\b` são
+nomes, e o `..` seguinte volta só eles), com o `~` e o `~/` expandidos antes (o programa faz join com a casa e depois
+normaliza). O filtro com barra (o padrão relativo do Glob, o resto do absoluto e cada pedaço do filtro do Grep) vale
+também a partir da pasta atual da sessão (o `cwd` do evento: no Windows o ripgrep roda nela quando a pasta da busca
+está dentro dela), contra a zona que possa ter arquivo abaixo da pasta da busca (a zona dentro dela, ou ela dentro
+da zona). Consequência: o Glob de caminho absoluto sem curinga, ou com resto sem barra, em
+pasta mãe de zona (`<raiz>/AGENTS.md`; com FUNDACAO_SEM_DADOS=1, `projects/<projeto>/README.md`) é negado: para um
+arquivo certo, use Read; para buscar, um padrão com pasta. Limite aceito: como já ocorre com ponto e espaço, a pasta
+`projects/<projeto da sessão><branco>` é lida como a do próprio projeto (a fundação não cria projeto com esse nome:
+`NOME_SIMPLES`). Padrão que POSSA casar caminho proibido é negado (`projects/*/`, `**` da raiz ou de `projects/`,
+padrão sem pasta, que desce: E9 da coorte-14); busca a partir da raiz pede pasta restrita (o canário não provou que as
+regras Read filtram Grep e Glob). No Windows, caminho de rede ou de dispositivo (`\\\\srv\\c$`, `\\\\?\\UNC\\`,
+`\\\\?\\Volume{...}`, `\\??\\Volume{...}`, `\\\\wsl.localhost\\`) é negado: não se sabe se chega à raiz. O caminho
+que é só a unidade (`E:`, sem barra) vale também como a pasta atual da sessão (o programa o resolve para ela, se
+for a unidade dela). Raiz: FUNDACAO_RAIZ; sem ela, a da instalação do hook e as pastas abertas (`raizes`).
 Barra invertida no padrão (revisão de segurança da 1.7.10, HOOK-F7): o ripgrep a lê como escape (`s\\egredo.txt` é
 `segredo.txt`, sem pasta, e desce em todas as subpastas); o filtro do Grep e o padrão do Glob valem também nessa
 leitura, e fora do Windows o filtro do Grep com barra invertida é negado. Fora do Windows (HOOK-F8), `/mnt/wslg/` é
 negado (`/mnt/wslg/distro` é o disco da distribuição inteiro por outro caminho) e a raiz numa unidade vale também como
 `/mnt/<l>/...` (o curinga em `/mnt/*` não passa pela tradução).
-Evento ilegível, vazio, campo ausente ou erro: nega.
+Evento ilegível, vazio, campo ausente ou erro: nega. O estouro do orçamento de caminhos (`LIMITE_TRABALHO`), em
+qualquer ponto, também nega: a raiz e a pasta da busca nunca ficam só com a forma escrita.
 Limite (honestidade, §0 dos contratos): guarda-corpo das ferramentas de arquivo, não barreira de SO; não percorre a
 árvore (ligação abaixo da pasta buscada e vínculo físico passam). O shell lê tudo no Windows e, com a raiz em /mnt/e,
 também no Ubuntu (o sandbox não confinou os comandos nas sondas de 31/10/2026). No Windows este hook é o guarda-corpo
@@ -41,12 +64,22 @@ UNIDADE = re.compile(r"([A-Za-z]):(?=/|\Z)")
 BASH_DO_WINDOWS = re.compile(r"/(?:cygdrive/)?([A-Za-z])(?=/|\Z)")  # Git Bash e Cygwin: só no Windows
 DISPOSITIVO = re.compile(r"(?://[?.]/|/\?\?/)(unc/|(?=[a-z]:(?:/|\Z)))", re.IGNORECASE)  # \\?\, \\.\ e \??\
 ESPACO_JS = re.compile("[\t\n\x0b\x0c\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")  # \s do JS
+# O que o `trim()` do JS tira das pontas do caminho (WhiteSpace e LineTerminator do ECMAScript) e o que só o
+# `str.strip()` do Python tira (U+001C a U+001F e U+0085): conjunto maior de propósito (nega a mais).
+BRANCOS = ("\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009"
+           "\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
 CURTO = re.compile(r"[^.~]{1,6}~[0-9]{1,6}(?:\.[^.]{0,3})?\Z")  # nome curto 8.3 (`progra~1`)
 ESCAPE = re.compile(r"\\(.?)", re.S)  # o escape do ripgrep no padrão: a barra sai e o caractere fica (HOOK-F7)
 CURINGA = set("*?[]{}(")
 DIFICIL = set("[]{}()")  # classe, chaves ou extglob que sobrou: o componente casa qualquer nome (conservador)
 LIMITE_EXPANSOES, LIMITE_TEXTO, LIMITE_TRABALHO = 64, 4096, 400_000  # o hook que estoura o prazo (10 s) não bloqueia
 _TRABALHO = [0]  # componentes que o _real percorreu nesta decisão (até 256 pedaços × caminho fundo: reconferência)
+
+
+class Estouro(ValueError):
+    """O orçamento LIMITE_TRABALHO estourou: a decisão nega; nunca fica só a forma escrita (nem a da raiz)."""
+
+
 QUALQUER, OUTRO = "<qualquer>", "<outro>"  # vagas do molde: qualquer nome; qualquer nome menos o projeto
 
 
@@ -84,8 +117,11 @@ def _dividir(texto: str, literal: bool) -> tuple[str, list]:
         if c in ("", "."):
             continue
         tipo = ".." if c == ".." else "lit" if literal else "**" if "**" in c else "glob" if CURINGA & set(c) else "lit"
-        # Windows ignora ponto e espaço no fim do nome e lê `nome:fluxo` dentro de `nome` (conservador no Linux).
-        dobrado = c.split(":", 1)[0].rstrip(" .").casefold() if tipo == "lit" else c.casefold()
+        # Windows ignora ponto e espaço no fim do nome e lê `nome:fluxo` dentro de `nome` (conservador no Linux); o
+        # programa apara os brancos do fim do caminho: `state<TAB>` vale `state`. Nome só de brancos (fora o espaço)
+        # fica como hoje, um nome, para o `..` seguinte voltar só ele.
+        nome = c.split(":", 1)[0].rstrip(" .")
+        dobrado = (nome.rstrip("." + BRANCOS) or nome).casefold() if tipo == "lit" else c.casefold()
         if dobrado:
             comps.append((c, dobrado, tipo))
     return marca, comps
@@ -122,7 +158,7 @@ def _real(caminho: str) -> str:
         baixo, alto = (meio, alto) if os.path.lexists(cabeca + os.sep.join(partes[:meio])) else (baixo, meio - 1)
     _TRABALHO[0] += len(partes) * (len(partes).bit_length() + 1)  # o que as lexists e o realpath percorrem, no máximo
     if _TRABALHO[0] > LIMITE_TRABALHO:  # ~1 s no Windows com cache fria (medido: 2,8 milhões levaram 9,5 s)
-        raise ValueError(f"caminhos fundos demais para o prazo do hook (mais de {LIMITE_TRABALHO} componentes)")
+        raise Estouro(f"caminhos fundos demais para o prazo do hook (mais de {LIMITE_TRABALHO} componentes)")
     return os.sep.join([os.path.realpath(cabeca + os.sep.join(partes[:baixo])), *partes[baixo:]])
 
 
@@ -133,12 +169,66 @@ def absoluto(texto: str, base: str) -> str:
     return os.path.abspath(_nativo(marca, [p for p in resto.split("/") if p]) if marca else os.path.join(base, t))
 
 
+def leituras_do_caminho(texto: str) -> list[str]:
+    """O `file_path` ou o `path` em cada leitura plausível, sem repetição: como veio; sem os BRANCOS das pontas (o
+    programa apara antes de decidir se é absoluto); e o que começa com `~` também como nome relativo (`./~nome/x`: o
+    programa só expande `~` e `~/`), além da casa que o `absoluto` expande. Nega quem alcançar numa delas."""
+    res = list(dict.fromkeys((texto, texto.strip(BRANCOS))))
+    return res + ["./" + t for t in res if t.startswith("~")]
+
+
+def normalizados(textos: list[str]) -> list[str]:
+    """Os caminhos e, fora do Windows, os que têm barra invertida também como o `normalize` do programa os lê: ele
+    divide só na `/` e volta o `..` pelo texto, então `\\.`, `\\\\` e `a\\b` são nomes que o `..` seguinte desfaz (o
+    `_barras` os lia como separador). O `~` e o `~/` expandidos antes (o programa faz join com a casa e depois
+    normaliza; sem isso o `..` consumia o `~` como nome). No Windows o `normalize` divide nas duas barras, como o hook:
+    nada a somar."""
+    if os.name == "nt":
+        return textos
+    casa = [os.path.expanduser(t) if t == "~" or t.startswith("~/") else t for t in textos if "\\" in t]
+    return list(dict.fromkeys(textos + [os.path.normpath(t) for t in casa]))
+
+
+def glob_do_programa(padrao: str) -> tuple[str, str] | None:
+    """Glob com padrão absoluto como o programa o abre (tHo + expandPath): corta no primeiro `*?[{` (sem curinga, no
+    último separador, sem contar as barras do fim: `dirname` e `basename` do Node); o separador é a `/` e o `path.sep`
+    (fora do Windows, só a `/`); o trecho literal, aparado dos BRANCOS e com o `..` resolvido pelo texto, é a pasta da
+    busca; o resto vai ao ripgrep como `--glob` (sem barra, casa o nome em qualquer nível). None se não for absoluto."""
+    if not _marca(_barras(padrao))[0]:
+        return None
+    seps = "/\\" if os.name == "nt" else "/"
+    corte = re.search(r"[*?\[{]", padrao)
+    if not corte:  # `E:\` e `/` ficam com a barra: o `dirname` é a própria raiz e o `basename`, vazio
+        sem = padrao.rstrip(seps)
+        padrao = sem + padrao[len(sem):len(sem) + 1] if not sem or os.name == "nt" and UNIDADE.fullmatch(sem) else sem
+    trecho = padrao[:corte.start()] if corte else padrao
+    h = max(trecho.rfind(s) for s in seps)
+    if h < 0:
+        return None
+    return (padrao[:h] or padrao[:1]).strip(BRANCOS) or "/", padrao[h + 1:]
+
+
+def glob_relativo_do_programa(padrao: str, base: str) -> list[str]:
+    """rHo/C2o: o padrão relativo do Glob que começa pelos nomes do fim da pasta da busca (os nomes literais do começo,
+    divididos na `/`, sem `*?[]{}!`, menos o último) vale também sem eles, ancorado nela (`/resto`). O programa tira só
+    a maior quantidade que casa, com caixa, e só se a pasta `base/<nomes>` não existir; aqui, cada quantidade que casa,
+    sem caixa e sem olhar o disco (nega a mais)."""
+    r = padrao.split("/")
+    s = 0
+    while s < len(r) - 1 and r[s] and not re.search(r"[*?\[\]{}!]", r[s]):
+        s += 1
+    fim = [x.casefold() for x in re.split(r"[\\/]+", base) if x]
+    return ["/" + "/".join(r[y:]) for y in range(s, 0, -1) if [x.casefold() for x in r[:y]] == fim[-y:]]
+
+
 def formas(texto: str, base: str) -> list[tuple[str, list]]:
     """O caminho literal como escrito (sem ligação resolvida) e o real (ligações e junções resolvidas)."""
     lexico = absoluto(texto, base)
     res = [_resolver(*_dividir(lexico, True))]
     try:
         real = _resolver(*_dividir(_real(lexico), True))
+    except Estouro:  # o orçamento estourado nega (decide): não encolhe a raiz nem a pasta da busca
+        raise
     except (OSError, ValueError):
         real = res[0]
     return res if real == res[0] else res + [real]
@@ -192,17 +282,26 @@ def leituras(padrao: str) -> list[str]:
     return [padrao, ESCAPE.sub(r"\1", padrao)] if "\\" in padrao else [padrao]
 
 
-def padroes(padrao: str, base: str) -> list[tuple[str, list]]:
+def globs_do_ripgrep(padrao: str) -> list[str]:
+    """O `--glob` e, se o ripgrep não o lê como padrão positivo (regra do gitignore: `!` no começo só exclui, `#` no
+    começo é comentário, vazio sem os brancos do fim é linha vazia), também `**`: sem padrão positivo, ele lista tudo
+    a partir da pasta da busca. Antes do escape: `\\!` e `\\#` são o caractere literal."""
+    return [padrao, "**"] if padrao.startswith(("!", "#")) or not padrao.rstrip(BRANCOS) else [padrao]
+
+
+def padroes(padrao: str, base: str, ancorado: bool = False) -> list[tuple[str, list]]:
     """O padrão (Glob ou pedaço do filtro do Grep) junto da pasta de busca, em cada leitura possível, com a versão
-    real do trecho literal do começo (ligações resolvidas)."""
+    real do trecho literal do começo (ligações resolvidas). `ancorado`: só a partir da pasta de busca, sem descer e sem
+    a leitura de caminho absoluto (o `/resto` do rHo, que o ripgrep ancora nela)."""
     res = []
     base_marca, base_comps = _dividir(absoluto(base, os.getcwd()), True)
-    for p in expandir(padrao):
-        p = _barras(os.path.expanduser(p) if p.startswith("~") else p)
-        marca, comps = _dividir(p, False)
+    # `~...` vale como a casa (o Python) e como nome relativo (o programa só expande `~` e `~/`): as duas leituras.
+    for p in [q for e in expandir(padrao) for q in ((os.path.expanduser(e), e) if e.startswith("~") else (e,))]:
+        p = _barras(p)
+        marca, comps = _dividir("./" + p.lstrip("/") if ancorado else p, False)
         leituras = [_resolver(marca, comps)] if marca else []
         if marca in ("", "/"):  # relativo, ou `/` do gitignore (ancorado na pasta de busca)
-            if not marca and len(comps) == 1 and comps[0][2] != "**":
+            if not marca and len(comps) == 1 and comps[0][2] != "**" and not ancorado:
                 comps = [("**", "**", "**")] + comps  # padrão sem pasta desce em todas as subpastas
             leituras.append(_resolver(base_marca, base_comps + comps))
         for marca_l, comps_l in leituras:
@@ -295,6 +394,25 @@ def zonas(env: dict, cwd: str, projeto: str | None) -> list[tuple[str, tuple[str
     return res
 
 
+def filtro_na_sessao(tool: str, filtro, filtros: list[str], bases: list[str], cwd: str, env: dict) -> list:
+    """O filtro com barra (o padrão relativo do Glob, o resto do absoluto e cada pedaço do filtro do Grep) também a
+    partir da pasta atual da sessão (o `cwd` do evento): no Windows o programa roda o ripgrep nela quando a pasta da
+    busca está dentro dela (fora dele, quando o acha só pelo nome), e o `--glob` com barra vale a partir de onde ele
+    roda. Essa leitura só conta contra zona que possa ter arquivo abaixo da pasta da busca (a zona dentro dela, ou ela
+    dentro da zona; a pasta também pelo `normpath`, como a lê o programa): o ripgrep só lista o que está abaixo do
+    alvo. Devolve as leituras que alcançam uma dessas zonas."""
+    programa = glob_do_programa(filtro) if tool == "Glob" else None
+    textos, pastas = ([programa[1]], [programa[0], os.path.normpath(programa[0])]) if programa else (filtros, bases)
+    lidas = [c for t in textos for g in leituras(t) if "/" in _barras(g).rstrip("/")
+             for c in padroes(g, cwd, ancorado=True)]
+    if not lidas:
+        return []
+    projeto = projeto_da_sessao(env)
+    abaixo = [(m, d + [("**", "**", "**")]) for p in dict.fromkeys(pastas) for m, d in formas(p, cwd)]
+    return [c for _, molde in zonas(env, cwd, projeto) if any(alcanca(a, molde, projeto) for a in abaixo)
+            for c in lidas if alcanca(c, molde, projeto)]
+
+
 # ------------------------------------------------------------------ decisão
 def decide(event: dict, env: dict) -> dict | None:
     tool, _TRABALHO[0] = event.get("tool_name"), 0
@@ -324,7 +442,10 @@ def decide(event: dict, env: dict) -> dict | None:
                     "subpastas). Use / como separador e um padrão com pasta.")
     try:
         filtros = [] if tool == "Read" else [filtro] if tool == "Glob" else filtros_do_grep(filtro or "")
-        textos = [alvo or ""] + filtros
+        alvos = normalizados(leituras_do_caminho(alvo or ""))  # e, fora do Windows, normalizado: vazio é a atual
+        if os.name == "nt" and any(UNIDADE.fullmatch(a.strip(BRANCOS)) for a in alvos):  # só `E:`: o programa o
+            alvos = list(dict.fromkeys(alvos + [cwd]))  # resolve para a pasta atual, se for da unidade dela
+        textos = alvos + filtros
         if any("\x00" in t for t in textos + [cwd]):
             return deny(f"{tool} com caractere nulo no caminho: negado")
         # O `/??/` que sobra do _barras (`\??\Volume{...}`, `\??\GLOBALROOT`) é dispositivo do NT; o cwd também conta.
@@ -332,12 +453,22 @@ def decide(event: dict, env: dict) -> dict | None:
             return deny(f"guarda_leitura (guarda-corpo): {tool} com caminho de rede ou de dispositivo (\\\\srv\\..., "
                         "\\\\?\\UNC\\..., \\\\?\\Volume{...}, \\\\wsl.localhost\\...) negado no Windows: não se sabe "
                         "se ele chega a outro projeto ou a state/. Use o caminho pela unidade (E:\\...).")
-        candidatos = (formas(alvo, cwd) if tool == "Read"
-                      else [c for f in filtros for g in leituras(f) for c in padroes(g, absoluto(alvo or cwd, cwd))])
+        bases = [absoluto(a or cwd, cwd) for a in alvos]
+        candidatos = ([c for a in alvos for c in formas(a or cwd, cwd)] if tool == "Read"
+                      else [c for b in bases for f in filtros for t in globs_do_ripgrep(f) for g in leituras(t)
+                            for c in padroes(g, b)])
+        if tool == "Glob" and (programa := glob_do_programa(filtro)):  # a pasta e o --glob que o programa usa
+            candidatos += [c for p in normalizados([programa[0]]) for t in globs_do_ripgrep(programa[1])
+                           for g in leituras(t) for c in padroes(g, absoluto(p, cwd))]
+        if tool == "Glob":  # rHo: o padrão relativo que repete o fim da pasta vale também ancorado nela (`/resto`)
+            candidatos += [c for b in bases for q in glob_relativo_do_programa(filtro, b) for g in leituras(q)
+                           for c in padroes(g, b, ancorado=True)]
+        candidatos += filtro_na_sessao(tool, filtro, filtros, bases, cwd, env)  # o ripgrep pode rodar na da sessão
+        moldes = zonas(env, cwd, projeto_da_sessao(env))  # aqui dentro: o estouro nas formas da raiz também nega
     except ValueError as exc:  # chaves ou pedaços demais, `..` depois de `**`: sem leitura simples, nega
         return deny(f"guarda_leitura: padrão sem leitura simples ({exc}): negado; use um padrão mais simples")
     projeto = projeto_da_sessao(env)
-    for rotulo, molde in zonas(env, cwd, projeto):
+    for rotulo, molde in moldes:
         if any(alcanca(c, molde, projeto) for c in candidatos):
             return deny(_motivo(tool, rotulo, env))
     return None

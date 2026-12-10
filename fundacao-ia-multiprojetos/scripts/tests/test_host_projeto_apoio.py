@@ -24,7 +24,7 @@ from pathlib import Path
 from apoio import ENV, SKILL
 
 TODOS_OS_HOOKS = ("guarda_caminho.py", "guarda_identidade.py", "sinais_sessao.py", "guarda_ferramentas.py",
-                  "guarda_rede.py", "guarda_leitura.py", "aviso_copia.py", "regras_codigo.py")
+                  "guarda_rede.py", "guarda_leitura.py", "aviso_copia.py", "regras_codigo.py", "modo_sem_perguntas.py")
 LINUX = os.name == "posix" and sys.platform.startswith("linux")
 PYTHON_LINUX = "/usr/bin/python3"
 PORTEIRO_DA_SKILL = SKILL / "assets" / "host" / "wsl" / "porteiro.py"

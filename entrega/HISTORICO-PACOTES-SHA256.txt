@@ -92,3 +92,6 @@ b0eb76f70c13e52ff566203518e7a71f5b25f010671be72ff60e54fcfa630517  1.7.12/fundaca
 b55e648709a2d1c6810dde1f1b1016c743ea9b117cbde97e02a0c53dd3efbd93  1.7.12.1/fundacao-ia-multiprojetos.skill
 fe0697d50bb1c5708c868ebf3e9d292aafef5c0d03f644c3efeef4ad934773b4  1.7.12.1/fundacao-ia-multiprojetos-completo.zip
 a0a58713226f53a7182936369ed03073bfd44cc3ce9351c9f61d6f047e5f27d0  1.7.12.1/fundacao-ia-multiprojetos-1.7.12.1.zip
+ccc3b68fb1b9b2d88244ebc708213850884712a3c6359a91c65661d5f7d0c512  1.7.13/fundacao-ia-multiprojetos.skill
+c893f290f0a06121484567f7ae69a4f310ac8ead16b4951953c2f28fda7f67b7  1.7.13/fundacao-ia-multiprojetos-completo.zip
+3b8e788d579dc432dda7bc7505e8a78b9450c6d5524d7136f1c6d2f43da7b8a1  1.7.13/fundacao-ia-multiprojetos-1.7.13.zip

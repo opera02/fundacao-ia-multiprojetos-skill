@@ -37,7 +37,7 @@
     ],
     "allow": ["{{WEBFETCH_PERMITIDO}}"]
   },
-  "claudeMdExcludes": ["**/projects/*/data/**"],
+  "claudeMdExcludes": ["**/projects/*/data/**", "**/.git/**", "**/.venv/**", "**/node_modules/**", "**/venv/**"],
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "disableClaudeAiConnectors": true,
@@ -179,6 +179,21 @@
             "timeout": 10,
             "onFailure": "block",
             "statusMessage": "guarda_leitura: outro projeto e state/ ficam fora"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": ["-I", "-B", "{{HOOK_MODO}}"],
+            "timeout": 10,
+            "onFailure": "continue",
+            "statusMessage": "modo_sem_perguntas: só responde com o modo sem perguntas ligado"
           }
         ]
       }

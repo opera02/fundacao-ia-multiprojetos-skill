@@ -463,6 +463,24 @@ class Lancador(unittest.TestCase):
                 r = subprocess.run(["bash", "-n", str(arquivo)], capture_output=True, text=True, timeout=60)
                 self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_1713_avisa_a_espera_antes_da_conferencia(self):
+        """1.7.13: a conferência passou a entrar em venv, .venv, node_modules e .git e pode levar minutos no disco do
+        Windows; o lançador avisa antes, na saída de erro, tanto quando abre como quando a conferência recusa."""
+        (self.raiz / "state").mkdir(exist_ok=True)
+        trava = self.raiz / "state" / "manutencao.json"
+        trava.write_text("{}", encoding="utf-8")
+        r = self.abrir()
+        self.nao_abriu(r, "manutenção")
+        self.assertLess(r.stderr.index(AVISO_DE_ESPERA), r.stderr.index("manutenção"))  # antes da recusa
+        trava.unlink()
+        r = self.abrir()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stderr.count(AVISO_DE_ESPERA), 1, r.stderr)
+        self.assertNotIn(AVISO_DE_ESPERA, r.stdout)
+
+
+AVISO_DE_ESPERA = "Conferindo o projeto antes de abrir"
+
 
 def linhas_de_codigo(texto: str) -> list[str]:
     """As linhas do bash que não são comentário (o modelo cita as decisões em comentários)."""
@@ -494,6 +512,18 @@ class ModeloDoLancador(unittest.TestCase):
                 self.assertGreater(codigo.index(opcoes[0]), codigo.index(fixas))
                 for ligada in ("--dangerously-skip-permissions", "--permission-mode", "bypassPermissions"):
                     self.assertFalse([l for l in codigo if ligada in l], ligada)
+
+    def test_1713_o_aviso_de_espera_vem_logo_antes_da_conferencia(self):
+        """1.7.13: uma linha só, na saída de erro (a saída padrão segue sendo a da conferência), imediatamente antes da
+        chamada do conferir-abertura, e sem nada que venha de fora (texto fixo, sem variável)."""
+        codigo = linhas_de_codigo((SKILL / "assets" / "host" / "wsl" / "abrir-sessao.sh").read_text(encoding="utf-8"))
+        avisos = [i for i, l in enumerate(codigo) if AVISO_DE_ESPERA in l]
+        conferencias = [i for i, l in enumerate(codigo) if "conferir-abertura" in l]
+        self.assertEqual((len(avisos), len(conferencias)), (1, 1), (avisos, conferencias))
+        self.assertEqual(avisos[0] + 1, conferencias[0])
+        linha = codigo[avisos[0]]
+        self.assertTrue(linha.startswith("printf '%s\\n' \"") and linha.endswith('" >&2'), linha)
+        self.assertNotIn("$", linha)
 
     def test_mcp_no_modelo_do_lancador(self):
         """1.7.11, lote L2: o --strict-mcp-config só sai na origem conta (MCP_ESTRITO=0) e o --disallowedTools só com o que

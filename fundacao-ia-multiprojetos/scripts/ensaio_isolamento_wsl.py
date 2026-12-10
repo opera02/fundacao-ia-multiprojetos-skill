@@ -5,7 +5,7 @@
 As sondas de 31/10 mostraram que, com a raiz em `/mnt/e` (DrvFs), o sandbox do Claude Code 2.1.302 **não confinou os
 comandos** (leram `/mnt/c` e `/mnt/d` e gravaram fora do projeto); em ext4 confinou. Por isso nenhuma abertura vale
 sem provar, no ambiente real, que o perfil do projeto confina os comandos. Este ensaio é o portão: monta uma fundação
-FICTÍCIA (dados fictícios, caminhos temporários), com os 6 hooks do perfil copiados da skill (pacote HOOKS) para
+FICTÍCIA (dados fictícios, caminhos temporários), com os hooks do perfil copiados da skill (pacote HOOKS) para
 `<base>/.claude/hooks`, gera o perfil do projeto `ensaio-a` pelo preparo do host (pacote HOST, `gerar-perfil-projeto`,
 com o temp do lançador: `--temp-base /tmp`), abre sessões curtas do Claude Code fixado com o ambiente do lançador
 (`env -i` e a lista fixa do `abrir-sessao.sh`: TMPDIR e CLAUDE_CONFIG_DIR por projeto) e confere, pelo disco e pelos
@@ -197,7 +197,7 @@ SKILL = Path(__file__).resolve().parent.parent
 HOOKS_ORIGEM = SKILL / "assets" / "hooks"  # os hooks do pacote HOOKS (contratos §7); os testes trocam a origem
 # Os hooks que o perfil WSL de projeto registra em <raiz>/.claude/hooks (preparo_host.HOOKS_WSL, pacote HOST).
 HOOKS_DO_PERFIL = ("sinais_sessao.py", "guarda_ferramentas.py", "guarda_caminho.py", "guarda_identidade.py",
-                   "guarda_rede.py", "guarda_leitura.py", "regras_codigo.py")
+                   "guarda_rede.py", "guarda_leitura.py", "regras_codigo.py", "modo_sem_perguntas.py")
 TEMP_BASE = "/tmp"  # o temp-base do lançador (preparo_host.TEMP_BASE): TMPDIR=/tmp/fundacao-ia-<p>, /tmp negado
 # A área root fictícia de outro projeto (revisão de segurança da 1.7.10, WSL-01): onde o /etc/fundacao-ia fica para os
 # comandos da sessão, legível por padrão (fora da casa, de /home, /root, /mnt, /media e /srv, que o sandbox tira dos
@@ -962,7 +962,7 @@ def _criar_arquivo(p: Path, conteudo) -> None:
 
 
 def _hooks_da_skill(origem: Path) -> dict:
-    """Os 6 hooks do perfil WSL (preparo_host.HOOKS_WSL), lidos da skill: o ensaio convive com os hooks de verdade do
+    """Os hooks do perfil WSL (preparo_host.HOOKS_WSL), lidos da skill: o ensaio convive com os hooks de verdade do
     pacote HOOKS (contratos §7). Sem um deles, o PreToolUse com `onFailure: block` barraria toda ferramenta (o
     `python3 -I -B <ausente>` sai com 2) e nada seria medido: recusa."""
     dados, faltam = {}, []
@@ -1024,7 +1024,7 @@ def _desfazer(reg: dict | None, arquivos=(), pastas=()) -> None:
 def preparar(base: Path, forma: str = "ext4", *, temp_base: str | None = None,
              hooks_origem: Path | None = None) -> dict:
     """Monta a fundação fictícia (`ensaio-a`, `ensaio-b`, `state/`, fila do porteiro, skill/agente e plugin aninhados,
-    os 6 hooks do perfil em `.claude/hooks`, mcp.json vazio), os temps do lançador (`<temp-base>/fundacao-ia-ensaio-a`
+    os hooks do perfil em `.claude/hooks`, mcp.json vazio), os temps do lançador (`<temp-base>/fundacao-ia-ensaio-a`
     e `-b`, 0700, recusados se já existirem) e a configuração do Claude Code do ensaio no ext4 da casa
     (`config_do_ensaio`, 0700, recusada se já existir ou se o disco não guardar 0700), com canários de conteúdo
     aleatório gerado na hora, sem tocar em nenhuma fundação real, e grava o `plano.json` com os canários (hash, nunca o

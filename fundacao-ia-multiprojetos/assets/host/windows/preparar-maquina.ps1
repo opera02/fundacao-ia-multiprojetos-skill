@@ -44,9 +44,10 @@ O que faz, nesta ordem, conferindo antes o que já existe (rodar de novo não re
     ao lado). Pede o UAC próprio quando é a única etapa que precisa dele; depois, a sondagem desta conta confere que ela
     não altera a chave. Sem -ChaveDaCopia, nada muda.
  3. Hooks da skill em <raiz>\.claude\hooks: guarda_caminho.py, guarda_identidade.py, sinais_sessao.py,
-    guarda_ferramentas.py, guarda_rede.py, guarda_leitura.py, aviso_copia.py e regras_codigo.py (os do Ubuntu também
-    saem daqui). O regras_codigo.py só é registrado no perfil do Ubuntu (o lançador liga o campo regras_codigo do
-    projeto); no Windows ele é apenas copiado.
+    guarda_ferramentas.py, guarda_rede.py, guarda_leitura.py, aviso_copia.py, regras_codigo.py e modo_sem_perguntas.py
+    (os do Ubuntu também saem daqui). O regras_codigo.py e o modo_sem_perguntas.py só são registrados no perfil do
+    Ubuntu (o lançador liga o campo regras_codigo do projeto; o modo_sem_perguntas.py só responde com o modo sem
+    perguntas ligado pelo titular na sessão do Ubuntu); no Windows eles são apenas copiados.
     O sinais_sessao lembra a conferência da RETOMADA após compactação e mostra somente o projeto na linha de status;
     não lê conteúdo, identidade ou caso. Esta cópia da skill só está preparada; executar o preparo ativa.
  4. <raiz>\.claude\settings.json (sessões do Windows), gerado pelo modelo da skill: o projeto das sessões no env
@@ -176,7 +177,7 @@ $SID_USUARIOS = 'S-1-5-32-545'
 $SKILL = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 $AJUDANTE = Join-Path $SKILL 'assets\host\preparo_host.py'
 $HOOKS = @('guarda_caminho.py', 'guarda_identidade.py', 'sinais_sessao.py', 'guarda_ferramentas.py', 'guarda_rede.py',
-           'guarda_leitura.py', 'aviso_copia.py', 'regras_codigo.py')
+           'guarda_leitura.py', 'aviso_copia.py', 'regras_codigo.py', 'modo_sem_perguntas.py')
 $IDENTIFICADOR = '^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$'
 # Projeto: a forma do kit e do porteiro ([a-z0-9-], 1 a 40, sem '--'), a mesma do preparo_host.py.
 $ID_PROJETO = '^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$'

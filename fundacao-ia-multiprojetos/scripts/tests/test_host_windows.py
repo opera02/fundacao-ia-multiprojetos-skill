@@ -237,12 +237,16 @@ class SemUac(_Base):
         self.assertEqual(rel["python_conferencia"]["certificado_thumbprint"],
                          "DE01DAAE82D04F466A576E178F6B07A839238953")
         claude = self.raiz / ".claude"
-        for nome in ("guarda_caminho.py", "guarda_identidade.py", "sinais_sessao.py", "regras_codigo.py"):
+        for nome in ("guarda_caminho.py", "guarda_identidade.py", "sinais_sessao.py", "regras_codigo.py",
+                     "modo_sem_perguntas.py"):
             self.assertEqual(sha(claude / "hooks" / nome), sha(SKILL / "assets" / "hooks" / nome))
         win = json.loads((claude / "settings.json").read_text(encoding="utf-8"))
         # 1.7.11 (ponytail, P7): o hook das regras de código enxuto é copiado para a raiz (o perfil do Ubuntu o usa), mas
         # não é registrado no perfil do Windows: nada lá liga o campo.
         self.assertNotIn("regras_codigo", json.dumps(win))
+        # 1.7.13: o mesmo com o hook do modo sem perguntas (copiado para o Ubuntu usar, sem registro no Windows).
+        self.assertNotIn("modo_sem_perguntas", json.dumps(win))
+        self.assertNotIn("PermissionRequest", win["hooks"])
         self.assertNotIn("SubagentStart", win["hooks"])
         self.assertNotIn("FUNDACAO_REGRAS_CODIGO", win["env"])
         gancho = win["hooks"]["PreToolUse"][0]["hooks"][0]
