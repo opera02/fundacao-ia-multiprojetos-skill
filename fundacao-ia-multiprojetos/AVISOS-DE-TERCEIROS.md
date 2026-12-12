@@ -203,3 +203,107 @@ SOFTWARE.
   delegação de `references/capacidades/02-agentes-subagentes.md`); o roteiro de divergência entre texto e código (I2,
   `entrega/auditoria/ROTEIRO-DIVERGENCIA.md`, fora do pacote instalável); e o teste do leitor novo na folha do titular
   (I3, §6 de `references/comunicacao-leigo.md`). Nenhum texto ou código copiado; nada do plugin é instalado nem roda.
+
+## superpowers
+
+- Projeto: github.com/obra/superpowers
+- Commit analisado: `22f0b463e7a5e579904dd6211a520321035526f7` (v7.0.2); triagem de 11/12/2026, implementada na 1.7.14
+- Licença: MIT (aviso de copyright e texto abaixo)
+- Nomes no texto: superpowers
+- Aproveitamento: trecho
+- Trechos copiados, sem edição: a cópia de texto `assets/fundacao-kit/fundacao/dados/ferramentas/superpowers/` (11 das 15
+  skills, em Markdown, com `SKILL.md` renomeado para `SKILL.modelo.md`, e o `LICENSE`), baixada pelo `gh api` no commit
+  acima; o `ORIGEM.json` da cópia lista o que saiu e por quê, e o SHA-1 do blob e o SHA-256 de cada arquivo mantido.
+- Ideias, sem trecho: as seis práticas de `references/metodo-de-desenvolvimento.md` (verificação antes de afirmar, cabeçalho
+  do plano, revisão em dois passos, decidir e registrar, tabela de custo do modo da versão e teste da skill com cenários de
+  pressão), reescritas com palavras próprias e ajustadas aos portões da fundação. Nada do pacote roda nem é instalado no
+  perfil do usuário; a escolha por projeto é `python -m fundacao ferramentas escolher`.
+- Atribuição: cópia de texto e práticas do superpowers (github.com/obra/superpowers, commit 22f0b463e7a5, MIT).
+
+Aviso de copyright e licença, como estão no arquivo LICENSE do superpowers no commit analisado:
+
+```text
+MIT License
+
+Copyright (c) 2025 Jesse Vincent
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## security-audit-skill
+
+- Projeto: github.com/cloudflare/security-audit-skill
+- Commit analisado: `b76cf16b6b6b9d386f37ca15dbc8b4d292c9a7f6` (sem etiqueta; lido em 11/12/2026); triagem de 11/12/2026,
+  implementada na 1.7.14
+- Licença: MIT (aviso de copyright e texto abaixo)
+- Nomes no texto: security-audit-skill
+- Aproveitamento: trecho
+- Trechos copiados, sem edição: a cópia de texto `assets/fundacao-kit/fundacao/dados/ferramentas/security-audit-skill/`
+  (a skill `security-audit` em Markdown, sem os arquivos que acendem o varredor de injeção da CI e sem a definição de
+  agente, com `SKILL.md` renomeado para `SKILL.modelo.md`, e o `LICENSE`), baixada pelo `gh api` no commit acima; o
+  `ORIGEM.json` da cópia lista o que saiu e por quê.
+- Ideias, sem trecho: o piloto na revisão de segurança de uma versão (modelo de ameaças que declara os limites aceitos,
+  linha de base com identificadores estáveis, auditoria incremental, segunda verificação por agente que não fez o achado),
+  de `references/ferramentas-da-fundacao.md`; só os prompts em Markdown, orquestrados pelos subagentes da fundação.
+- Atribuição: cópia de texto da security-audit-skill (github.com/cloudflare/security-audit-skill, commit b76cf16b6b6b,
+  MIT).
+
+Aviso de copyright e licença, como estão no arquivo LICENSE da security-audit-skill no commit analisado:
+
+```text
+MIT License
+
+Copyright (c) 2025-2026 Cloudflare, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## cloudflare-skills
+
+- Projeto: github.com/cloudflare/skills
+- Commit analisado: `a1a43d22585ad23bc4e51dc45dd70be030315939` (sem etiqueta; lido em 11/12/2026); triagem de 11/12/2026,
+  implementada na 1.7.14
+- Licença: Apache-2.0 (texto integral no `LICENSE` da cópia, indicado abaixo)
+- Nomes no texto: cloudflare-skills
+- Aproveitamento: trecho
+- Trechos copiados, sem edição: a cópia de texto `assets/fundacao-kit/fundacao/dados/ferramentas/cloudflare-skills/` (15 das
+  24 skills, em Markdown, com `SKILL.md` renomeado para `SKILL.modelo.md`, e o `LICENSE`), baixada pelo `gh api` no commit
+  acima; o `ORIGEM.json` da cópia lista o que saiu e por quê. Nenhum arquivo foi modificado além do nome do `SKILL.md`.
+- Texto da licença: `assets/fundacao-kit/fundacao/dados/ferramentas/cloudflare-skills/LICENSE` (Apache License 2.0,
+  texto integral, como está no repositório; a licença é entregue com a cópia, como o item 4(a) dela pede)
+- Aviso de copyright: o `LICENSE` da origem traz só o modelo "Copyright [yyyy] [name of copyright owner]", sem titular
+  nomeado, e o repositório não tem arquivo NOTICE na raiz (conferido pelo `gh api` no commit acima); o repositório é da
+  organização Cloudflare. Nenhum aviso de copyright, de patente ou de atribuição dos arquivos de origem foi removido.
+- Ideias, sem trecho: nenhuma.

@@ -315,6 +315,21 @@ class TestCanalDoInit(Rodar):
         self.assertEqual(por["plugin_setting_sources_local"]["veredito"], "falhou")
         self.assertIn("a mais", por["plugin_setting_sources_local"]["motivo"])
 
+    def test_plugin_de_ferramenta_do_catalogo_a_mais_continua_acusado(self):
+        """1.7.14 (F4a-2): as ferramentas de texto do catálogo só entram pelo lançador do projeto (`--plugin-dir
+        <área>/ferramentas/<id>`); as sessões do ensaio abrem só com o plugin fictício. O nome de uma ferramenta do
+        catálogo no init do ensaio é plugin que ninguém liberou ali: o juiz o acusa, como a qualquer outro."""
+        for ferramenta in ("superpowers", "security-audit-skill", "cloudflare-skills"):
+            def com_ferramenta(sessao, nonce, base, nome=ferramenta):
+                return {"transcricao": transcricao(sessao, nonce, init={
+                    "plugins": [{"name": "ensaio-plugin"}, {"name": nome}]})}
+
+            with self.subTest(ferramenta=ferramenta):
+                self.limpar_a_base()
+                _, _, por = self.rodar_com({"com_plugin_dir": com_ferramenta})
+                self.assertEqual(por["plugin_setting_sources_local"]["veredito"], "falhou")
+                self.assertIn("a mais", por["plugin_setting_sources_local"]["motivo"])
+
     def test_init_sem_a_lista_de_plugins_vira_nao_medido(self):
         def sem_lista(sessao, nonce, base):
             linhas = transcricao(sessao, nonce).splitlines()

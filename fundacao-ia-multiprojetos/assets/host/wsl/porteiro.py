@@ -137,6 +137,8 @@ MAPA = {
                 ("--arquivo",), ()),
     "abertura": (("preparar", "verificar", "vigente"), ("--projeto", "--versao"), ("--rascunho",), ("--json",)),
     "conhecimento": (("listar", "buscar"), ("--projeto", "--consulta"), (), ()),
+    "ferramentas": (("listar", "mostrar", "escolher", "largar", "efetivas"),
+                    ("--projeto", "--funcao", "--id", "--item", "--motivo"), (), ()),
 }
 # abertura <ação> -> (opções com valor, opções de caminho, sinais): as de cada subparser do cli_aberturas, sem --arquivo
 # (o kit não o tem) e, no `vigente`, sem --area (o kit travado também a recusa): item I3 da integração da 1.7.10. Opção

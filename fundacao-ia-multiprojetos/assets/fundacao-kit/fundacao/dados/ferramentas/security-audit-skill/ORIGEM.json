@@ -1,0 +1,194 @@
+{
+ "schema_version": "fundacao.origem_de_copia/1",
+ "id": "security-audit-skill",
+ "repositorio": "cloudflare/security-audit-skill",
+ "etiqueta": null,
+ "commit": "b76cf16b6b6b9d386f37ca15dbc8b4d292c9a7f6",
+ "licenca": "MIT",
+ "baixado_em": "2026-12-11",
+ "forma": "texto: só Markdown de skills/ e a licença, baixados pela API do GitHub no commit fixado; o SKILL.md de cada skill fica como SKILL.modelo.md (o pacote só pode ter um SKILL.md); nenhum arquivo foi editado",
+ "removidos": [
+  {
+   "caminho": "skills/security-audit/ATTACK-CLASSES.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 77; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 118; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/DIFF-REVIEW.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 152; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/FRAMEWORK-DEFAULTS.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 116, 225; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 2; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/THREAT-MODEL.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra prompt.system_tag, linha(s) 29; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/WEB-PROTOCOL-AND-AUTH.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 225; a CI reprova o achado e a cópia não pode ser editada"
+  },
+  {
+   "caminho": "skills/security-audit/delegate/omp-audit-reader.md",
+   "arquivos": 1,
+   "motivo": "definição de agente com campos de cabeçalho (tools, spawns, thinking-level, structured) que o plugin_candidato da fundação recusa"
+  },
+  {
+   "caminho": "skills/security-audit/unit-review/lifecycle-flow.md",
+   "arquivos": 1,
+   "motivo": "varredura do book-to-skill (CEN-11), regra tool.exfiltration_shape, linha(s) 21; a CI reprova o achado e a cópia não pode ser editada"
+  }
+ ],
+ "nao_baixados_por_pasta_de_topo": {
+  "(raiz)": 3,
+  ".github": 1,
+  "bench": 535,
+  "skills": 38
+ },
+ "nao_baixados_motivo": "fora da lista positiva (só Markdown de skills/ e a licença): gancho, scripts, programas, manifestos de plugin, configuração de MCP, imagens e testes",
+ "citam_removidos": [
+  {
+   "em": "skills/security-audit/AI-AND-LLM.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/CLIENT-SIDE.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/CLIENT-SIDE.md",
+   "cita": "skills/security-audit/WEB-PROTOCOL-AND-AUTH.md"
+  },
+  {
+   "em": "skills/security-audit/CLOUD-AND-DEPLOYMENT.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/CLOUD-AND-DEPLOYMENT.md",
+   "cita": "skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md"
+  },
+  {
+   "em": "skills/security-audit/CLOUD-AND-DEPLOYMENT.md",
+   "cita": "skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md"
+  },
+  {
+   "em": "skills/security-audit/CLOUD-AND-DEPLOYMENT.md",
+   "cita": "skills/security-audit/WEB-PROTOCOL-AND-AUTH.md"
+  },
+  {
+   "em": "skills/security-audit/DELEGATION.md",
+   "cita": "skills/security-audit/delegate/omp-audit-reader.md"
+  },
+  {
+   "em": "skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md",
+   "cita": "skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md"
+  },
+  {
+   "em": "skills/security-audit/HUNTING.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/MEMORY-SAFETY-AND-BINARY.md",
+   "cita": "skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md"
+  },
+  {
+   "em": "skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md",
+   "cita": "skills/security-audit/WEB-PROTOCOL-AND-AUTH.md"
+  },
+  {
+   "em": "skills/security-audit/RECONNAISSANCE.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/RECONNAISSANCE.md",
+   "cita": "skills/security-audit/THREAT-MODEL.md"
+  },
+  {
+   "em": "skills/security-audit/SKILL.modelo.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/SKILL.modelo.md",
+   "cita": "skills/security-audit/DIFF-REVIEW.md"
+  },
+  {
+   "em": "skills/security-audit/SKILL.modelo.md",
+   "cita": "skills/security-audit/THREAT-MODEL.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/ATTACK-CLASSES.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/DIFF-REVIEW.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/FRAMEWORK-DEFAULTS.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/THREAT-MODEL.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/WEB-PROTOCOL-AND-AUTH.md"
+  },
+  {
+   "em": "skills/security-audit/UNIT-REVIEW.md",
+   "cita": "skills/security-audit/unit-review/lifecycle-flow.md"
+  }
+ ],
+ "arquivos_total": 29,
+ "arquivos": [
+  {"blob_sha1": "6dbc9ecb3a5b9080e95b962869e8c7ab16cfdc20", "bytes": 1078, "caminho": "LICENSE", "origem": "LICENSE", "sha256": "e598e694aa506650c7192d5ea3be0e50aca0d356ea00551c53429f0b01eb6391"},
+  {"blob_sha1": "a2071c3d5e528454ad62490367a880aa56777aa1", "bytes": 15520, "caminho": "skills/security-audit/AI-AND-LLM.md", "origem": "skills/security-audit/AI-AND-LLM.md", "sha256": "0e70f2a50c43e995def852bec686f101104599644d8f9930743eecebfed31545"},
+  {"blob_sha1": "5c0a3db8e274bad9e4d05bee281969a4fd07c109", "bytes": 11765, "caminho": "skills/security-audit/CLIENT-SIDE.md", "origem": "skills/security-audit/CLIENT-SIDE.md", "sha256": "7b53a42545a59b3a956a1d62ea93d511e7a893a8545d91343208710203a9325a"},
+  {"blob_sha1": "5e58e68079a952b7d7bdf880263715ebbc6ff5fc", "bytes": 20075, "caminho": "skills/security-audit/CLOUD-AND-DEPLOYMENT.md", "origem": "skills/security-audit/CLOUD-AND-DEPLOYMENT.md", "sha256": "31a451fda67223aa246357dfa9d956095e9d996e0533cad33332a3db213ec4cb"},
+  {"blob_sha1": "8b311a8faed6c6d6fd304c9058594d0c3e4b0065", "bytes": 16933, "caminho": "skills/security-audit/DELEGATION.md", "origem": "skills/security-audit/DELEGATION.md", "sha256": "94543f723f093004ba9facf3e1e40cac1cb731e2821446a645b93dfbf1fadfe1"},
+  {"blob_sha1": "da75ef881826ba4eb773d1b1e0b7a9ae0cc53a51", "bytes": 15618, "caminho": "skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md", "origem": "skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md", "sha256": "2b2c2e34d4030b8029878c09745a204ced38f25dbc38037626ec5fad77d5fcc8"},
+  {"blob_sha1": "ac5df6b2ce207f9f6cf782a0b6ee140ed51e3a7f", "bytes": 22246, "caminho": "skills/security-audit/HUNTING.md", "origem": "skills/security-audit/HUNTING.md", "sha256": "7d2fc2ad6988bccc3fa0227eb66d28bbac51e24e98a9f09caf286ab0a6945895"},
+  {"blob_sha1": "ded747153a1dab0fadb269af4e1032dc584253c8", "bytes": 15941, "caminho": "skills/security-audit/MEMORY-SAFETY-AND-BINARY.md", "origem": "skills/security-audit/MEMORY-SAFETY-AND-BINARY.md", "sha256": "152ebc802fb7b8cf907a924e57e9d4eca71523a1c9ae920fab51137113e6f2a1"},
+  {"blob_sha1": "76cb9806155fff46a3ef621dac458e0ce36d251d", "bytes": 1825, "caminho": "skills/security-audit/ORG-CONTEXT-TEMPLATE.md", "origem": "skills/security-audit/ORG-CONTEXT-TEMPLATE.md", "sha256": "009d2887fa2289d36cfeb5890f24cba8361f70e92aebb185b462cae09418504e"},
+  {"blob_sha1": "c635e466a5b942284638c1526feefdd640b70e37", "bytes": 13922, "caminho": "skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md", "origem": "skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md", "sha256": "58473f98f70b6de1ae09d4b5f720bccd4ee96b5a0ffe795818d90cf335cdb961"},
+  {"blob_sha1": "dd40b27d3c1a18185070ee8068724c88001ba971", "bytes": 18551, "caminho": "skills/security-audit/RECONNAISSANCE.md", "origem": "skills/security-audit/RECONNAISSANCE.md", "sha256": "a4841e2148d45c56b11bcba3b31e6def1c0dc35a2cd3bf7f22607a58aa36bde2"},
+  {"blob_sha1": "0e151553a7b014dde9e87a9daac17a2a60294a55", "bytes": 13491, "caminho": "skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md", "origem": "skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md", "sha256": "70eecfd82e8226d63405c6e69bff9aaba2b37069761caf0b9d94027858c89095"},
+  {"blob_sha1": "89cb93dab31ea15a87e178056bfc1885b59272b6", "bytes": 37237, "caminho": "skills/security-audit/SKILL.modelo.md", "origem": "skills/security-audit/SKILL.md", "sha256": "84a0ca736d4079141e148b9b5710b84f72b3c7c8428f279d8602b045bfd08ffc"},
+  {"blob_sha1": "5fff948a96a65de7ff6e670a13af71afc48490a8", "bytes": 62577, "caminho": "skills/security-audit/UNIT-REVIEW.md", "origem": "skills/security-audit/UNIT-REVIEW.md", "sha256": "834ef386a47c33976472fd5c91394c961648319507b799a618b7cbe6e4403b60"},
+  {"blob_sha1": "b692059e179e2c25408d0904aea2b3a9227caa4b", "bytes": 17931, "caminho": "skills/security-audit/VALIDATION-AND-REPORTING.md", "origem": "skills/security-audit/VALIDATION-AND-REPORTING.md", "sha256": "2ae28248c27d8c4307111b844804bcfb9362267edb48d41e0c1b98b5480c21d1"},
+  {"blob_sha1": "a1e9fcae45e922f80fb04d90d3d69fa3f13bf79d", "bytes": 12356, "caminho": "skills/security-audit/diff-review/instructions.host.md", "origem": "skills/security-audit/diff-review/instructions.host.md", "sha256": "3b20c4cc5172c5035ac28e0573d7f305bf5c0ccd8c86c19120fc612329aeec55"},
+  {"blob_sha1": "93a283c490eb90b443e0502e7639a2c7e1c1493d", "bytes": 8106, "caminho": "skills/security-audit/diff-review/instructions.md", "origem": "skills/security-audit/diff-review/instructions.md", "sha256": "db7ee64271e3c92ebbe25ac10ecd9456e394b3e9513558d8341b5b8700fed18b"},
+  {"blob_sha1": "c37e6c0f69bfd394187b8978eac3d34fb5bf967e", "bytes": 2503, "caminho": "skills/security-audit/diff-review/verify.md", "origem": "skills/security-audit/diff-review/verify.md", "sha256": "7036f4e3def1fbfe12ffd787f4ebc3bd694514480073719eebbaec864bbaef2f"},
+  {"blob_sha1": "37cb02a919bc4dc65e16fa04b253e9dc81a2ebd9", "bytes": 9471, "caminho": "skills/security-audit/prompt-parts.md", "origem": "skills/security-audit/prompt-parts.md", "sha256": "71905646d8865982a01d92ce33f7bd6e1b4fdda2f429823caa40d1cffb6ad800"},
+  {"blob_sha1": "72e1b8835d9a19a8f1f662e25159b90411a4f54e", "bytes": 2807, "caminho": "skills/security-audit/unit-review/candidate-rules.md", "origem": "skills/security-audit/unit-review/candidate-rules.md", "sha256": "6b3a184c90a33a05466c8cd1fb329e83ba717e2d1057dee2a29f60768f521b21"},
+  {"blob_sha1": "689bf4310cdbda003ac4ec6429cecac5ee487566", "bytes": 3070, "caminho": "skills/security-audit/unit-review/chain.md", "origem": "skills/security-audit/unit-review/chain.md", "sha256": "56775dda67a513bc6d609f108d3f0ef1201f57c7a4b62274b0af1f6777c5c574"},
+  {"blob_sha1": "c56833a76c97d7cf275dcef0fe6567457ce82a61", "bytes": 9050, "caminho": "skills/security-audit/unit-review/cross-unit.md", "origem": "skills/security-audit/unit-review/cross-unit.md", "sha256": "baf941b9f079a79408f2320e8487969c27011d41f152df987475e31200625e5f"},
+  {"blob_sha1": "e3277558afd6df1c7aafe4094d651911fede55e8", "bytes": 4433, "caminho": "skills/security-audit/unit-review/dep-parser.md", "origem": "skills/security-audit/unit-review/dep-parser.md", "sha256": "0fe70bb461fb95ec2f34f13e625db4085d6b4af153d4d93fc649dd0f0fd41c02"},
+  {"blob_sha1": "c42683df239a17e26744601cb8f159160a7bcea8", "bytes": 3444, "caminho": "skills/security-audit/unit-review/entry-group.md", "origem": "skills/security-audit/unit-review/entry-group.md", "sha256": "0041401522764a93c19f369cea00540829df946fec38a50f21263b22c26e9c83"},
+  {"blob_sha1": "6d90e1536215be995f740d2f8b55e2fb6b95045d", "bytes": 5508, "caminho": "skills/security-audit/unit-review/entry-inventory.md", "origem": "skills/security-audit/unit-review/entry-inventory.md", "sha256": "3701c74d9263304e0497e51ca14bd534adc0fd26b8cbfce419f509fc57759ce9"},
+  {"blob_sha1": "eb7de6cfd3b1148800d7d430ff46eb786f20879a", "bytes": 5587, "caminho": "skills/security-audit/unit-review/instructions.md", "origem": "skills/security-audit/unit-review/instructions.md", "sha256": "394f9c4828d6c7f1b074663b58ec6bb1c9d05df274c9efa5f78dc116aaadfa7c"},
+  {"blob_sha1": "845588c157fc259b521bbef89e9213e133dd4a33", "bytes": 3133, "caminho": "skills/security-audit/unit-review/lifecycle-inventory.md", "origem": "skills/security-audit/unit-review/lifecycle-inventory.md", "sha256": "7e5297a99f96313dd31e1cb47d3b5b31ae48ed69ca0a1d893bdc18ba8cff4183"},
+  {"blob_sha1": "559f9743ac78296ef6fa52b4d39377b9423c32b4", "bytes": 2735, "caminho": "skills/security-audit/unit-review/variant.md", "origem": "skills/security-audit/unit-review/variant.md", "sha256": "4810f5d45e6168dc23dea54c41e3c9ce8b5acd3ca1d7f87d3fac233a0e0a73b6"},
+  {"blob_sha1": "46d3657fa4e5e2e7174362bb829a7fcd3dd77104", "bytes": 6695, "caminho": "skills/security-audit/unit-review/verify.md", "origem": "skills/security-audit/unit-review/verify.md", "sha256": "3ae3b45587b6d9afe5ba2d5eee6afd7a919b5af56a8da76aafd825d0a84dfb0e"}
+ ]
+}

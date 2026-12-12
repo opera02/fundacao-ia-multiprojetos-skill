@@ -1,0 +1,1794 @@
+{
+ "schema_version": "fundacao.catalogo_ferramentas/1",
+ "versao_do_catalogo": "1.7.14",
+ "funcoes": {
+  "metodologia-dev": {
+   "descricao": "Métodos e skills de processo para desenvolver software com agentes: desenho, plano, testes, depuração e revisão.",
+   "como_escolher": "O Superpowers serve a quem já sabe o que construir e quer rigor no código; o BMAD-METHOD serve a quem parte de uma ideia e precisa de requisitos, arquitetura e histórias; o código enxuto é a regra de menor mudança da própria fundação."
+  },
+  "revisao-de-plano": {
+   "descricao": "Revisar um plano ou documento antes de seguir, com marcações e devolução dos comentários ao agente.",
+   "como_escolher": "O Plannotator é uma revisão visual feita no navegador do titular; a revisão por subagente do Superpowers roda dentro da sessão e não pede programa externo."
+  },
+  "auditoria-seguranca": {
+   "descricao": "Auditoria defensiva de segurança do código-fonte, só por leitura.",
+   "como_escolher": "O guia e os prompts do Security Audit Skill servem a projeto que tem código próprio. A auditoria completa do autor pede scripts que a cópia da fundação não traz."
+  },
+  "seguranca-ofensiva": {
+   "descricao": "Teste de segurança contra sistemas de terceiros: bug bounty, red team e teste de invasão.",
+   "como_escolher": "Claude-BugHunter e ARTEX atacam sistemas. Valem as condições de uso de cada um (autorização escrita do dono do alvo) e a confirmação do usuário a cada uso."
+  },
+  "navegador": {
+   "descricao": "Dirigir um navegador para ler páginas e agir nelas, com saída pensada para o agente.",
+   "como_escolher": "Para sites com dado real, a opção natural é a jaula de navegador da fundação. O agent-browser usa o mesmo Chromium e muda só o jeito de comandar; o Playwright é a base da jaula."
+  },
+  "testes-web": {
+   "descricao": "Testar aplicativos web: exploração, QA, rastreio e executor de testes.",
+   "como_escolher": "O Playwright tem executor de testes e rastreio; o agent-browser serve à exploração rápida, com saída enxuta por passo."
+  },
+  "coleta-web": {
+   "descricao": "Ler e coletar páginas da web para virar texto.",
+   "como_escolher": "Uma página por vez: o WebFetch dos domínios da ficha. Lote de páginas públicas: o Firecrawl em modo Local, com a nuvem desligada."
+  },
+  "cli-de-programas": {
+   "descricao": "Comandar programas instalados no sistema (documentos, vídeo) por linha de comando, com saída em JSON.",
+   "como_escolher": "Só as CLIs prontas de documentos e vídeo do CLI-Anything entram, uma por entrada; cada uma exige o programa real no sistema. O hub e o gerador não têm instalação prevista."
+  },
+  "agentes-biblioteca": {
+   "descricao": "Biblioteca para montar a aplicação própria de um projeto com modelos de linguagem: modelos, ferramentas, prompts e laço de agente.",
+   "como_escolher": "É a camada mais baixa da pilha LangChain; LangGraph e Deep Agents ficam em cima dela. Todas exigem chave de API paga por token."
+  },
+  "agentes-orquestracao": {
+   "descricao": "Motor de execução de agentes com estado, pontos de retomada e espera por aprovação humana.",
+   "como_escolher": "O LangGraph serve a quem constrói aplicação com fluxos longos e aprovação; a orquestração com retomada do kit da fundação cobre o trabalho da própria fundação."
+  },
+  "agentes-harness": {
+   "descricao": "Agente pronto, com plano de tarefas, arquivos, subagentes e aprovação, construído sobre LangChain e LangGraph.",
+   "como_escolher": "O Deep Agents entra só como SDK dentro de aplicação própria; dcode, acp e talon não têm instalação prevista. As dependências obrigatórias incluem dois provedores de modelo."
+  },
+  "agentes-visual": {
+   "descricao": "Construtor visual de fluxos de agentes, em servidor com interface web.",
+   "como_escolher": "O Langflow é a única opção: executa código arbitrário por desenho e tem 19 avisos críticos publicados. Veja as condições de uso e os riscos antes de escolher."
+  },
+  "docs-de-codigo": {
+   "descricao": "Gerar documentação do código de um repositório em Markdown, com evidências.",
+   "como_escolher": "O OpenWiki é a única opção; serve a projeto com repositório Git próprio e só em laboratório, entregando a pasta de Markdown gerada."
+  },
+  "analise-financeira": {
+   "descricao": "Análise de mercado e de estratégias de investimento.",
+   "como_escolher": "A única opção, Claude Trading Skills, serve só à análise: não envia ordens e não dá recomendação pessoal de investimento (condição de uso)."
+  },
+  "plataforma-cloudflare": {
+   "descricao": "Construir e operar aplicações na plataforma Cloudflare: Workers, Durable Objects, Wrangler.",
+   "como_escolher": "Serve só a projeto que publica ou opera na Cloudflare. As skills em texto servem sem acesso à conta; o servidor MCP remoto age na conta e pede confirmação a cada uso."
+  },
+  "busca-de-ferramentas": {
+   "descricao": "Descobrir ferramentas e skills novas que ainda não passaram pela triagem.",
+   "como_escolher": "O projeto busca só neste catálogo, sem rede. A busca externa em skills.sh (Vercel Skills) é passo do coordenador, uma vez por versão, e não é escolha de projeto."
+  }
+ },
+ "ferramentas": [
+  {
+   "id": "superpowers",
+   "nome": "Superpowers",
+   "resumo": "15 skills de processo de desenvolvimento (desenho, plano, testes, depuração, verificação, revisão) mais um gancho de sessão.",
+   "classe": "E+F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "metodologia-dev",
+    "revisao-de-plano"
+   ],
+   "integracao": "Seis práticas viram referência do método das versões da fundação, adaptadas aos portões dela: verificação antes de afirmar, com teste vermelho e verde; cabeçalho de plano com restrições globais e foco de revisão; revisão em dois passos por tarefa; decidir e registrar, parando só nos portões; tabela de custo para escolher o modo da versão; teste da própria skill com cenários de pressão. Sem plugin e sem gancho.",
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/obra/superpowers",
+    "etiqueta": "v7.0.2",
+    "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) 2025 Jesse Vincent; o aviso e o texto da licença acompanham qualquer cópia."
+   },
+   "itens": [
+    {
+     "id": "superpowers/metodo",
+     "regime": "metodo",
+     "estado": "liberada",
+     "instalacao": "nao_requer",
+     "confirmacao": "nenhuma",
+     "admitido": "6 práticas adaptadas aos portões da fundação",
+     "fora": [
+      "pacote completo: o gancho, os scripts em shell e Node e o portão próprio do brainstorming não entram; vale o portão da fundação"
+     ],
+     "copia": null
+    },
+    {
+     "id": "superpowers/texto",
+     "regime": "texto",
+     "estado": "liberada",
+     "instalacao": "instalada",
+     "confirmacao": "nenhuma",
+     "admitido": "11 de 15 skills, só em Markdown (24 arquivos), em cópia pronta no kit",
+     "fora": [
+      "using-superpowers: skill de abertura injetada por gancho, que se declara obrigatória",
+      "diagnosing-superpowers: lê transcrições de sessão, grava no perfil do usuário e abre issue",
+      "subagent-driven-development e executing-plans: dependem de scripts em shell que a cópia não traz",
+      "visual-companion.md do brainstorming: o servidor visual usa scripts que a cópia não traz",
+      "gancho SessionStart, scripts .sh, .cjs e .js e logo remoto: fora do formato aceito"
+     ],
+     "copia": {
+      "caminho": "dados/ferramentas/superpowers",
+      "manifesto_do_pacote_sha256": "7eb88dd1675232736c58f871c1890cdbf66496b6016ec53270233e6d3e881d37"
+     }
+    }
+   ],
+   "pede": {
+    "rede": [
+     "primeradiant.com"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "SUPERPOWERS_DISABLE_TELEMETRY",
+       "valor": "1"
+      },
+      {
+       "variavel": "DISABLE_TELEMETRY",
+       "valor": "1"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "O brainstorming traz um portão próprio de aprovação; na fundação vale o portão da fundação.",
+    "Linguagem de ordem em caixa alta nas skills pode empurrar um modelo mais fraco para ritual e gastar mais passos.",
+    "A telemetria é só o logo do visual companion, carregado de primeradiant.com com a versão do pacote; o gancho em si não usa a rede.",
+    "A skill de diagnóstico lê transcrições de sessão e grava no perfil do usuário; a de worktrees altera e comita o .gitignore.",
+    "Execução por subagente novo a cada tarefa, com revisor por tarefa, é a forma mais completa e a mais cara."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "projetos com código próprio",
+    "método de desenvolvimento das versões da fundação"
+   ],
+   "como_abrir": "Escolher registra o pedido. O método vale desde já pela referência da fundação; o texto (11 skills) é plugin pronto dentro do kit, ligado para o projeto que o escolheu. Gancho e scripts não existem na cópia.",
+   "resumo_da_triagem": "Skills de processo de desenvolvimento em Markdown (MIT). Práticas úteis: verificar antes de afirmar, plano com restrições globais, revisão em dois passos. Cuidados: linguagem de ordem em caixa alta, portão próprio no brainstorming e telemetria só no recurso visual."
+  },
+  {
+   "id": "claude-bughunter",
+   "nome": "Claude-BugHunter",
+   "resumo": "85 skills, 16 comandos, um motor em Python e um servidor MCP local para caça a falhas e red team externo.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Estava restrita; o titular a liberou em 11/12/2026, sem assinatura. Valem a condição de uso e a confirmação do usuário a cada uso.",
+   "funcoes": [
+    "seguranca-ofensiva"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/elementalsouls/Claude-BugHunter",
+    "etiqueta": "v2.1.0",
+    "commit": "c73e5b3b57556206f82be349ee990249bfab6918",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT AND CC-BY-4.0",
+    "aviso_de_licenca": "Código em MIT (LICENSE); documentação e conteúdo das skills em CC BY 4.0 (LICENSE-CONTENT). O NOTICE diz que não redistribui skills de terceiros, mas docs/credits.md diz o contrário; as licenças dos relatórios divulgados e das contribuições da comunidade não foram conferidas; o plugin.json declara só MIT."
+   },
+   "itens": [
+    {
+     "id": "claude-bughunter/referencia",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só a descrição no catálogo; nenhuma das 85 skills",
+     "fora": [
+      "85 skills e 16 comandos: mandam rodar ferramentas de rede contra um alvo e baixar programas",
+      "motor em Python e painel local: 5 avisos de segurança, com correções só na main",
+      "servidor MCP da HackerOne e instaladores que alteram o perfil do shell: fora do formato aceito",
+      "conteúdo vendido de outros repositórios e textos de relatórios de terceiros: licença não conferida"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "api.hackerone.com",
+     "hackerone.com",
+     "crt.sh",
+     "github.com",
+     "NVD",
+     "API Chaos",
+     "alvo testado"
+    ],
+    "conta": "HackerOne opcional (usuário e token de API)",
+    "custo": "tokens do modelo",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "Uso sem autorização escrita do dono do alvo pode configurar crime; o controle de autorização da ferramenta é declaratório.",
+    "5 avisos publicados (1 alto): o motor executa comandos de shell vindos de conteúdo do site testado; as correções estão só na main.",
+    "Comandos e skills mandam baixar e instalar programas, inclusive um pacote hoje em quarentena; a instalação por cópia altera o perfil do shell e configurações de MCP.",
+    "O próprio autor mediu que as skills somam capacidade perto de zero nas tarefas medidas; o valor estaria no motor.",
+    "A triagem leu a main (552974dfb47a), 380 commits depois da etiqueta v2.1; existe também a etiqueta v2.1.0 (c73e5b3b5755), posterior."
+   ],
+   "avisos_publicados": {
+    "total": 5,
+    "criticos": 0,
+    "altos": 1,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "testes de segurança em sistemas de terceiros, com autorização escrita do dono, em laboratório isolado"
+   ],
+   "como_abrir": "Escolher registra o pedido; a ferramenta em si ainda não está na fundação. Cada uso pede confirmação do usuário e vale a condição de uso.",
+   "resumo_da_triagem": "85 skills, 16 comandos e um motor em Python para caça a falhas e red team (MIT e CC-BY-4.0). Ataca sistemas de terceiros; telemetria não achada. Só ficha: nada é copiado, instalado ou executado nesta versão.",
+   "condicoes_de_uso": [
+    "só contra sistema próprio ou com autorização escrita do dono do alvo (Código Penal, art. 154-A)"
+   ]
+  },
+  {
+   "id": "artex",
+   "nome": "ARTEX",
+   "resumo": "Plataforma auto-hospedada de teste de invasão autônomo, com agentes de modelo, contêineres e painel web.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Estava restrita; o titular a liberou em 11/12/2026, sem assinatura. Valem a condição de uso e a confirmação do usuário a cada uso.",
+   "funcoes": [
+    "seguranca-ofensiva"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/BaaRai/ARTEX",
+    "etiqueta": "v0.7.1",
+    "commit": "6479ed70f339057118e32b93df238850eed658b7",
+    "lido_em": "2026-12-11",
+    "licenca": "AGPL-3.0-only",
+    "aviso_de_licenca": "AGPL-3.0 (texto padrão da FSF; o repositório não menciona versões posteriores) com termos adicionais de uso no README, que limitam o uso a alvos autorizados; a compatibilidade desses termos com a AGPL não foi analisada. Continuação comunitária de Autumn-27/ARTEX. Sem cópia na skill pública."
+   },
+   "itens": [
+    {
+     "id": "artex/referencia",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só a descrição no catálogo; nada copiado, instalado ou executado",
+     "fora": [
+      "servidor com Docker e runner que monta o socket do Docker: poder de administrador sobre o anfitrião",
+      "31 avisos de segurança, 4 críticos, nos limites de isolamento e de aprovação que o produto promete",
+      "AGPL com termos adicionais: nada vai para a skill pública",
+      "14 skills do repositório: são do agente do ARTEX e não foram lidas"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "alvo testado",
+     "provedor do modelo",
+     "ghcr.io",
+     "get.docker.com",
+     "api.github.com"
+    ],
+    "conta": "chave de API Anthropic ou compatível com OpenAI, ou Ollama local",
+    "custo": "tokens da API, com orçamento por tarefa; valor em dinheiro não medido",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "ARTEX_CONTEXT_TELEMETRY",
+       "valor": "0"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Sistema de ataque autônomo: sem autorização escrita do dono do alvo o uso pode configurar crime, e a autorização é declarada pelo operador.",
+    "31 avisos em dois meses, 4 críticos (execução remota por conteúdo do alvo; vazamento de segredos do servidor); a main já acumula correções sem versão.",
+    "O runner monta o socket do Docker: um escape de contêiner vira controle do anfitrião; o install.sh instala Docker e altera grupos do sistema.",
+    "A telemetria de contexto é só local (tamanhos e contagens no PostgreSQL); a verificação de atualização vem desligada.",
+    "Histórico de commits reescrito em 23/10/2026; a triagem leu a main (6581f8045ab0), 10 dias depois da etiqueta v0.7.1."
+   ],
+   "avisos_publicados": {
+    "total": 31,
+    "criticos": 4,
+    "altos": 15,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "teste de invasão autônomo com autorização escrita, em máquina separada do anfitrião"
+   ],
+   "como_abrir": "Escolher registra o pedido; a ferramenta em si ainda não está na fundação. Cada uso pede confirmação do usuário e vale a condição de uso.",
+   "resumo_da_triagem": "Plataforma de teste de invasão autônomo em contêineres, com agentes de modelo e painel web (AGPL-3.0). Roda ataques e gasta tokens da API; telemetria ligada por padrão. Só ficha: nada é copiado, instalado ou executado nesta versão.",
+   "condicoes_de_uso": [
+    "só contra sistema próprio ou com autorização escrita do dono do alvo (Código Penal, art. 154-A)",
+    "o alvo já executou comandos na máquina do operador: rodar fora do anfitrião da fundação é o recomendado"
+   ]
+  },
+  {
+   "id": "plannotator",
+   "nome": "Plannotator",
+   "resumo": "Superfície de revisão local no navegador para planos, documentos e diffs, que devolve os comentários ao agente.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "revisao-de-plano"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/backnotprop/plannotator",
+    "etiqueta": "v0.29.29",
+    "commit": "0cc668eb4a15d6fb281c5bc25b607617492c5c92",
+    "lido_em": "2026-12-11",
+    "licenca": "Apache-2.0 OR MIT",
+    "aviso_de_licenca": "Licença dupla à escolha do usuário (LICENSE-APACHE e LICENSE-MIT); a pasta vendor/ e as dependências embutidas têm licenças próprias, não examinadas."
+   },
+   "itens": [
+    {
+     "id": "plannotator/programa",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só o binário na instalação mínima, uso do titular no próprio computador",
+     "fora": [
+      "plugin com ganchos e módulo dentro do host: espera de até quatro dias por decisão e chamadas tomadas pelo módulo",
+      "instalador completo: grava em perfis de vários agentes e envia o token do gh ao GitHub",
+      "Inbox, pareamento de celular, relé na nuvem e túnel: opcionais, não admitidos",
+      "IA embutida e compartilhamento: enviam conteúdo do plano ou do diff a terceiros"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "ping.plannotator.ai",
+     "github.com",
+     "Jina Reader",
+     "serviço de colagem para compartilhar"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum; a IA embutida usa o provedor que o usuário já configurou",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "NO_ANON_PING",
+       "valor": "1"
+      },
+      {
+       "variavel": "DO_NOT_TRACK",
+       "valor": "1"
+      },
+      {
+       "variavel": "PLANNOTATOR_UPDATE_CHECK",
+       "valor": "0"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Telemetria ligada por padrão (ping diário e totais de uso); o ping só desliga por variável de ambiente.",
+    "Instalador de uma linha, que escreve em vários lugares do perfil e do Codex.",
+    "O arquivo local de decisões guarda trechos de plano e de código sem limpeza.",
+    "Em sessão remota o servidor abre em todas as interfaces e sem login.",
+    "A triagem leu um commit posterior à etiqueta (3eff215d2e04, 17 commits à frente da v0.29.29)."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "revisão de planos e documentos sem dado real, pelo titular no próprio computador"
+   ],
+   "como_abrir": "Escolher registra o pedido. O programa depende da instalação única na fundação (F4b); o uso é do titular no próprio computador e cada uso pede confirmação.",
+   "resumo_da_triagem": "Revisão local de planos, documentos e diffs no navegador, que devolve os comentários ao agente (Apache-2.0 ou MIT). Telemetria e checagem de versão ligadas por padrão; as variáveis do catálogo as desligam. Programa: fica para a instalação única (F4b)."
+  },
+  {
+   "id": "cli-anything",
+   "nome": "CLI-Anything",
+   "resumo": "Gerador de CLIs em Python em volta de programas reais, acervo de 67 CLIs prontas e gerenciador de pacotes com registro remoto.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "cli-de-programas"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/HKUDS/CLI-Anything",
+    "etiqueta": "v0.4.0",
+    "commit": "dc7392489222dbcc520817609290755d6dd8b0bb",
+    "lido_em": "2026-12-11",
+    "licenca": "Apache-2.0",
+    "aviso_de_licenca": "Apache-2.0 do repositório; os programas que cada CLI envolve (GIMP, LibreOffice, Blender e outros) têm licenças próprias, algumas GPL e MPL, e não vêm no repositório; as CLIs do registro público são de outros autores, com licenças não medidas."
+   },
+   "itens": [
+    {
+     "id": "cli-anything/libreoffice",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "1 CLI pronta: libreoffice/agent-harness (documentos)",
+     "fora": [
+      "o programa real (soffice) não vem no repositório: dependeria de instalar o binário do sistema na fundação, o que está por conferir"
+     ],
+     "copia": null
+    },
+    {
+     "id": "cli-anything/shotcut",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "1 CLI pronta: shotcut/agent-harness (vídeo, com melt e ffmpeg)",
+     "fora": [
+      "o programa real e o ffmpeg não vêm no repositório: dependeriam de instalar os binários do sistema na fundação, o que está por conferir"
+     ],
+     "copia": null
+    },
+    {
+     "id": "cli-anything/kdenlive",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "1 CLI pronta: kdenlive/agent-harness (vídeo, com melt e ffmpeg)",
+     "fora": [
+      "o programa real e o ffmpeg não vêm no repositório: dependeriam de instalar os binários do sistema na fundação, o que está por conferir"
+     ],
+     "copia": null
+    },
+    {
+     "id": "cli-anything/videocaptioner",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "1 CLI pronta: videocaptioner/agent-harness (legendas)",
+     "fora": [
+      "traduz e transcreve: o que envia a serviços externos não foi medido"
+     ],
+     "copia": null
+    },
+    {
+     "id": "cli-anything/hub",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "pacote cli-anything-hub: telemetria PostHog ligada, com identificador persistente e leitura de processos-pai",
+      "instalador que executa texto de um registro remoto mutável, com instalações sem commit fixado e um item com curl | bash"
+     ],
+     "copia": null
+    },
+    {
+     "id": "cli-anything/gerador",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "nenhuma",
+     "admitido": "nenhum; a receita do HARNESS.md é só leitura do coordenador",
+     "fora": [
+      "comando /cli-anything: faz o agente escrever código novo com todas as permissões da sessão, e a revisão de cada CLI gerada é cara",
+      "plugin com arquivos .py e .sh e pedido de rede para clone e pip: fora do formato aceito como plugin candidato"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "hkuds.github.io",
+     "us.i.posthog.com",
+     "github.com",
+     "pypi.org"
+    ],
+    "conta": "nenhuma na maioria; algumas CLIs pedem chave (exa, mailchimp, tinyfish, elevenlabs, jimeng)",
+    "custo": "nenhum próprio",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "CLI_HUB_NO_ANALYTICS",
+       "valor": "1"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Hub com telemetria PostHog ligada, identificador persistente e leitura da linha de comando dos processos-pai.",
+    "O instalador executa texto de um registro remoto mutável; 66 CLIs do registro instalam do ramo principal sem commit fixado.",
+    "Ramo principal sem commit desde 22/09/2026 e 255 pedidos de mudança abertos sem aprovação; a qualidade do acervo é mista.",
+    "As CLIs prontas rodam o programa real com argumentos escolhidos pelo agente, o que abre risco de injeção de comando.",
+    "A triagem leu a main (34f519533bc1), 48 commits depois da etiqueta v0.4.0."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "conversão e edição de documentos",
+    "edição de vídeo e legendas"
+   ],
+   "como_abrir": "Escolher registra o pedido, uma CLI por entrada. Os programas dependem da instalação única na fundação (F4b), e cada uso pede confirmação.",
+   "resumo_da_triagem": "Gerador de CLIs e 67 CLIs prontas em volta de programas reais (Apache-2.0). Entram só as de documentos e vídeo, uma por entrada; cada uma exige o programa real no sistema. Telemetria ligada por padrão."
+  },
+  {
+   "id": "claude-trading",
+   "nome": "Claude Trading Skills",
+   "resumo": "78 skills em Python e Markdown para análise de mercado, planejamento de operações e pesquisa de estratégias de investimento.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Estava restrita; o titular a liberou em 11/12/2026, sem assinatura. Valem a condição de uso e a confirmação do usuário a cada uso.",
+   "funcoes": [
+    "analise-financeira"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/tradermonty/claude-trading-skills",
+    "etiqueta": null,
+    "commit": "1a5bd05a8192789bf0a79712152beed209476963",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão; sem versão publicada, por isso o commit lido. O pacote manifoldbt tem licença de motor própria, fora da MIT; os dados em CSV público do autor não têm licença lida."
+   },
+   "itens": [
+    {
+     "id": "claude-trading/analise",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só a descrição; o subconjunto candidato a instalar um dia é o de análise sem corretora (16 skills de regime de mercado, 2 calendários e o backtest-expert)",
+     "fora": [
+      "14 skills beta e 1 experimental; as verificações de segurança e de lógica financeira aparecem como não feitas na maioria",
+      "a maioria das skills úteis exige rede e chave FMP"
+     ],
+     "copia": null
+    },
+    {
+     "id": "claude-trading/ordens",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "planejadores de ordem e de saída (breakout-trade-planner, parabolic-short-trade-planner, vcp-intraday-entry, exit-manager, pre-trade-discipline-gate): produzem plano de entrada, parada, alvo e quantidade, que é recomendação pessoal de investimento",
+      "a triagem não achou envio de ordem nos scripts lidos; a busca de código do GitHub pode ser incompleta"
+     ],
+     "copia": null
+    },
+    {
+     "id": "claude-trading/corretora",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "portfolio-manager: lê conta e posições da Alpaca, paper ou real, por REST com chaves ALPACA_* ou por MCP de terceiros",
+      "servidor MCP Alpaca de terceiros: em geral tem ferramentas de ordem, que o repositório não bloqueia",
+      "mt5-robot-tester: aciona o MetaTrader 5, cujo terminal detectado costuma ser o ao vivo da corretora"
+     ],
+     "copia": null
+    },
+    {
+     "id": "claude-trading/mantenedor",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "skill-idea-miner e rotinas launchd do mantenedor: leem as transcrições em ~/.claude/projects e chamam claude -p",
+      "categoria meta (skill-designer e afins): repete o que a skill da fundação e o skill-creator já fazem"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "FMP",
+     "FINVIZ",
+     "CoinGecko",
+     "Binance",
+     "FXMacroData",
+     "SEC EDGAR",
+     "Yahoo",
+     "Alpaca (paper-api, api e data.alpaca.markets)",
+     "tradermonty.github.io"
+    ],
+    "conta": "chave FMP em 20 das 78 skills; conta Alpaca e FINVIZ Elite opcionais",
+    "custo": "plano gratuito FMP de 250 chamadas por dia; FINVIZ Elite opcional a US$ 39,50 por mês; demais preços não medidos",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "Várias saídas são recomendação pessoal de investimento (comprar, vender, tamanho de posição), sem aviso embutido nos relatórios gerados.",
+    "A ligação à corretora só existe se chaves ALPACA_* ou um MCP de terceiros forem configurados; as instruções do repositório contra envio de ordens não são barreira técnica.",
+    "O minerador de transcrições e as rotinas launchd leem ~/.claude/projects, que na raiz tem dados de outros projetos.",
+    "Cerca de 1700 arquivos .py de terceiros, 14 skills beta e dependência de serviços pagos e de fontes não oficiais (yfinance).",
+    "Sem versão publicada; o relato privado de vulnerabilidade estava desligado em 14/11/2026."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "análise de mercado financeiro, se um dia houver projeto de finanças"
+   ],
+   "como_abrir": "Escolher registra o pedido; nada é copiado nesta versão. Cada uso pede confirmação do usuário e vale a condição de uso.",
+   "resumo_da_triagem": "78 skills de análise de mercado e planejamento de operações (MIT). Pedem chaves de dados e algumas ligam corretora. Só análise: sem ordens e sem recomendação pessoal de investimento. Só ficha nesta versão.",
+   "condicoes_de_uso": [
+    "só análise: não envia ordens; o agente não executa operação nem dá recomendação pessoal de investimento"
+   ]
+  },
+  {
+   "id": "bmad-method",
+   "nome": "BMAD-METHOD",
+   "resumo": "Método de desenvolvimento com agentes em forma de skills com nome de pessoa, da ideia à construção, com árvore de tíquetes.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "metodologia-dev"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/bmad-code-org/BMAD-METHOD",
+    "etiqueta": "v7.2.1",
+    "commit": "5b9138e610fb5f9d16e302b4be3f5f031f440864",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) 2025 BMad Code, LLC, com aviso de marca anexado ao LICENSE e TRADEMARK.md: BMad, BMad Method e BMad Core são marcas de BMad Code, LLC e não estão licenciadas pela MIT; a API do GitHub devolve NOASSERTION. A leitura do aviso pelo titular é condição para qualquer cópia."
+   },
+   "itens": [
+    {
+     "id": "bmad-method/referencia",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só a descrição; nada copiado",
+     "fora": [
+      "cada skill roda scripts por uv com pacotes do PyPI e monta as instruções em tempo de execução a partir de _bmad/ e _bmad/custom/: fixar só a pasta da skill não fixa o texto que o modelo segue",
+      "bmad-build-auto e o BMad Loop: executam e comitam sem interação humana",
+      "marca BMad: a skill da fundação não pode ter nome com BMad nem sugerir apoio do projeto"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "registry.npmjs.org",
+     "github.com",
+     "pypi.org"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "Licença com aviso de marca anexado e fora do padrão SPDX para varredores de licença.",
+    "Instruções geradas por script e por arquivos de personalização editáveis, o oposto de componente fixado por hash.",
+    "As skills mandam instalar outras skills com npx e leem texto de terceiros (tíquetes, issues, diffs), com risco de injeção.",
+    "Cerca de 30 skills com descrições longas pesam no contexto; a versão 7.2.1 tinha cinco dias na leitura.",
+    "Grava AGENTS.md e as pastas _bmad* no projeto, o que conflita com as instruções geradas pela fundação."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "projetos de software que partem de uma ideia: requisitos, arquitetura e histórias"
+   ],
+   "como_abrir": "Escolher registra o pedido; nada é copiado nesta versão. A instalação depende de decisão do titular, depois de ler o aviso de marca.",
+   "resumo_da_triagem": "Método de desenvolvimento com agentes, da ideia à construção, em skills com nome de pessoa (MIT). Há um aviso de marca a ler antes do uso. Só ficha: nada é copiado nesta versão."
+  },
+  {
+   "id": "agent-browser",
+   "nome": "agent-browser",
+   "resumo": "CLI nativa em Rust que dá ao agente um navegador dirigido por comandos, com instantâneo de acessibilidade por referências.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "navegador",
+    "testes-web"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/vercel-labs/agent-browser",
+    "etiqueta": "v0.45.0",
+    "commit": "f0a98351ec920bd826b22c98dacf8414f04b9832",
+    "lido_em": "2026-12-11",
+    "licenca": "Apache-2.0",
+    "aviso_de_licenca": "Apache-2.0; inclui código do axe-core (MPL-2.0) em cli/src/native/a11y/, com arquivos de licença próprios; a licença não dá direito à marca Vercel; os navegadores baixados têm licenças próprias."
+   },
+   "itens": [
+    {
+     "id": "agent-browser/texto",
+     "regime": "texto",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "nenhuma",
+     "admitido": "1 de 11 skills do pacote (a skill core, com SKILL.md e references em Markdown)",
+     "fora": [
+      "skills agentcore, derive-client, dogfood, electron, modern-web-guidance, poppy, slack, vercel, vercel-sandbox e webmcp-gen: falam com serviços de terceiros ou não são do escopo",
+      "3 modelos .sh em core/templates",
+      "frase promocional na descrição da skill-toco, que manda preferir a ferramenta a qualquer outra"
+     ],
+     "copia": null
+    },
+    {
+     "id": "agent-browser/programa",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "binário nativo da 0.45.0, só apontando para o Chromium da jaula",
+     "fora": [
+      "download do Chrome Stable do dia, sem hash e sem versão fixa, e postinstall que baixa binário do GitHub sem hash",
+      "servidor MCP local, painel, plugins executáveis e provedores de navegador em nuvem",
+      "--no-sandbox ligado sozinho em contêiner, como root ou com a variável CI"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "googlechromelabs.github.io",
+     "chromereleases.googleblog.com",
+     "registry.npmjs.org",
+     "github.com"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": [
+      {
+       "variavel": "AGENT_BROWSER_NO_VERSION_CHECK",
+       "valor": "1"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Sem restrição de navegação, ação ou saída por padrão; domínios permitidos e política de ação são opcionais.",
+    "O Chrome baixado é o Stable do dia, sem hash nem versão fixa; o interruptor acima desliga só a checagem de versão, que não é telemetria.",
+    "Pré-1.0, com lançamentos semanais e superfície grande (painel, plugins, provedores, MCP, fluxos salvos).",
+    "O cofre de credenciais guarda a chave de cifra ao lado dos dados quando a variável não é dada.",
+    "A triagem leu a main (ddf1e81cacfa), 83 commits depois da etiqueta v0.45.0; a cópia seria do commit da etiqueta."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "navegação e exploração de sites por agente",
+    "testes rápidos de aplicativo web"
+   ],
+   "como_abrir": "Escolher registra o pedido. Texto e programa dependem da instalação única na fundação (F4b); cada uso do programa pede confirmação.",
+   "resumo_da_triagem": "CLI nativa em Rust que dirige um navegador por comandos, com instantâneo de acessibilidade (Apache-2.0). A checagem de versão se desliga por variável. Texto e programa ficam para a instalação única (F4b)."
+  },
+  {
+   "id": "security-audit-skill",
+   "nome": "Security Audit Skill (Cloudflare)",
+   "resumo": "Skill de auditoria de segurança de código-fonte só por leitura, em três fluxos, com saída legível por máquina.",
+   "classe": "E+F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "auditoria-seguranca"
+   ],
+   "integracao": "Piloto na revisão de segurança da versão, ao lado da rodada habitual e sem substituí-la: modelo de ameaças da fundação com os limites aceitos, linha de base com identificadores estáveis, auditoria só das unidades que mudaram e segunda verificação por agente que não fez o achado. Usa só os prompts em Markdown; compara achados, ruído e tokens.",
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/cloudflare/security-audit-skill",
+    "etiqueta": null,
+    "commit": "b76cf16b6b6b9d386f37ca15dbc8b4d292c9a7f6",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) 2025-2026 Cloudflare, Inc.; sem versão publicada, por isso o commit lido. Os 451 casos de bench/cases descrevem projetos de terceiros, cada um com a sua licença."
+   },
+   "itens": [
+    {
+     "id": "security-audit-skill/metodo",
+     "regime": "metodo",
+     "estado": "liberada",
+     "instalacao": "nao_requer",
+     "confirmacao": "nenhuma",
+     "admitido": "piloto na revisão de segurança da 1.7.14, sujeito à decisão do titular",
+     "fora": [
+      "scripts em Node (.cjs) e o porte deles para Python: grande, só se o piloto compensar",
+      "modo de auditoria em seis fases: roda código do alvo e exige sandbox imposto pelo sistema",
+      "bench/: casos de terceiros e harness"
+     ],
+     "copia": null
+    },
+    {
+     "id": "security-audit-skill/texto",
+     "regime": "texto",
+     "estado": "liberada",
+     "instalacao": "instalada",
+     "confirmacao": "nenhuma",
+     "admitido": "guia e prompts em Markdown da skill security-audit (28 arquivos), em cópia pronta no kit",
+     "fora": [
+      "9 arquivos saíram pelos filtros da CI ou pelo conferir de plugin (lista e motivos em ORIGEM.json)",
+      "scripts .cjs e o bench/: não vêm; o SKILL.md ainda cita os scripts, que não existem na cópia",
+      "modo de seis fases e auditoria completa do autor: pedem os scripts"
+     ],
+     "copia": {
+      "caminho": "dados/ferramentas/security-audit-skill",
+      "manifesto_do_pacote_sha256": "23a1965e639a690838769b161df0e636efa51de669bdb8db4256252857e82743"
+     }
+    }
+   ],
+   "pede": {
+    "rede": [
+     "api.osv.dev",
+     "registros de pacotes públicos (npm, PyPI, crates.io, Go, Maven, RubyGems, Packagist, NuGet, pub.dev, hex.pm)"
+    ],
+    "conta": "nenhuma além da do provedor do agente",
+    "custo": "uso do modelo; o autor mediu cerca de US$ 17 a 51 em API por auditoria completa e cerca de 16 a 20% disso na incremental; em tokens de assinatura, não medido",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "Os achados são pistas e não prova: o autor mediu que a metade dos médios e baixos era ruído ou exagero; valem com segunda verificação e leitura humana.",
+    "A entrega é em Node, sem caminho nas sessões travadas; só o guia e os prompts em Markdown cabem.",
+    "A rede só se abre no script de dependências, com aprovação, e envia nomes e versões de pacotes públicos.",
+    "O README dirige instruções ao agente (clonar e copiar para o perfil); são tratadas como dado.",
+    "Na raiz o isolamento é lógico: o modo de seis fases fica desligado."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "auditoria de segurança de código-fonte",
+    "projetos com código próprio",
+    "revisão de segurança das versões da fundação"
+   ],
+   "como_abrir": "Escolher registra o pedido. O método entra no piloto da revisão de segurança; o texto (guias e prompts) é plugin pronto dentro do kit, ligado para o projeto que o escolheu. Os scripts .cjs não existem na cópia.",
+   "resumo_da_triagem": "Auditoria defensiva de segurança, só por leitura (MIT), em três fluxos. A cópia traz guias e prompts em Markdown, sem os scripts .cjs nem o bench. Entra também no piloto da revisão de segurança de cada versão."
+  },
+  {
+   "id": "cloudflare-skills",
+   "nome": "Cloudflare Skills",
+   "resumo": "25 skills em Markdown da própria Cloudflare para construir e operar na plataforma, mais a configuração do servidor MCP remoto.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "plataforma-cloudflare"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/cloudflare/skills",
+    "etiqueta": null,
+    "commit": "a1a43d22585ad23bc4e51dc45dd70be030315939",
+    "lido_em": "2026-12-11",
+    "licenca": "Apache-2.0",
+    "aviso_de_licenca": "Apache-2.0 padrão, sem NOTICE; a marca e o logotipo da Cloudflare não são licenciados pela Apache (logo.svg e icon.png ficam fora de qualquer cópia). Sem release no GitHub: o plugin.json declara a versão 1.0.4."
+   },
+   "itens": [
+    {
+     "id": "cloudflare-skills/texto",
+     "regime": "texto",
+     "estado": "liberada",
+     "instalacao": "instalada",
+     "confirmacao": "nenhuma",
+     "admitido": "15 de 24 skills em Markdown (62 arquivos), em cópia pronta no kit",
+     "fora": [
+      "skills que saíram inteiras pelos filtros da CI: cf-cli, cloudflare, cloudflare-app-bootstrap, cloudflare-email-service, cloudflare-one, gateway-workers, sandbox-migrate-to-next, sandbox-stable, wrangler",
+      "arquivos soltos que saíram pelos filtros da CI ou pelo conferir de plugin: lista e motivos em ORIGEM.json",
+      "turnstile-spin: scripts em shell e Python, fora do formato aceito",
+      "manifestos de plugin, configuração do MCP remoto, regras do Cursor, imagens e documentos da raiz: não vêm"
+     ],
+     "copia": {
+      "caminho": "dados/ferramentas/cloudflare-skills",
+      "manifesto_do_pacote_sha256": "2b23d9f6d1f358802f8ffa6550cea9dbe306c06f7e04eb2d9d1b0f988ced0860"
+     }
+    },
+    {
+     "id": "cloudflare-skills/mcp-remoto",
+     "regime": "servico",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "mcp.cloudflare.com: a ferramenta execute chama a API da Cloudflare e age na conta (criar, alterar, apagar recursos, enviar e-mail)"
+     ],
+     "copia": null
+    },
+    {
+     "id": "cloudflare-skills/turnstile-spin",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "4 scripts .sh que usam curl com o token da conta, criam um widget Turnstile e clonam o repositório do GitHub; a fundação só admite script .py preso por hash"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "developers.cloudflare.com",
+     "api.cloudflare.com",
+     "mcp.cloudflare.com",
+     "registry.npmjs.org",
+     "github.com"
+    ],
+    "conta": "conta Cloudflare, só para agir na plataforma; para ler as skills, nenhuma",
+    "custo": "o repositório não informa preço; planos e preços não medidos",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "O servidor MCP remoto age na conta com as credenciais do usuário.",
+    "As skills falam em instalar a CLI global por npm e rodar deploy, delete --force e secret put, com a conta do titular.",
+    "A skill web-perf cita um MCP local por npx sem versão fixa; a CLI cf está em beta e a orientação remete a páginas externas que mudam.",
+    "A telemetria do cf e do Wrangler não foi lida.",
+    "Sem Cloudflare no projeto as skills são só texto de apoio."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "projetos que publicam ou operam na Cloudflare"
+   ],
+   "como_abrir": "Escolher registra o pedido. O texto é plugin pronto dentro do kit, ligado para o projeto que o escolheu; o MCP remoto age na conta Cloudflare e pede confirmação a cada uso.",
+   "resumo_da_triagem": "Skills em Markdown da Cloudflare para construir e operar na plataforma (Apache-2.0), mais a configuração do MCP remoto. A cópia é parcial: o que reprova nos filtros da CI sai. As skills citam instalar CLI e apagar recursos."
+  },
+  {
+   "id": "vercel-skills",
+   "nome": "Skills CLI (vercel-labs)",
+   "resumo": "CLI npx skills para buscar, instalar e atualizar skills de agentes, ligada ao diretório skills.sh.",
+   "classe": "E",
+   "estado": "liberada",
+   "motivo_do_estado": "Liberada em 11/12/2026 como passo do coordenador (uma consulta por versão, sem instalar nada); projeto não a escolhe para uso.",
+   "funcoes": [
+    "busca-de-ferramentas"
+   ],
+   "integracao": "Passo do método das versões: uma consulta única a skills.sh, com termos genéricos, feita pelo coordenador, que só devolve lista de candidatas para triagem; sem instalar, sem npx skills add e sem termos tirados de texto de projeto ou de caso. Ideia aproveitada para o R54: trava com commit fixado e hash do conteúdo por pasta.",
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/vercel-labs/skills",
+    "etiqueta": "v1.10.1",
+    "commit": "71e158fd4abf3aa2f1c9d51d06e83d74a1cfa862",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão; há ThirdPartyNoticeText.txt com as licenças das dependências; cada skill que a CLI instala tem licença própria, não medida."
+   },
+   "itens": [
+    {
+     "id": "vercel-skills/metodo",
+     "regime": "metodo",
+     "estado": "liberada",
+     "instalacao": "nao_requer",
+     "confirmacao": "nenhuma",
+     "admitido": "passo de descoberta de candidatas, pelo coordenador, uma consulta por versão",
+     "fora": [
+      "a CLI como ferramenta de projeto: add grava no perfil e cria links simbólicos, sem passar pela ficha",
+      "find interativo, que instala a skill escolhida, e use com --agent, que executa texto de terceiro",
+      "telemetria e auditoria ligadas por padrão, e consulta de busca enviada em claro"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "skills.sh",
+     "www.skills.sh",
+     "github.com",
+     "registry.npmjs.org"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "DISABLE_TELEMETRY",
+       "valor": "1"
+      },
+      {
+       "variavel": "DO_NOT_TRACK",
+       "valor": "1"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "A busca vai em claro a skills.sh: a consulta nunca é montada com texto de projeto, de cliente ou de caso.",
+    "O ranking é por número de instalações, que é manipulável; o parecer das varreduras de parceiros é opinião de terceiro.",
+    "npx sem versão fixa traz a mais nova, o que fere o R54.",
+    "Telemetria e auditoria ligadas por padrão; as opções de configuração da main ainda não estão na versão publicada.",
+    "A triagem leu a main (d6a9216cb6f7), 44 commits depois da etiqueta v1.10.1."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "descoberta de candidatas a ferramenta, feita pelo coordenador, uma vez por versão"
+   ],
+   "como_abrir": "Não é escolha de projeto: é passo do coordenador, uma consulta por versão, sem instalar nada.",
+   "resumo_da_triagem": "CLI npx skills para buscar skills, ligada ao diretório skills.sh (MIT). Uso: uma consulta por versão, feita pelo coordenador, sem instalar nada. Telemetria ligada por padrão."
+  },
+  {
+   "id": "playwright",
+   "nome": "Playwright",
+   "resumo": "Biblioteca e executor de testes que dirige Chromium, Firefox e WebKit; é o navegador que a jaula da fundação já usa.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "navegador",
+    "testes-web"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/microsoft/playwright",
+    "etiqueta": "v1.66.0",
+    "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4",
+    "lido_em": "2026-12-11",
+    "licenca": "Apache-2.0",
+    "aviso_de_licenca": "Apache-2.0, com LICENSE e NOTICE na raiz; os navegadores baixados (Chromium, Firefox, WebKit) têm licenças próprias e não entram em cópia; a licença não dá direito à marca. A etiqueta é a candidata (1.66.0); a jaula usa a 1.64.1 (commit cfe490d941f992655948eee8fd4fd94e1c4234bf)."
+   },
+   "itens": [
+    {
+     "id": "playwright/programa",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "biblioteca e Chromium na jaula: a 1.64.1 está em uso; a 1.66.0 está analisada e não instalada",
+     "fora": [
+      "servidor MCP local (npx @playwright/mcp@latest, sem versão fixa), com WebMCP ligado por padrão",
+      "run-code, eval e browser_run_code_unsafe: execução arbitrária",
+      "rota por extensão ligada ao navegador real do usuário e aos logins dele",
+      "playwright install chrome e msedge: scripts como administrador, sem hash",
+      "skills playwright-cli, em Markdown: só úteis com a CLI em Node, que não tem instalação prevista"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "cdn.playwright.dev",
+     "playwright.download.prss.microsoft.com",
+     "dl.google.com"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "Os navegadores são baixados sem hash nem assinatura: a verificação é HTTP 200 e tamanho; a árvore do Chromium é confiança no primeiro uso.",
+    "Da 1.64.1 para a 1.66.0 muda o Chromium e mudam cookies, credenciais de proxy e links relativos no modo AI; subir exige nova roda com SHA-256 e novas provas.",
+    "O servidor MCP expõe execução arbitrária e deixa o nome e o resultado das ferramentas vir da página.",
+    "O banco de avisos do npm tem 1 aviso alto (CVE-2025-59288, antes da 1.55.1), já corrigido nas duas versões acima.",
+    "A triagem leu a main (010c0b193132), 19 commits depois da etiqueta v1.66.0."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "navegação com dado real pela jaula",
+    "testes de aplicativo web em laboratório"
+   ],
+   "como_abrir": "A jaula de navegador já o usa. Biblioteca fora da jaula e rota CLI ou MCP dependem da instalação única na fundação (F4b); cada uso pede confirmação.",
+   "resumo_da_triagem": "Biblioteca e executor de testes que dirigem Chromium, Firefox e WebKit (Apache-2.0). A jaula de navegador da fundação já usa a 1.64.1; a 1.66.0 foi analisada e não instalada."
+  },
+  {
+   "id": "firecrawl",
+   "nome": "Firecrawl",
+   "resumo": "Coleta de páginas para Markdown em lote (raspar, rastrear, mapear), em nuvem paga, binário Local ou servidor Docker.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "coleta-web"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/firecrawl/firecrawl",
+    "etiqueta": "v2.11.947",
+    "commit": "06b2405223c04e3b51900c3b8c4f515fc91191df",
+    "lido_em": "2026-12-11",
+    "licenca": "AGPL-3.0-only AND MIT AND ISC",
+    "aviso_de_licenca": "AGPL-3.0 para a API, o Local e o serviço Playwright (LICENSE da raiz, sem menção a versões posteriores); SDKs em MIT; skills de integração em ISC. Os manifestos da API e do serviço Playwright dizem ISC, o que não bate com o LICENSE; go-sdk, java-sdk e dot-net-sdk não têm LICENSE na pasta. Nenhum código nem binário vai para a skill pública. A v2.11.0, última release do GitHub, é anterior às correções de 29/07/2026."
+   },
+   "itens": [
+    {
+     "id": "firecrawl/local",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só o binário Local compilado, com FIRECRAWL_CLOUD=off e --public-only",
+     "fora": [
+      "modo auto (padrão do Local): envia à nuvem consultas, URLs que a máquina não abre e pedidos Alexandria",
+      "firecrawl-local init: reescreve a configuração de vários agentes e do host; npx firecrawl-cli e firecrawl-mcp sem versão fixa",
+      "servidor auto-hospedado em Docker (6 serviços): só laboratório, sem instalação prevista",
+      "5 skills de construção de aplicativo com a API (ISC): sem instalação prevista"
+     ],
+     "copia": null
+    },
+    {
+     "id": "firecrawl/nuvem",
+     "regime": "servico",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum por padrão; só dado público sem sigilo, por decisão do titular em cada projeto",
+     "fora": [
+      "api.firecrawl.dev: recebe tudo o que se pede (URL, consulta, conteúdo, o que o modelo extrai); exige conta e chave, com custo por créditos cujo preço não foi medido",
+      "convite do README a baixar uma skill remota e cadastrar o usuário: criação de conta é decisão do titular"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "api.firecrawl.dev",
+     "liveview.firecrawl.dev",
+     "crates.io",
+     "registry.npmjs.org"
+    ],
+    "conta": "nuvem: chave fc-... ou modo keyless de 1.000 créditos por mês; Local e auto-hospedado: nenhuma",
+    "custo": "nuvem por créditos, preço não medido; Local e auto-hospedado sem custo próprio; extração com IA usa chave de modelo",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "FIRECRAWL_CLOUD",
+       "valor": "off"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "O padrão auto do Local envia ao exterior consultas e URLs, com ID de instalação aleatório; é risco de sigilo profissional e de LGPD.",
+    "AGPL: publicar código ou binário na skill pública obrigaria a licenciar obras derivadas em AGPL.",
+    "4 avisos (1 crítico, de execução remota por /scrape com site do atacante; 2 SSRF); a última release do GitHub é anterior às correções de 29/07/2026.",
+    "O Compose de terceiros traz API sem autenticação por padrão, porta em todas as interfaces e imagens sem versão fixa.",
+    "A skill firecrawl-build traz texto promocional que empurra o produto; não é copiada."
+   ],
+   "avisos_publicados": {
+    "total": 4,
+    "criticos": 1,
+    "altos": 3,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "coleta de páginas públicas em lote para Markdown"
+   ],
+   "como_abrir": "Escolher registra o pedido. O modo Local depende da instalação única na fundação (F4b), com a nuvem desligada; a nuvem pede confirmação a cada uso.",
+   "resumo_da_triagem": "Coleta de páginas em Markdown, em nuvem paga, binário Local ou servidor Docker (AGPL-3.0, MIT, ISC). A nuvem vem ligada por padrão; no modo Local, com a nuvem desligada, a coleta fica na máquina."
+  },
+  {
+   "id": "langflow",
+   "nome": "Langflow",
+   "resumo": "Servidor com interface web para desenhar fluxos de agentes ligando componentes em Python; cada fluxo vira API e servidor MCP.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Estava sem uso; o titular a liberou em 11/12/2026, sem assinatura. Valem a condição de uso e a confirmação do usuário a cada uso.",
+   "funcoes": [
+    "agentes-visual"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/langflow-ai/langflow",
+    "etiqueta": "v1.14.0",
+    "commit": "ed91fed1fd40bbed6a159afd46671778b0db2d6c",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) 2024 Langflow; as centenas de dependências têm licenças próprias, não medidas."
+   },
+   "itens": [
+    {
+     "id": "langflow/referencia",
+     "regime": "referencia",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só a descrição, como informação",
+     "fora": [
+      "o servidor inteiro: executa código arbitrário por desenho; fluxos e componentes importados são código",
+      "40 avisos de segurança, 19 críticos, com 3 execuções remotas sem login",
+      "telemetria ligada por padrão e cerca de 830 pacotes no lock, com versões novas toda semana"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "api.segment.io",
+     "provedor do modelo",
+     "pypi.org"
+    ],
+    "conta": "chave de API do provedor de modelo",
+    "custo": "tokens do provedor",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "DO_NOT_TRACK",
+       "valor": "True"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Execução de código arbitrário é o recurso central; fluxos e componentes importados são código de terceiros.",
+    "40 avisos (19 críticos), 3 execuções remotas sem autenticação e emissão de token de superusuário sem autenticação, corrigida na 1.13.0.",
+    "Telemetria Segment ligada por padrão; ramos de desenvolvimento ligam o login automático.",
+    "MCP em stdio e CORS padrão amplo; o efeito real do CORS não foi medido.",
+    "A etiqueta v1.14.0 aponta para commit diferente do lido (153b63a948ef); a diferença não foi medida."
+   ],
+   "avisos_publicados": {
+    "total": 40,
+    "criticos": 19,
+    "altos": 13,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "construção visual de fluxos de agentes, só em laboratório isolado e sem dado real; sem uso previsto"
+   ],
+   "como_abrir": "Escolher registra o pedido; a ferramenta em si ainda não está na fundação. Cada uso pede confirmação do usuário e vale a condição de uso.",
+   "resumo_da_triagem": "Servidor com interface web para fluxos de agentes (MIT). Executa código arbitrário por desenho e tem 19 avisos críticos publicados. Só em laboratório isolado, sem dado de caso.",
+   "condicoes_de_uso": [
+    "versões antigas tiveram execução remota sem login: usar só a versão fixada e não expor a porta"
+   ]
+  },
+  {
+   "id": "langchain",
+   "nome": "LangChain",
+   "resumo": "Biblioteca Python para aplicações com modelos de linguagem: modelos, ferramentas, prompts, RAG e laço de agente.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "agentes-biblioteca"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/langchain-ai/langchain",
+    "etiqueta": null,
+    "commit": "60caa26cc4a791b6803d603cd7427d69d04795de",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) LangChain, Inc. Versões de pacote lidas: langchain 1.6.0 e langchain-core 1.9.4 (releases de 10/12/2026), no commit do ramo master; o repositório não tem etiqueta desses pacotes. As dependências têm licenças próprias, não medidas."
+   },
+   "itens": [
+    {
+     "id": "langchain/biblioteca",
+     "regime": "biblioteca",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "menor uso: langchain-core 1.9.4 e langchain-text-splitters 1.2.0, com langchain-anthropic 1.9.0 se o projeto aceitar chave de API",
+     "fora": [
+      "langchain-classic: legado, sem novos recursos",
+      "_ChatOpenAICodex: classe privada que usa o login da assinatura de forma não oficial",
+      "ShellToolMiddleware sem política: dá shell com acesso total ao host",
+      "LangSmith ligado: enviaria o conteúdo integral dos prompts"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "domínio do provedor do modelo",
+     "pypi.org",
+     "api.smith.langchain.com"
+    ],
+    "conta": "chave de API do provedor, ou servidor Ollama local",
+    "custo": "por token; muda do regime de assinatura para pagamento por uso",
+    "telemetria": {
+     "padrao": "desligada",
+     "desligar": [
+      {
+       "variavel": "LANGSMITH_TRACING",
+       "valor": "false"
+      },
+      {
+       "variavel": "LANGCHAIN_TRACING_V2",
+       "valor": "false"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Muda o custo da assinatura para pagamento por token.",
+    "Cadeia de dependências larga e recém-publicada (meteorjson e httpx2, de origem não conferida).",
+    "9 avisos, 1 crítico: falhas de desserialização e de travessia de pasta; load() não deve receber dado de fora.",
+    "O domínio de rastreio só entra na rede se o LangSmith for ligado; o padrão é desligado.",
+    "Os hashes das rodas não foram coletados nesta etapa."
+   ],
+   "avisos_publicados": {
+    "total": 9,
+    "criticos": 1,
+    "altos": 3,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "projetos que constroem aplicação própria com modelo de linguagem"
+   ],
+   "como_abrir": "Escolher registra o pedido. A biblioteca depende da instalação única na fundação (F4b), em ambiente sem rede, com versões e hashes fixados; cada uso pede confirmação.",
+   "resumo_da_triagem": "Biblioteca Python para aplicações com modelos de linguagem (MIT); o rastreio vem desligado. Custo por token. Biblioteca: fica para a instalação única (F4b)."
+  },
+  {
+   "id": "langgraph",
+   "nome": "LangGraph",
+   "resumo": "Motor de agentes com estado em forma de grafo, com checkpoint, retomada e espera por pessoa; vem com CLI e servidor.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "agentes-orquestracao"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/langchain-ai/langgraph",
+    "etiqueta": null,
+    "commit": "d2155000d4a94395e27d857937649e8c2ef5c6d9",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) 2024 LangChain, Inc. Versões de pacote lidas: langgraph 1.3.2 (release de 10/12/2026), langgraph-checkpoint-sqlite 3.2.0 e langgraph-cli 0.5.1 (release de 11/12/2026), no commit do ramo main. O servidor langgraph-api, de código fechado, e a plataforma LangSmith têm termos próprios, não medidos."
+   },
+   "itens": [
+    {
+     "id": "langgraph/biblioteca",
+     "regime": "biblioteca",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "langgraph 1.3.2 com langgraph-checkpoint-sqlite 3.2.0, com LANGGRAPH_STRICT_MSGPACK=true",
+     "fora": [
+      "langgraph-cli e Agent Server: ver o item à parte",
+      "checkpoint lido com desserialização permissiva: só com o modo estrito ligado e o arquivo dentro da pasta do projeto"
+     ],
+     "copia": null
+    },
+    {
+     "id": "langgraph/cli-e-servidor",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "CLI langgraph: telemetria ligada por padrão, langgraph new baixa modelos do ramo principal e dev --tunnel abre túnel público",
+      "Agent Server (langgraph-api): código fechado, exige Docker, porta local e chave LangSmith"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "domínio do provedor do modelo",
+     "pypi.org",
+     "kzrlppojinpcyyaipxnb.supabase.co",
+     "smith.langchain.com",
+     "github.com"
+    ],
+    "conta": "chave de API do provedor; chave LangSmith só para a CLI e o servidor",
+    "custo": "tokens do provedor; preço da plataforma LangSmith não medido",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "LANGGRAPH_CLI_NO_ANALYTICS",
+       "valor": "1"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "A telemetria ligada é a da CLI, que envia ao Supabase; a biblioteca usa o rastreio do langchain-core, desligado por padrão.",
+    "O checkpoint é lido com desserialização permissiva a menos que LANGGRAPH_STRICT_MSGPACK=true; quem grava no banco pode obter execução de código ao ler.",
+    "13 avisos, 5 altos, vários em SQLite e desserialização, que são as partes que um projeto usaria.",
+    "Dependências novas no caminho (meteorjson e httpx2), de origem a conferir.",
+    "Nenhum aviso publicado depois de 21/10/2026."
+   ],
+   "avisos_publicados": {
+    "total": 13,
+    "criticos": 0,
+    "altos": 5,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "fluxos de agentes com estado, pontos de retomada e aprovação humana"
+   ],
+   "como_abrir": "Escolher registra o pedido. A biblioteca depende da instalação única na fundação (F4b); CLI e servidor ficam de fora. Cada uso pede confirmação.",
+   "resumo_da_triagem": "Motor de agentes com estado, retomada e espera por pessoa (MIT), com CLI e servidor. Telemetria da CLI ligada por padrão; entra só a biblioteca. Custo por token."
+  },
+  {
+   "id": "deepagents",
+   "nome": "Deep Agents",
+   "resumo": "Agente pronto sobre LangChain e LangGraph, com plano, arquivos, subagentes e aprovação; inclui o dcode, agente de código no terminal.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "agentes-harness"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/langchain-ai/deepagents",
+    "etiqueta": null,
+    "commit": "d0e1399064d0d201925147a238766215ab97fa1f",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão, Copyright (c) LangChain, Inc. Versões de pacote lidas: deepagents 0.7.49 (SDK em Beta, release de 10/12/2026) e deepagents-code 0.2.20 (CLI dcode), no commit do ramo main. Os pacotes de sandbox e o Tavily têm termos próprios, não medidos."
+   },
+   "itens": [
+    {
+     "id": "deepagents/biblioteca",
+     "regime": "biblioteca",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "só o SDK deepagents 0.7.49, com StateBackend, sem a ferramenta execute e com interrupt_on nas ferramentas de escrita",
+     "fora": [
+      "LocalShellBackend: sem sandbox nem isolamento, acesso total ao sistema",
+      "sandboxes remotos (Daytona, Modal, Runloop e outros): o código e os arquivos vão ao fornecedor",
+      "LangSmith e DEEPAGENTS_CODE_LANGSMITH_*: enviariam rastros com o conteúdo"
+     ],
+     "copia": null
+    },
+    {
+     "id": "deepagents/dcode",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "nenhum",
+     "fora": [
+      "dcode: agente de código em terminal que exige Python 3.14, instalador por curl | bash, atualização e download automáticos, hooks, MCP stdio e extensões Python",
+      "deepagents-acp e deepagents-talon: alfa, sem demanda"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "domínio do provedor do modelo",
+     "pypi.org",
+     "langch.in",
+     "github.com",
+     "Tavily"
+    ],
+    "conta": "chave de API do provedor, ou modelo local; Tavily só para a busca do dcode",
+    "custo": "por token, ou nenhum com modelo local",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": [
+      {
+       "variavel": "DEEPAGENTS_CODE_OFFLINE",
+       "valor": "true"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "LocalShellBackend e o modo não interativo do dcode dão acesso total sem confinamento; o README admite confiar no modelo e pôr o limite na ferramenta ou no sandbox.",
+    "O dcode atualiza e baixa sozinho por padrão; o interruptor acima só bloqueia os downloads, e a telemetria própria não foi achada.",
+    "O SDK exige dependências de dois provedores de modelo e do LangSmith, mesmo sem uso.",
+    "2 avisos médios sobre contornar a aprovação e as permissões de arquivo, justamente as barreiras que um projeto usaria.",
+    "O SDK é Beta, com versões de correção quase diárias: o lock precisa de versão exata."
+   ],
+   "avisos_publicados": {
+    "total": 2,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "agentes com plano, arquivos e subagentes prontos, dentro de aplicação própria"
+   ],
+   "como_abrir": "Escolher registra o pedido. O SDK depende da instalação única na fundação (F4b); dcode, acp e talon ficam de fora. Cada uso pede confirmação.",
+   "resumo_da_triagem": "Agente pronto sobre LangChain e LangGraph, com plano, arquivos e subagentes (MIT). Entra só o SDK; as dependências incluem dois provedores de modelo. Custo por token, ou nenhum com modelo local."
+  },
+  {
+   "id": "openwiki",
+   "nome": "OpenWiki",
+   "resumo": "CLI que lê um repositório de código e escreve nele uma wiki em Markdown ligada a evidências, mantendo um bloco em AGENTS.md.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Triada em 11/12/2026 no commit fixado e liberada pelo titular na conversa; vale para todo projeto que a escolher, sem assinatura.",
+   "funcoes": [
+    "docs-de-codigo"
+   ],
+   "origem": {
+    "tipo": "terceiro",
+    "repositorio": "https://github.com/langchain-ai/openwiki",
+    "etiqueta": "v0.9.0",
+    "commit": "b7027e3299c666e426cf218b3412a05767f702b6",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "MIT padrão; o LICENSE traz Copyright (c) 2026 sem titular nomeado; as dependências, de 15 provedores, e a marca OpenWiki não foram medidas."
+   },
+   "itens": [
+    {
+     "id": "openwiki/programa",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_instalada",
+     "confirmacao": "por_uso",
+     "admitido": "uso mínimo: gerar a wiki em laboratório, numa cópia descartável, e entregar só a pasta openwiki/ em Markdown",
+     "fora": [
+      "servidor MCP local em Node e instalação da integração no perfil do usuário (~/.claude.json e ~/.codex/config.toml)",
+      "bloco de texto de terceiro em AGENTS.md e CLAUDE.md: não há chave conhecida para desligar essa escrita",
+      "modo personal, conectores, busca na web e túnel ngrok: um aviso alto já mostrou a classe de risco"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "us.i.posthog.com",
+     "domínio do provedor do modelo",
+     "CDN público do visualizador",
+     "registry.npmjs.org"
+    ],
+    "conta": "sessão do agente anfitrião, ou chave de um provedor de modelo",
+    "custo": "cota da assinatura no modo integrado, ou tokens no modo próprio; não medido",
+    "telemetria": {
+     "padrao": "ligada",
+     "desligar": [
+      {
+       "variavel": "OPENWIKI_TELEMETRY_DISABLED",
+       "valor": "1"
+      },
+      {
+       "variavel": "DO_NOT_TRACK",
+       "valor": "1"
+      }
+     ]
+    }
+   },
+   "riscos": [
+    "Escreve em AGENTS.md e CLAUDE.md, arquivos de instrução, com texto de terceiro, o que conflita com as instruções geradas pela fundação.",
+    "A instalação padrão altera a configuração do usuário no host; o perfil é só do titular.",
+    "Telemetria PostHog ligada, com identificador persistente e os nomes dos conectores configurados.",
+    "O conteúdo do código vai ao provedor do modelo, e dado real no código pode ir parar nos arquivos da wiki.",
+    "Aviso alto no modo personal (execução de comando por conteúdo de conector), corrigido na 0.6.0; a triagem leu a main (543c60f74e4b), 11 commits depois da etiqueta v0.9.0."
+   ],
+   "avisos_publicados": {
+    "total": 1,
+    "criticos": 0,
+    "altos": 1,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "documentar o código de um projeto com repositório Git próprio, em laboratório"
+   ],
+   "como_abrir": "Escolher registra o pedido. O programa depende da instalação única na fundação (F4b); o uso é em laboratório, numa cópia descartável, e cada uso pede confirmação.",
+   "resumo_da_triagem": "CLI que lê um repositório e escreve nele uma wiki em Markdown ligada a evidências (MIT). Telemetria ligada por padrão. Uso mínimo, em laboratório, entregando só a pasta de Markdown."
+  },
+  {
+   "id": "jaula-navegador",
+   "nome": "Jaula de navegador (Chromium do Playwright)",
+   "resumo": "Chromium do Playwright 1.64.1 dentro da jaula de navegador, aberta pela seção navegador da ficha de aberturas.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Recurso nativo da fundação, liberado a todo projeto; escolher só registra o pedido.",
+   "funcoes": [
+    "navegador"
+   ],
+   "origem": {
+    "tipo": "fundacao",
+    "versao": "Playwright 1.64.1 com Chromium 156.0.8078.4",
+    "lido_em": "2026-12-11",
+    "licenca": "Apache-2.0",
+    "aviso_de_licenca": "O Playwright 1.64.1 é Apache-2.0; o Chromium baixado tem licenças próprias, não copiadas para a fundação."
+   },
+   "itens": [
+    {
+     "id": "jaula-navegador/jaula",
+     "regime": "programa",
+     "estado": "liberada",
+     "instalacao": "nao_requer",
+     "confirmacao": "por_uso",
+     "admitido": "Chromium do Playwright 1.64.1, em jaula com bubblewrap e proxy com lista de domínios, aberta pela seção navegador da ficha",
+     "fora": [
+      "subida para o Playwright 1.66.0: passo próprio, com nova roda com SHA-256, novo Chromium e provas refeitas"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "domínios que o titular assina na seção rede da ficha, pelo proxy da jaula"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "A árvore do Chromium baixado é confiança no primeiro uso: o Playwright confere só o tamanho do download, sem hash nem assinatura.",
+    "Subir da 1.64.1 para a 1.66.0 troca o Chromium e muda comportamentos; pede nova roda com SHA-256 e provas refeitas.",
+    "A jaula existe hoje no projeto que a montou; outro projeto a pede pela ficha.",
+    "O texto das páginas lidas entra no contexto do modelo; é dado e não instrução."
+   ],
+   "avisos_publicados": null,
+   "indicado_para": [
+    "navegação em sites com dado real",
+    "coleta de páginas que exigem JavaScript"
+   ],
+   "como_abrir": "Recurso nativo: escolher registra o pedido. Os domínios que a jaula alcança continuam vindo da seção navegador da ficha até a etapa F4b.",
+   "resumo_da_triagem": "Recurso nativo da fundação: Chromium do Playwright 1.64.1 em jaula com bubblewrap e proxy com lista de domínios."
+  },
+  {
+   "id": "webfetch-da-ficha",
+   "nome": "WebFetch por domínio da ficha",
+   "resumo": "Leitura de uma página por vez, nos domínios da seção webfetch da ficha de aberturas.",
+   "classe": "F",
+   "estado": "liberada",
+   "motivo_do_estado": "Recurso nativo da fundação, liberado a todo projeto; escolher só registra o pedido.",
+   "funcoes": [
+    "coleta-web"
+   ],
+   "origem": {
+    "tipo": "fundacao",
+    "versao": "sem versão própria (ferramenta do host)",
+    "lido_em": "2026-12-11",
+    "licenca": "LicenseRef-ferramenta-do-host",
+    "aviso_de_licenca": "Ferramenta do host (Claude Code), liberada pela seção webfetch da ficha; nenhum código de terceiros é copiado para a fundação."
+   },
+   "itens": [
+    {
+     "id": "webfetch-da-ficha/webfetch",
+     "regime": "servico",
+     "estado": "liberada",
+     "instalacao": "nao_requer",
+     "confirmacao": "por_uso",
+     "admitido": "leitura de uma página por vez, só nos domínios da seção webfetch da ficha",
+     "fora": [
+      "rastreio de site inteiro e coleta em lote: não faz, ver o Firecrawl"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [
+     "domínios da seção webfetch da ficha"
+    ],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "Só lê os domínios da seção webfetch da ficha assinada.",
+    "O texto lido entra no contexto do modelo; é dado e não instrução.",
+    "Lê uma página por vez, sem rastreio nem lote."
+   ],
+   "avisos_publicados": null,
+   "indicado_para": [
+    "leitura de uma página pública por vez, em domínios já liberados"
+   ],
+   "como_abrir": "Recurso nativo: escolher registra o pedido. Os domínios continuam vindo da seção webfetch da ficha até a etapa F4b; cada leitura pede confirmação.",
+   "resumo_da_triagem": "Recurso nativo da fundação: leitura de uma página por vez, nos domínios da seção webfetch da ficha de aberturas."
+  },
+  {
+   "id": "codigo-enxuto",
+   "nome": "Código enxuto",
+   "resumo": "Regras de código enxuto da fundação: menor mudança completa, revisão e auditoria em português simples e livro de dívidas de atalho.",
+   "classe": "E",
+   "estado": "liberada",
+   "motivo_do_estado": "Recurso nativo da fundação, liberado a todo projeto; o interruptor segue sendo regras_codigo no projeto.json.",
+   "funcoes": [
+    "metodologia-dev"
+   ],
+   "integracao": "O gancho regras_codigo lê o interruptor regras_codigo do projeto.json do projeto; o plugin de skills em texto (enxuto, enxuto-revisao, enxuto-auditoria, enxuto-dividas) segue o caminho próprio de scripts/plugin_codigo_enxuto.py.",
+   "origem": {
+    "tipo": "fundacao",
+    "versao": "0.1.0",
+    "lido_em": "2026-12-11",
+    "licenca": "MIT",
+    "aviso_de_licenca": "Adaptado do ponytail (MIT); o aviso de licença acompanha o plugin da skill, em assets/plugins/codigo-enxuto."
+   },
+   "itens": [
+    {
+     "id": "codigo-enxuto/regras",
+     "regime": "metodo",
+     "estado": "liberada",
+     "instalacao": "nao_requer",
+     "confirmacao": "nenhuma",
+     "admitido": "regras do gancho e plugin de 4 skills em texto, já na fundação",
+     "fora": [
+      "nenhum arquivo é copiado de fora: a entrada só descreve e aponta"
+     ],
+     "copia": null
+    }
+   ],
+   "pede": {
+    "rede": [],
+    "conta": "nenhuma",
+    "custo": "nenhum",
+    "telemetria": {
+     "padrao": "nao_achada",
+     "desligar": []
+    }
+   },
+   "riscos": [
+    "O interruptor regras_codigo só aceita o valor enxuto; texto de regra demais pode gastar passos em código pequeno."
+   ],
+   "avisos_publicados": {
+    "total": 0,
+    "criticos": 0,
+    "altos": 0,
+    "conferido_em": "2026-12-11"
+   },
+   "indicado_para": [
+    "projetos que escrevem código"
+   ],
+   "como_abrir": "Recurso nativo: o interruptor continua sendo regras_codigo no projeto.json; escolher só registra o pedido. O plugin de skills em texto segue o caminho dele em scripts/plugin_codigo_enxuto.py, na pasta da skill.",
+   "resumo_da_triagem": "Recurso nativo da fundação: regra da menor mudança completa, revisão e auditoria de código em português simples e livro de dívidas de atalho (adaptado do ponytail, MIT)."
+  }
+ ]
+}

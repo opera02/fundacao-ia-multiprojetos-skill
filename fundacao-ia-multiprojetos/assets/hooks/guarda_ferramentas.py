@@ -46,6 +46,10 @@ só é lida na ferramenta de subagentes:
   ferramenta Skill segue a lista do `--tools`). A forma da entrada da Skill no hook ({"skill": nome}) e o `agent_type`
   de cada caminho de subagente ainda dependem de medida no canário (M-S6 e M-A3 do desenho): a trava nega o que não
   reconhece.
+  1.7.14 (F4a-2): FUNDACAO_SKILLS_FERRAMENTAS, na mesma forma, soma à lista as skills das ferramentas de texto do catálogo
+  que o LANÇADOR carregou nesta sessão (escolha do projeto, conferida na abertura; não vem do perfil). Ausente, vazia ou
+  malformada soma nada (a malformada inteira). Não substitui nem abre a lista da ficha: sem FUNDACAO_SKILLS segue o
+  comportamento de antes.
 - `mcp__<servidor>__<ferramenta>`: só com o servidor em FUNDACAO_MCP_PERMITIDAS, escrito como o nome do servidor ou
   como `mcp__<servidor>__*`. Padrões largos (`mcp__*`, `mcp__ccd_*`) não liberam nada aqui; nome com `__` ambíguo
   (mais de um separador, `___`) é negado. A lista é vazia sem a seção `mcp` da ficha.
@@ -197,6 +201,16 @@ def skills_da_ficha(texto) -> tuple[frozenset[str], bool]:
     return frozenset(itens), True
 
 
+def skills_das_ferramentas(texto) -> frozenset[str]:
+    """FUNDACAO_SKILLS_FERRAMENTAS (1.7.14): as skills (`<plugin>:<skill>`) das ferramentas de texto do catálogo que o
+    lançador carregou. Ausente, vazia, grande demais ou com item fora da forma: nenhuma (a lista inteira cai, sem soma
+    parcial). Nunca abre mais que a lista da ficha pede: só soma."""
+    if not isinstance(texto, str) or len(texto) > MAX_VARIAVEL:
+        return frozenset()
+    itens = _lista(texto)
+    return frozenset(itens) if all(SKILL_DA_FICHA.fullmatch(i) for i in itens) else frozenset()
+
+
 def _caminho_absoluto(texto) -> str | None:
     """O caminho só como texto (sem tocar o disco): absoluto, sem controle, normalizado; `//x` (raiz alternativa) não vale."""
     if not isinstance(texto, str) or not texto or len(texto) > 4096 or any(c < " " or c == "\x7f" for c in texto):
@@ -249,14 +263,15 @@ def conferir_subagente(event: dict, env: dict, agentes: dict[str, frozenset[str]
     return None
 
 
-def conferir_skill(entrada, texto) -> dict | None:
-    """A ferramenta Skill com FUNDACAO_SKILLS presente: só o nome exato de `skill` que a ficha abriu."""
+def conferir_skill(entrada, texto, das_ferramentas=None) -> dict | None:
+    """A ferramenta Skill com FUNDACAO_SKILLS presente: só o nome exato de `skill` que a ficha abriu, ou que uma ferramenta
+    do catálogo carregada pelo lançador trouxe (FUNDACAO_SKILLS_FERRAMENTAS, 1.7.14)."""
     liberadas, bem_formada = skills_da_ficha(texto)
     skill = entrada.get("skill") if isinstance(entrada, dict) else None
     if skill is None or not isinstance(skill, str):
         return deny("a ferramenta Skill veio sem o nome da skill (campo 'skill') em forma que o guarda reconheça: "
                     "negada por segurança.")
-    if skill in liberadas:
+    if skill in liberadas or skill in skills_das_ferramentas(das_ferramentas):
         return None
     return deny(f"a skill '{_mostravel(skill)}' não está liberada neste projeto (FUNDACAO_SKILLS"
                 f"{'' if bem_formada else ', malformada: nenhuma skill vale'}). Só abrem as skills dos plugins da "
@@ -337,7 +352,7 @@ def decide(event: dict, env: dict) -> dict | None:
     if nome == RELATORIO_DO_SUBAGENTE and ferramentas & AGENTE:
         return None
     if nome == "Skill" and nome in ferramentas and "FUNDACAO_SKILLS" in env:
-        return conferir_skill(event.get("tool_input"), env["FUNDACAO_SKILLS"])
+        return conferir_skill(event.get("tool_input"), env["FUNDACAO_SKILLS"], env.get("FUNDACAO_SKILLS_FERRAMENTAS"))
     if nome in ferramentas:
         return None
     return deny(f"a ferramenta '{_mostravel(nome)}' está fora da lista fechada desta sessão (FUNDACAO_FERRAMENTAS, a "

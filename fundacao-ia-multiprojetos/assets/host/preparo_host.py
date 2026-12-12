@@ -57,6 +57,8 @@ do 0, nada é gravado):
   limpar-marcadores --raiz R --projeto P --area A
   regras-codigo --raiz R --projeto P     (o lançador: o campo regras_codigo do projeto.json, "" ou "enxuto")
   limpar-porteiro --raiz R --projeto P --casa C [--texto]   (o lançador: pastas de trabalho de porteiro morto)
+  ferramentas-da-sessao --raiz R --projeto P --area A --fila F   (o lançador, 1.7.14: as ferramentas de texto do catálogo
+                                         que o projeto escolheu e a área tem conferidas; uma linha por ferramenta, ou `aviso:`)
   registrar-projeto --raiz R --projeto P (--origem D [--origem D]... | --sem-origem) [--somente-leitura D]...
                  [--negar-skill N]... [--negar-agente N]...   (o registro só cresce; esquema fundacao.projetos_host/2, que
                  ainda lê o /1; --sem-origem: o projeto nasceu na fundação, ou a pasta de origem não existe mais)
@@ -3038,6 +3040,28 @@ def preparo_skills():
     return _SCRIPTS["preparo_skills"]
 
 
+def preparo_ferramentas():
+    """O `assets/host/preparo_ferramentas.py` desta cópia da skill, ligado a este preparo (1.7.14, etapa F4a-2): as
+    ferramentas de texto do catálogo do kit, conferidas e copiadas para `<área>/ferramentas/<id>/` no preparo, e a seleção
+    delas a cada abertura (DESENHO-CATALOGO-1.7.14-v2, §5). Carregado pelo caminho, uma vez."""
+    if "preparo_ferramentas" not in _SCRIPTS:
+        caminho = AQUI / "preparo_ferramentas.py"
+        if not caminho.is_file():
+            raise EntradaInvalida(f"assets/host/preparo_ferramentas.py ausente em {AQUI}")
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("_preparo_host_preparo_ferramentas", caminho)
+        modulo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modulo)
+        modulo.configurar(types.SimpleNamespace(
+            EntradaInvalida=EntradaInvalida, SKILL=SKILL, TETO_HASHES=TETO_HASHES, modulos_do_kit=modulos_do_kit,
+            manifesto_de_arvore=manifesto_de_arvore, sha256_manifesto=sha256_manifesto, sha256_arvore=sha256_arvore,
+            sha256_do_plugin=sha256_do_plugin, skills_do_manifesto=skills_do_manifesto,
+            skills_fora_do_guarda=skills_fora_do_guarda, _rel_da_copia=_rel_da_copia, _pasta_area=_pasta_area,
+            _dono=_dono, _carregar_script=_carregar_script, _ler_json_seguro=_ler_json_seguro))
+        _SCRIPTS["preparo_ferramentas"] = modulo
+    return _SCRIPTS["preparo_ferramentas"]
+
+
 # ------------------------------------------------------------------ cópia protegida da ferramenta do titular (I11)
 # O Python fixado que o hashes.json da cópia do Windows registra, na forma que o kit aceita
 # (core/aberturas_comando._PYTHON_WINDOWS; igual por teste).
@@ -3287,6 +3311,9 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
     if aberturas["valida"]:  # lote A2: as skills dos plugins da ficha (FUNDACAO_SKILLS), pelo manifesto conferido
         aberturas = {**aberturas, "skills": [s for p in plugins for s in skills_do_manifesto(p["nome"], p["manifesto"])]}
         skills_fora = [s for p in plugins for s in skills_fora_do_guarda(p["nome"], p["manifesto"])]
+    # 1.7.14 (F4a-2): as ferramentas de texto do catálogo do kit, conferidas contra o catálogo; independem da ficha e do
+    # canário (texto de plugin sem hook nem programa, no mesmo validador do kit); a escolha é do projeto, a cada abertura
+    ferramentas_texto, avisos_ferramentas = preparo_ferramentas().planejar(skill, {p["nome"] for p in plugins})
     outros =[o for o in projetos_da_raiz(raiz) if o != projeto]
     # Revisão de segurança da 1.7.10, WSL-01: a área root e o lançador dos projetos do registro e das áreas já gravadas
     # (também o de um projeto que saiu de projects/) ficam negados, além dos de projects/.
@@ -3397,6 +3424,8 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
               "canario": canario, "aceite_risco": aberturas.get("aceite_risco"),
               "claude": {"versao": claude_versao, "sha256": claude_sha256, "origem_hash": origem_hash},
               "lancador": {"caminho": lancador_caminho, "sha256": rastreados[lancador_caminho]}}
+    if ferramentas_texto:  # 1.7.14: só existe com ferramenta instalada (fora do laço `arvores`: não trava a abertura)
+        hashes["ferramentas_de_texto"] = preparo_ferramentas().registro_dos_hashes(ferramentas_texto, area)
     if skills_scripts:  # lote S2: o interpretador de cada skill com scripts; a venv entra depois de montada
         hashes["skills"] = skills_mod.registro_dos_hashes(skills_scripts)
         hashes["executor"] = {"caminho": executor["caminho"].as_posix(),
@@ -3411,7 +3440,8 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
             "skill_copia": skill_copia, "claude": Path(claude), "claude_copia": claude_copia,
             "claude_sha256": claude_sha256, "seccomp": sec, "canario": canario, "ferramenta": ferramenta,
             "aceite": aceite, "skills_fora_do_guarda": skills_fora, "skills": skills_scripts,
-            "skills_base": base_skills}
+            "skills_base": base_skills, "ferramentas_texto": ferramentas_texto,
+            "avisos_ferramentas": avisos_ferramentas}
 
 
 def _literais_do_perfil(perfil) -> list[str]:
@@ -3550,6 +3580,7 @@ def _gravar_plano(plano: dict, raiz_dono: bool) -> list[dict]:
             shutil.rmtree(destino)
         _copiar_arvore(p["origem_abs"], p["manifesto"], destino, raiz_dono)
         acoes.append({"item": f"plugin:{p['nome']}", "caminho": destino.as_posix(), "acao": "criar"})
+    acoes += preparo_ferramentas().gravar(plano.get("ferramentas_texto", []), area, raiz_dono)  # 1.7.14 (F4a-2)
     if plano.get("skills"):  # lote S2: rodas na área root pela cópia conferida e a venv sem rede (sessões fechadas)
         feitas, skills_mod = {}, preparo_skills()
         for s in plano["skills"]:
@@ -3831,6 +3862,7 @@ def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: di
                       f"FUNDACAO_SKILLS ({', '.join(plano['skills_fora_do_guarda'])}): a skill não abre na sessão; renomeie "
                       "a pasta (letras, dígitos, '.', '_' ou '-', até 64 caracteres, começando por letra ou dígito) e refaça "
                       "o plugin e a ficha")
+    avisos += plano.get("avisos_ferramentas", [])  # 1.7.14: ferramenta de texto do catálogo que não foi instalada, e por quê
     if plano.get("skills"):  # lote S2: o que o titular precisa saber do código de terceiros que a venv traz
         avisos += preparo_skills().avisos(plano["skills"])
     jaula = plano["hashes"].get("jaula")
@@ -3858,6 +3890,8 @@ def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: di
             "ferramenta_titular": ferramenta, "acoes": acoes or [],
             **({"skills": preparo_skills().resumo(plano["skills"]),
                 "executor": plano["executor"]["caminho"].as_posix()} if plano.get("skills") else {}),
+            **({"ferramentas_de_texto": preparo_ferramentas().resumo(plano["ferramentas_texto"])}
+               if plano.get("ferramentas_texto") else {}),
             "proximo_passo": f"abrir-fundacao-{plano['projeto']}"}
 
 
@@ -5161,6 +5195,9 @@ def main(argv: list | None = None) -> int:
     rc = sub.add_parser("regras-codigo", allow_abbrev=False)  # o lançador: o campo regras_codigo do projeto.json
     for opcao in ("--raiz", "--projeto"):
         rc.add_argument(opcao, required=True)
+    fs = sub.add_parser("ferramentas-da-sessao", allow_abbrev=False)  # o lançador (1.7.14): as ferramentas de texto escolhidas
+    for opcao in ("--raiz", "--projeto", "--area", "--fila"):
+        fs.add_argument(opcao, required=True)
     lp = sub.add_parser("limpar-porteiro", allow_abbrev=False)
     for opcao in ("--raiz", "--projeto", "--casa"):
         lp.add_argument(opcao, required=True)
@@ -5313,6 +5350,9 @@ def main(argv: list | None = None) -> int:
             for linha in avisos:
                 print("aviso: " + linha, file=sys.stderr)
             print(valor)
+        elif a.cmd == "ferramentas-da-sessao":  # stdout: `ferramenta<TAB>id<TAB>skills` e `aviso: ...`; nunca trava a abertura
+            for linha in preparo_ferramentas().da_sessao(a.raiz, projeto_valido(a.projeto), a.area, a.fila):
+                print(linha)
         elif a.cmd == "limpar-marcadores":
             _imprimir(limpar_marcadores(a.raiz, a.projeto, a.area))
         elif a.cmd == "limpar-porteiro":

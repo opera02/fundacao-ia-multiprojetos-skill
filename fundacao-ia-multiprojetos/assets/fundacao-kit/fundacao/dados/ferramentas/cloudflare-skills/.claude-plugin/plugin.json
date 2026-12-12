@@ -1,0 +1,5 @@
+{
+  "name": "cloudflare-skills",
+  "version": "0.0.0-a1a43d2",
+  "description": "Cópia de texto de skills da plataforma Cloudflare (sem scripts, sem servidor MCP)."
+}

@@ -1,8 +1,8 @@
 {
-  "versao": "1.7.13",
-  "gerado_em": "2026-12-10T07:37:52+00:00",
+  "versao": "1.7.14",
+  "gerado_em": "2026-12-12T06:00:40+00:00",
   "ferramenta": {
-    "skill_creator": "C:\\Users\\<usuario>\\.claude\\plugins\\cache\\claude-plugins-official\\skill-creator\\97d48671a0c2\\skills\\skill-creator",
+    "skill_creator": "C:\\Users\\<usuario>\\.claude\\plugins\\cache\\claude-plugins-official\\skill-creator\\c976f697a0dd\\skills\\skill-creator",
     "package_skill_sha256": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f",
     "quick_validate_sha256": "67cf5703402013936c8fb75ad6a1afecd8841d45cc5e606b634eb05825fde365",
     "arquivos_conferidos": {
@@ -12,11 +12,11 @@
     }
   },
   "arquivos": {
-    "fundacao-ia-multiprojetos.skill": 584,
-    "fundacao-ia-multiprojetos-completo.zip": 618
+    "fundacao-ia-multiprojetos.skill": 720,
+    "fundacao-ia-multiprojetos-completo.zip": 754
   },
   "sha256": {
-    "fundacao-ia-multiprojetos.skill": "ccc3b68fb1b9b2d88244ebc708213850884712a3c6359a91c65661d5f7d0c512",
-    "fundacao-ia-multiprojetos-completo.zip": "c893f290f0a06121484567f7ae69a4f310ac8ead16b4951953c2f28fda7f67b7"
+    "fundacao-ia-multiprojetos.skill": "45eadcead10e62af90e88f1550cd283f565ceb5aa9b5af055340f6a3e13b0f37",
+    "fundacao-ia-multiprojetos-completo.zip": "612ad8f66654a759ab1d77e1a165b42394d042261c6edc42d15a7f9f5bf841f0"
   }
 }

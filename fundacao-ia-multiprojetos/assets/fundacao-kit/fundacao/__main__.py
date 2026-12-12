@@ -277,8 +277,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("acao", choices=["situacao", "destravar"]); s.add_argument("--confirmar", action="store_true")
     s.set_defaults(func=cmd_banco)
     # o cli_rotas já veio do topo (por causa do `exigir`); fica aqui para o laço registrar o parser como os outros
-    from . import cli_aberturas, cli_conhecimento, cli_copias, cli_manutencao, cli_memoria, cli_rotas
-    for modulo in (cli_memoria, cli_copias, cli_conhecimento, cli_aberturas, cli_rotas, cli_manutencao):
+    from . import cli_aberturas, cli_conhecimento, cli_copias, cli_ferramentas, cli_manutencao, cli_memoria, cli_rotas
+    for modulo in (cli_memoria, cli_copias, cli_conhecimento, cli_aberturas, cli_rotas, cli_manutencao, cli_ferramentas):
         modulo.registrar_parser(sub).set_defaults(func=cmd_extensao, executor=modulo.executar)
     s = sub.add_parser("decisao", help="decisões do titular sobre entregas (assinatura ssh-keygen -Y)")
     s.add_argument("acao", choices=["preparar", "verificar", "registrar", "conferir-ancora", "comando"])

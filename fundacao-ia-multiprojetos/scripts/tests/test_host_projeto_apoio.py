@@ -54,6 +54,47 @@ def sha256_do_kit(raiz):
     return hashlib.sha256("".join(l for _, l in sorted(itens)).encode("utf-8")).hexdigest()
 
 
+def vida(respostas):
+    """O sinal de vida que o porteiro real renova em respostas/ (o cliente falha em segundos sem ele)."""
+    import datetime
+    temporario = os.path.join(respostas, ".porteiro-vivo.tmp")
+    with open(temporario, "w", encoding="utf-8") as f:
+        json.dump({{"renovada_em": datetime.datetime.now(datetime.timezone.utc).isoformat()}}, f)
+    os.replace(temporario, os.path.join(respostas, "porteiro-vivo.json"))
+
+
+def atender(pedidos, respostas):
+    """Atende só `ferramentas efetivas` (1.7.14, F4a-2: o lançador pergunta as ferramentas do projeto a cada abertura):
+    a resposta é o conteúdo de REGISTRO.efetivas, se o teste o gravou, ou nenhuma escolha. Outro pedido: código 2. Os
+    pedidos vão para REGISTRO.pedidos, nunca para o REGISTRO das chamadas do programa."""
+    for nome in sorted(os.listdir(pedidos)):
+        if nome.startswith(".") or not nome.endswith(".json"):
+            continue
+        caminho = os.path.join(pedidos, nome)
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                pedido = json.load(f)
+            os.unlink(caminho)
+        except (OSError, ValueError):
+            continue
+        argv = pedido.get("argv", [])
+        with open(REGISTRO + ".pedidos", "a", encoding="utf-8") as f:
+            f.write(json.dumps(argv) + "\\n")
+        codigo, saida = 2, ""
+        if argv[:2] == ["ferramentas", "efetivas"]:
+            controle = REGISTRO + ".efetivas"
+            codigo = 0
+            saida = open(controle, encoding="utf-8").read() if os.path.exists(controle) else json.dumps(
+                {{"projeto": argv[argv.index("--projeto") + 1], "versao_do_catalogo": "1.7.14", "efetivas": [],
+                  "invalidas": [], "espelho": {{"problema": None, "sem_evento": []}}}})
+        resposta = {{"versao": 1, "id": pedido["id"], "codigo": codigo, "stdout": saida, "stderr": "",
+                    "truncado": False, "duracao_s": 0.0}}
+        temporario = os.path.join(respostas, "." + pedido["id"] + ".tmp")
+        with open(temporario, "w", encoding="utf-8") as f:
+            json.dump(resposta, f)
+        os.replace(temporario, os.path.join(respostas, pedido["id"] + ".json"))
+
+
 def principal(args):
     with open(REGISTRO, "a", encoding="utf-8") as f:
         f.write(json.dumps({{"argv": args, "cwd": os.getcwd(), "env": sorted(os.environ),
@@ -76,6 +117,8 @@ def principal(args):
                 os.kill(pid, 0)
             except OSError:
                 return 0
+            vida(os.path.join(fila, "respostas"))
+            atender(os.path.join(fila, "pedidos"), os.path.join(fila, "respostas"))
             time.sleep(0.1)
     return 2
 

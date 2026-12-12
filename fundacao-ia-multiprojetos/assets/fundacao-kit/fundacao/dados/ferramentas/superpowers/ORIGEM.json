@@ -1,0 +1,101 @@
+{
+ "schema_version": "fundacao.origem_de_copia/1",
+ "id": "superpowers",
+ "repositorio": "obra/superpowers",
+ "etiqueta": "v7.0.2",
+ "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+ "licenca": "MIT",
+ "baixado_em": "2026-12-11",
+ "forma": "texto: só Markdown de skills/ e a licença, baixados pela API do GitHub no commit fixado; o SKILL.md de cada skill fica como SKILL.modelo.md (o pacote só pode ter um SKILL.md); nenhum arquivo foi editado",
+ "removidos": [
+  {
+   "caminho": "skills/brainstorming/visual-companion.md",
+   "arquivos": 1,
+   "motivo": "o companheiro visual sobe um servidor com scripts removidos; a skill funciona sem ele (recurso opcional)"
+  },
+  {
+   "caminho": "skills/diagnosing-superpowers/",
+   "arquivos": 0,
+   "motivo": "lê transcrições de sessão, grava no perfil do usuário e abre issue"
+  },
+  {
+   "caminho": "skills/executing-plans/",
+   "arquivos": 1,
+   "motivo": "depende dos mesmos scripts em shell removidos"
+  },
+  {
+   "caminho": "skills/subagent-driven-development/",
+   "arquivos": 11,
+   "motivo": "depende de scripts em shell removidos (task-start, task-done, review-package); parte dos arquivos tem U+FE0F, que a varredura da CI reprova"
+  },
+  {
+   "caminho": "skills/using-superpowers/",
+   "arquivos": 0,
+   "motivo": "skill de abertura injetada por gancho, que se declara obrigatória"
+  }
+ ],
+ "nao_baixados_por_pasta_de_topo": {
+  "(raiz)": 12,
+  ".agents": 1,
+  ".antigravity-plugin": 1,
+  ".claude-plugin": 2,
+  ".codex-plugin": 1,
+  ".cursor-plugin": 1,
+  ".devin-plugin": 1,
+  ".github": 6,
+  ".hermes-plugin": 2,
+  ".kimi-plugin": 1,
+  ".muse-plugin": 2,
+  ".opencode": 2,
+  ".pi": 1,
+  "assets": 3,
+  "docs": 31,
+  "hooks": 4,
+  "scripts": 5,
+  "skills": 43,
+  "tests": 79
+ },
+ "nao_baixados_motivo": "fora da lista positiva (só Markdown de skills/ e a licença): gancho, scripts, programas, manifestos de plugin, configuração de MCP, imagens e testes",
+ "citam_removidos": [
+  {
+   "em": "skills/brainstorming/SKILL.modelo.md",
+   "cita": "skills/brainstorming/visual-companion.md"
+  },
+  {
+   "em": "skills/writing-plans/SKILL.modelo.md",
+   "cita": "skills/executing-plans/SKILL.md"
+  },
+  {
+   "em": "skills/writing-plans/SKILL.modelo.md",
+   "cita": "skills/subagent-driven-development/SKILL.md"
+  }
+ ],
+ "arquivos_total": 25,
+ "arquivos": [
+  {"blob_sha1": "abf0390320aa14406af7a520b9b0739fdda9bf08", "bytes": 1070, "caminho": "LICENSE", "origem": "LICENSE", "sha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"},
+  {"blob_sha1": "9eb0edc7fedf26e1d3e2f3f223e5bcc5058aed6a", "bytes": 15190, "caminho": "skills/brainstorming/SKILL.modelo.md", "origem": "skills/brainstorming/SKILL.md", "sha256": "2c9ca71f94886f9ca9f4aef055f7cafb3e1a9bdf3aeebf8f4cb547c69405d207"},
+  {"blob_sha1": "136e9c1d516ee1852abc5e556e76ce1b085d3827", "bytes": 881, "caminho": "skills/brainstorming/builder-check-prompt.md", "origem": "skills/brainstorming/builder-check-prompt.md", "sha256": "36d51a4723d6f0a3ce5811a0ea3b3a8424f07533947e1355f5d8cb8cce40c55e"},
+  {"blob_sha1": "3fa091b348bbe0a18eaa0e17e9092c97f7005cbe", "bytes": 6078, "caminho": "skills/dispatching-parallel-agents/SKILL.modelo.md", "origem": "skills/dispatching-parallel-agents/SKILL.md", "sha256": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c"},
+  {"blob_sha1": "fa8aecaf8813f1b19d19996f7957d1b0121f2d9c", "bytes": 7781, "caminho": "skills/finishing-a-development-branch/SKILL.modelo.md", "origem": "skills/finishing-a-development-branch/SKILL.md", "sha256": "8db5a922b242dd4e1bf824cb91c13b3e8d8e8a86d6ceaf7f0774eb9cce909d65"},
+  {"blob_sha1": "950da7b74bf6dbed6b8726d12ddadd65a9f5fda7", "bytes": 6203, "caminho": "skills/receiving-code-review/SKILL.modelo.md", "origem": "skills/receiving-code-review/SKILL.md", "sha256": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438"},
+  {"blob_sha1": "68d338a58ecdd8b77bfbb519b781ef223dbbb842", "bytes": 2974, "caminho": "skills/requesting-code-review/SKILL.modelo.md", "origem": "skills/requesting-code-review/SKILL.md", "sha256": "2180e14a448e9410bec88e6646a2d1f0ce7fdd58de27388c1e052e929679d2bc"},
+  {"blob_sha1": "6d358b5d7d450c83cacbe450b7dbd4e673b694ad", "bytes": 6449, "caminho": "skills/requesting-code-review/code-reviewer.md", "origem": "skills/requesting-code-review/code-reviewer.md", "sha256": "82e370be6b3447523816286195571e4216ba56ba1ad6ad0e87862294c4c78dcb"},
+  {"blob_sha1": "62fc752aaef59a8bbed5d305f4cadc60f8ae07ed", "bytes": 9530, "caminho": "skills/systematic-debugging/SKILL.modelo.md", "origem": "skills/systematic-debugging/SKILL.md", "sha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"},
+  {"blob_sha1": "70994f777c586f7d4c43033aac34c7cf0da6688b", "bytes": 3516, "caminho": "skills/systematic-debugging/condition-based-waiting.md", "origem": "skills/systematic-debugging/condition-based-waiting.md", "sha256": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26"},
+  {"blob_sha1": "e2483354dc2b62478a2624e34ca18bc0efe887b2", "bytes": 3650, "caminho": "skills/systematic-debugging/defense-in-depth.md", "origem": "skills/systematic-debugging/defense-in-depth.md", "sha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7"},
+  {"blob_sha1": "0e72e8f9566b7ef85e814633d1feacad9d0c5868", "bytes": 5321, "caminho": "skills/systematic-debugging/root-cause-tracing.md", "origem": "skills/systematic-debugging/root-cause-tracing.md", "sha256": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8"},
+  {"blob_sha1": "46838cc9e893c06259e3bdad0fc2425b36242f15", "bytes": 9578, "caminho": "skills/test-driven-development/SKILL.modelo.md", "origem": "skills/test-driven-development/SKILL.md", "sha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"},
+  {"blob_sha1": "d3c4482fd30b4f9084bb61545fe73939a7502c28", "bytes": 8268, "caminho": "skills/test-driven-development/writing-good-tests.md", "origem": "skills/test-driven-development/writing-good-tests.md", "sha256": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1"},
+  {"blob_sha1": "1381dacb3516b94382dd6ec736ede21ee8ede2b3", "bytes": 6813, "caminho": "skills/using-git-worktrees/SKILL.modelo.md", "origem": "skills/using-git-worktrees/SKILL.md", "sha256": "8cfb86f121269e8f7f12361e6795c4f6738828340e28964c9229d365666c9edd"},
+  {"blob_sha1": "7d45333cc4a49c57a80df6c1fe2fa777a207afbc", "bytes": 3646, "caminho": "skills/verification-before-completion/SKILL.modelo.md", "origem": "skills/verification-before-completion/SKILL.md", "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"},
+  {"blob_sha1": "4cf0275d88d67aa4ef09f4bbca9970ed6ff74a00", "bytes": 10335, "caminho": "skills/writing-plans/SKILL.modelo.md", "origem": "skills/writing-plans/SKILL.md", "sha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"},
+  {"blob_sha1": "09d76b79dd4080fe4dcc9bfb3c54d05dbff8a563", "bytes": 16738, "caminho": "skills/writing-skills/SKILL.modelo.md", "origem": "skills/writing-skills/SKILL.md", "sha256": "8cb3ac68c6d8c4bb46886b998b09af7989643cab8bd0e46ee86dd62e64546bbe"},
+  {"blob_sha1": "47881fc85bd6c01b32b84d52ed9a0c73c8d6a089", "bytes": 5423, "caminho": "skills/writing-skills/references/CLAUDE_MD_TESTING.md", "origem": "skills/writing-skills/references/CLAUDE_MD_TESTING.md", "sha256": "0b379a3415e185d3c434b3ad283d8aa132f3022c2a4f210f168865b5986bcef0"},
+  {"blob_sha1": "15ea9eae223d9081b602618849791c07a7758f3d", "bytes": 46197, "caminho": "skills/writing-skills/references/anthropic-best-practices.md", "origem": "skills/writing-skills/references/anthropic-best-practices.md", "sha256": "217629b356c09c9bd11017c9788e8fc654ca1b32c92d4a51cd490e16dd65e59a"},
+  {"blob_sha1": "38e26fb39d6e7f21ad82f82d98800c1317ff741e", "bytes": 2577, "caminho": "skills/writing-skills/references/bulletproofing.md", "origem": "skills/writing-skills/references/bulletproofing.md", "sha256": "9397023e6bc85b556a57f3097371363bf03e28e755c57f403f470bcda90e0a23"},
+  {"blob_sha1": "fc3009d178f1de3f85de3b5625fa131c7f0bf616", "bytes": 7616, "caminho": "skills/writing-skills/references/discovery.md", "origem": "skills/writing-skills/references/discovery.md", "sha256": "c6bbc74af3be90f693f7cbc986af6fa94e8df75f65109b52e96032587f5b92af"},
+  {"blob_sha1": "63f9bfae675585652e7c0052392c170e2f00c0a1", "bytes": 1262, "caminho": "skills/writing-skills/references/flowcharts.md", "origem": "skills/writing-skills/references/flowcharts.md", "sha256": "8b1f542391f274f0d33f3457ac099a3d317d6877eaa3b8d3b1ebef151b55fda7"},
+  {"blob_sha1": "9756416a59600b70ecca4044e0919ee7d4a37b21", "bytes": 5901, "caminho": "skills/writing-skills/references/persuasion-principles.md", "origem": "skills/writing-skills/references/persuasion-principles.md", "sha256": "a51bc9bf75189ea73a27b3fb504a2fdfdb966fb1f7f1cdf03203230a216ccc03"},
+  {"blob_sha1": "e5bf682cb4099b220d3a2fa65d170f3b9e62af21", "bytes": 12557, "caminho": "skills/writing-skills/references/testing-skills-with-subagents.md", "origem": "skills/writing-skills/references/testing-skills-with-subagents.md", "sha256": "ed8a6862c085900135962390530d9dc7637ad6d650b4324ce3b051287a5c3f22"}
+ ]
+}

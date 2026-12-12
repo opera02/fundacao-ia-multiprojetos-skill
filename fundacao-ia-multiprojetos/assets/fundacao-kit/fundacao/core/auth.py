@@ -51,7 +51,8 @@ FORA_DA_TRAVA = frozenset({"admin", "audit", "approve", "curate"})
 COMANDOS_DA_TRAVA = {"status": None, "tarefa": {"criar", "ver", "concluir"},
                      "decisao": {"preparar", "verificar", "registrar", "comando", "conferir-ancora"},
                      "abertura": {"preparar", "verificar", "vigente"}, "conhecimento": {"listar", "buscar"},
-                     "memoria": {"propor", "consultar", "pendente"}}
+                     "memoria": {"propor", "consultar", "pendente"},
+                     "ferramentas": {"listar", "mostrar", "escolher", "largar", "efetivas"}}
 
 
 def trava() -> tuple[bool, str | None]:

@@ -1,0 +1,5 @@
+{
+  "name": "security-audit-skill",
+  "version": "0.0.0-b76cf16",
+  "description": "Cópia de texto do guia e dos prompts de auditoria de segurança em Markdown (sem scripts .cjs, sem bench)."
+}

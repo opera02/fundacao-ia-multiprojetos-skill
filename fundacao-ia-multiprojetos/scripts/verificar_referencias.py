@@ -14,6 +14,8 @@ No pacote instalável (sem `evals/`), citações a `evals/...` são listadas à 
 Comandos citados (`python <skill>/scripts/X.py ...`, `python -m fundacao ...`) são conferidos contra o
 argparse do script, lido pela árvore sintática sem executar nada: subcomando, ação e opção inexistentes ou
 abreviadas saem em "comandos_com_problema" (proposta 8 da análise do vibe-coding-toolkit, 21/10/2026).
+As cópias de texto de terceiros do catálogo (`assets/fundacao-kit/fundacao/dados/ferramentas/`, 1.7.14) ficam de fora: são
+dado guardado como veio do commit fixado, com hash, e as ligações delas para o que não veio não são da fundação.
 
 Uso: python verificar_referencias.py [--raiz DIR]   (ausências -> código 1)
 """
@@ -37,6 +39,9 @@ PLAIN_PATH = re.compile(r"(?<![\w/.-])((?:references|scripts|assets|evals)/[A-Za
 PREFIXED = re.compile(r"^(?:\.\./)*(?:references|scripts|assets|evals|capacidades|livro)/[A-Za-z0-9_./\-]+$")
 RELATIVE = re.compile(r"^(?:\.\./)+[A-Za-z0-9_./\-]+\.(?:md|py|json|csv)$")
 IGNORE_PREFIX = ("http://", "https://", "mailto:", "#")
+# Cópias de texto de terceiros do catálogo (1.7.14): o texto é dado, guardado como veio do commit fixado e protegido por
+# hash; as ligações dele para arquivos que a cópia não leva (ou que saíram nos filtros) não são da fundação.
+COPIAS_DE_TERCEIROS = ("assets", "fundacao-kit", "fundacao", "dados", "ferramentas")
 # `<skill>/…` aponta para esta skill: conferido qualquer que seja a primeira pasta (um erro em
 # `script/` no lugar de `scripts/` também precisa aparecer).
 SKILL_REF = re.compile(r"<skill>/([A-Za-z0-9_./\-]*[A-Za-z0-9_\-])")
@@ -265,7 +270,7 @@ def conferir_comandos(root: Path) -> dict:
     conferidos, com_problema, nao_conferidos = 0, [], set()
     for md in sorted(root.rglob("*.md")):
         rel_md = md.relative_to(root)
-        if rel_md.parts[0] in ("evals", "__pycache__"):
+        if rel_md.parts[0] in ("evals", "__pycache__") or rel_md.parts[:5] == COPIAS_DE_TERCEIROS:
             continue
         for m in COMANDO.finditer(md.read_text(encoding="utf-8")):
             chave = m.group("script") or "-m fundacao"
@@ -289,7 +294,7 @@ def check(root: Path) -> dict:
     has_evals = (root / "evals").is_dir()
     for md in sorted(root.rglob("*.md")):
         rel_md = md.relative_to(root)
-        if any(part in ("evals", "__pycache__") for part in rel_md.parts[:1]):
+        if any(part in ("evals", "__pycache__") for part in rel_md.parts[:1]) or rel_md.parts[:5] == COPIAS_DE_TERCEIROS:
             continue
         # `<skill>/` = pasta desta skill: some antes da busca, para que `<skill>/scripts/x.py` seja
         # conferido em qualquer lugar — trecho de código, comando com espaços ou bloco de código.

@@ -591,6 +591,19 @@ memória virtual na jaula; o sandbox próprio do Codex dentro da jaula (a sonda 
 se não abrir, `features.use_legacy_landlock` é a alternativa a medir), a rede dos comandos dele e os domínios que ele de
 fato pede. Até lá valem as opções mais seguras (sandbox do Codex ligado, `workspace-write` sem rede).
 
+### Catálogo de ferramentas da fundação (1.7.14)
+[Decisão do titular, 11/12/2026: ferramenta que está na fundação está liberada, sem assinatura; a confirmação, quando há, é a
+pergunta de permissão do próprio Claude Code. Referência completa: `../ferramentas-da-fundacao.md`.] O catálogo
+(`assets/fundacao-kit/fundacao/dados/catalogo-ferramentas.json`, lido e validado por `fundacao/core/catalogo.py`) lista as
+ferramentas já examinadas, cada uma com função, itens por regime (`metodo`, `texto`, `biblioteca`, `programa`, `servico`,
+`referencia`), pino de 40 caracteres, licença, avisos publicados, o que pede (rede, conta, custo, telemetria e como
+desligá-la) e condições de uso. O projeto escolhe com `python -m fundacao ferramentas listar|mostrar|escolher|largar|efetivas
+--projeto <projeto>`; a escolha é evento na trilha, com o SHA-256 do motivo, mais o espelho
+`projects/<projeto>/ferramentas-escolhidas.json`, na mesma transação, e vale a partir da próxima sessão do projeto, aberta
+pelo lançador do Ubuntu, quando o texto está instalado (no Windows fica só registrada; as três cópias de texto: `superpowers`, `security-audit-skill` e `cloudflare-skills`, em
+`fundacao/dados/ferramentas/`). A ficha de aberturas (§5, plugin candidato) continua para o que não é do catálogo. O R32
+ganha o catálogo como inventário de ferramentas, e o R54, o pino e o hash do pacote de cada cópia.
+
 ## 6. Quando usar o quê [3.0 R4.16]
 Instrução permanente → AGENTS.md/CLAUDE.md · procedimento repetível → skill · contexto
 isolado → subagente · dados externos com autorização → MCP · garantia determinística →

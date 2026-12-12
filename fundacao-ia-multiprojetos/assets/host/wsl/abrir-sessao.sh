@@ -281,9 +281,46 @@ case "$REGRAS_CODIGO" in
   enxuto) AMBIENTE+=(FUNDACAO_REGRAS_CODIGO=enxuto) ;;
   *) nao_abre "regras_codigo com valor inesperado." ;;
 esac
+# [1.7.14, etapa F4a-2; DESENHO-CATALOGO-1.7.14-v2, §5.] Ferramentas de TEXTO do catálogo que ESTE projeto escolheu, sem ficha:
+# a escolha vem do porteiro (a trilha da fundação, com a identidade sessao-<projeto>; nunca o espelho
+# ferramentas-escolhidas.json, que a sessão grava), e só vale a cópia que o preparo conferiu na área (SHA-256 do pacote do
+# catálogo e da árvore, conferido de novo aqui). Sem escolha nada muda; com qualquer falha a sessão abre sem elas e diz por
+# quê numa linha (o projeto não trava); sem ferramenta no hashes.json nada é pedido ao porteiro. A saída tem uma linha
+# `ferramenta<TAB>id<TAB>skills` por ferramenta e linhas `aviso: ...`; cada campo é conferido de novo antes de ir ao Claude.
+FERRAMENTAS_DO_CATALOGO=""
+SKILLS_DO_CATALOGO=""
+if saida=$("$PY" -I -B "$PREPARO" ferramentas-da-sessao --raiz "$RAIZ" --projeto "$PROJETO" --area "$AREA" \
+     --fila "$PROJ/.porteiro" 2>&1); then
+  while IFS= read -r linha; do
+    case "$linha" in
+      'aviso: '*) printf '%s\n' "$linha" >&2 ;;
+      ferramenta$'\t'*)
+        resto="${linha#ferramenta$'\t'}"
+        id_ferramenta="${resto%%$'\t'*}"
+        skills_ferramenta="${resto#*$'\t'}"
+        skill_forma='[A-Za-z0-9._-]+:[A-Za-z0-9._-]+'
+        if [[ "$id_ferramenta" =~ ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$ ]] \
+           && { [ -z "$skills_ferramenta" ] || [[ "$skills_ferramenta" =~ ^$skill_forma(,$skill_forma)*$ ]]; }; then
+          FERRAMENTAS_DO_CATALOGO+=" $id_ferramenta"
+          if [ -n "$skills_ferramenta" ]; then
+            SKILLS_DO_CATALOGO+="${SKILLS_DO_CATALOGO:+,}$skills_ferramenta"
+          fi
+        fi
+        ;;
+    esac
+  done < <(printf '%s\n' "$saida")
+else
+  printf 'aviso: a seleção das ferramentas do catálogo falhou (%s); a sessão abre sem elas.\n' "${saida##*$'\n'}" >&2
+fi
+if [ -n "$SKILLS_DO_CATALOGO" ]; then
+  AMBIENTE+=("FUNDACAO_SKILLS_FERRAMENTAS=$SKILLS_DO_CATALOGO")  # só as skills destas ferramentas (o guarda das skills)
+fi
 ARGS=(--settings "$AREA/settings.wsl.json" --setting-sources local --tools "$FERRAMENTAS")
 for nome in $PLUGINS; do
   ARGS+=(--plugin-dir "$AREA/plugins/$nome")
+done
+for nome in $FERRAMENTAS_DO_CATALOGO; do
+  ARGS+=(--plugin-dir "$AREA/ferramentas/$nome")
 done
 # --disallowedTools é variádica: um só argumento, em vírgulas, e outra opção logo depois, para o prompt não ser engolido.
 if [ -n "$MCP_OCULTAR" ]; then

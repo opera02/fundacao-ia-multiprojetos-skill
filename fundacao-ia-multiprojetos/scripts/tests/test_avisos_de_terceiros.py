@@ -30,6 +30,8 @@ ROTULOS = (re.compile(rf"\banálise d[oa] ({PROJETO})\b"),
 CAMPOS = ("Projeto", "Commit analisado", "Licença", "Nomes no texto", "Aproveitamento")
 TIPOS = ("ideia", "trecho")
 TEXTO_MIT = "Permission is hereby granted, free of charge, to any person obtaining a copy"
+COPYRIGHT = re.compile(r"(?m)^Copyright \(c\) \d{4}(?:-\d{4})? \S")  # 1.7.14: a Cloudflare escreve "2025-2026"
+APACHE = ("Apache License", "Version 2.0, January 2004", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION")
 NUMEROS = r"P?\d+(?:(?:,\s*|\s+e\s+)P?\d+)*"  # "4", "2 e 3", "P1, P2 e P4"
 COM_HIFEN = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+"   # projeto ainda sem entrada (sem hífen, "p125" seria página do livro)
 
@@ -61,7 +63,11 @@ def ler_entradas(texto: str) -> tuple[dict, list]:
             problemas.append(f"{nome}: commit analisado sem hash entre crases")
         if tipo not in TIPOS:
             problemas.append(f"{nome}: aproveitamento precisa ser {' ou '.join(TIPOS)}")
-        elif tipo == "trecho" and not (re.search(r"(?m)^Copyright \(c\) \d{4} \S", corpo) and TEXTO_MIT in corpo):
+        elif tipo == "trecho" and campos["Licença"].startswith("Apache-2.0"):
+            # 1.7.14: trecho sob Apache-2.0 aponta o texto integral que viaja com a cópia (conferido em outro teste)
+            if not campos.get("Texto da licença") or not campos.get("Aviso de copyright"):
+                problemas.append(f"{nome}: trecho Apache-2.0 exige o campo Texto da licença e o campo Aviso de copyright")
+        elif tipo == "trecho" and not (COPYRIGHT.search(corpo) and TEXTO_MIT in corpo):
             problemas.append(f"{nome}: trecho exige o aviso de copyright e o texto da licença no arquivo")
         entradas[nome] = {**campos, "nomes": nomes, "tipo": tipo, "corpo": corpo}
     return entradas, problemas
@@ -134,9 +140,9 @@ class TestAvisosDeTerceiros(unittest.TestCase):
 
     def test_entradas_completas(self):
         self.assertEqual(self.problemas, [])
-        self.assertEqual(sorted(self.entradas), ["elephant-goldfish-model", "everything-claude-code", "harness2",
-                                                 "learn-harness-engineering", "open" + "claw", "ponytail",
-                                                 "vibe-coding-toolkit"])
+        self.assertEqual(sorted(self.entradas), ["cloudflare-skills", "elephant-goldfish-model", "everything-claude-code",
+                                                 "harness2", "learn-harness-engineering", "open" + "claw", "ponytail",
+                                                 "security-audit-skill", "superpowers", "vibe-coding-toolkit"])
 
     def test_cada_origem_citada_tem_entrada_e_cada_entrada_e_citada(self):
         citadas = origens_citadas(textos_do_pacote_e_das_notas(), self.entradas)
@@ -168,6 +174,54 @@ class TestAvisosDeTerceiros(unittest.TestCase):
         bloco = ponytail.split("```text\n", 1)[1].split("\n```", 1)[0].strip()
         licenca = (SKILL / "assets" / "plugins" / "codigo-enxuto" / "LICENSE").read_text(encoding="utf-8")
         self.assertIn(bloco, licenca)
+
+    def test_copias_de_texto_da_1714_trazem_commit_pino_licenca_e_aviso(self):
+        # 1.7.14: as três cópias de texto do catálogo de ferramentas. O commit da entrada é o do catálogo (40 caracteres);
+        # o aviso viaja com a cópia (o LICENSE dela) e a entrada o repete (MIT) ou o indica (Apache-2.0).
+        import json
+        kit = SKILL / "assets" / "fundacao-kit" / "fundacao" / "dados"
+        catalogo = {t["id"]: t for t in json.loads((kit / "catalogo-ferramentas.json").read_text("utf-8"))["ferramentas"]}
+        esperado = {"superpowers": "MIT", "security-audit-skill": "MIT", "cloudflare-skills": "Apache-2.0"}
+        for nome, licenca in esperado.items():
+            with self.subTest(nome=nome):
+                e = self.entradas[nome]
+                self.assertEqual(e["tipo"], "trecho")
+                self.assertTrue(e["Licença"].startswith(licenca), e["Licença"])
+                self.assertIn(f"`{catalogo[nome]['origem']['commit']}`", e["Commit analisado"])
+                self.assertEqual(catalogo[nome]["origem"]["licenca"], licenca)
+                self.assertIn(f"assets/fundacao-kit/fundacao/dados/ferramentas/{nome}/", e["Trechos copiados, sem edição"])
+        self.assertIn("Copyright (c) 2025 Jesse Vincent", self.entradas["superpowers"]["corpo"])
+        self.assertIn("Copyright (c) 2025-2026 Cloudflare, Inc.", self.entradas["security-audit-skill"]["corpo"])
+        for nome in ("superpowers", "security-audit-skill"):  # o texto do aviso é o do LICENSE da cópia
+            bloco = self.entradas[nome]["corpo"].split("```text\n", 1)[1].split("\n```", 1)[0].strip()
+            licenca = (kit / "ferramentas" / nome / "LICENSE").read_text(encoding="utf-8")
+            self.assertEqual(bloco, licenca.strip())
+
+    def test_trecho_apache_aponta_o_texto_integral_que_viaja_com_a_copia(self):
+        e = self.entradas["cloudflare-skills"]
+        self.assertTrue(e["Licença"].startswith("Apache-2.0"))
+        arquivo = SKILL / e["Texto da licença"].split("`")[1]
+        self.assertTrue(arquivo.is_file(), arquivo)
+        self.assertTrue(arquivo.is_relative_to(SKILL / "assets" / "fundacao-kit" / "fundacao" / "dados" / "ferramentas"))
+        texto = arquivo.read_text(encoding="utf-8")
+        for trecho in APACHE:
+            self.assertIn(trecho, texto)
+        self.assertIn("Aviso de copyright", e)
+        self.assertIn("NOTICE", e["Aviso de copyright"])  # a ausência do arquivo NOTICE foi conferida e está dita
+
+    def test_trecho_apache_sem_texto_da_licenca_e_acusado_e_o_trecho_mit_continua_igual(self):
+        base = ("## exemplo-b\n\n- Projeto: github.com/fulano/exemplo-b\n- Commit analisado: `abcdef1`\n"
+                "- Licença: Apache-2.0\n- Nomes no texto: exemplo-b\n- Aproveitamento: trecho\n")
+        self.assertTrue(any("Apache-2.0 exige" in p for p in ler_entradas(base)[1]))
+        completo = base + "- Texto da licença: `a/LICENSE`\n- Aviso de copyright: sem NOTICE\n"
+        self.assertEqual(ler_entradas(completo)[1], [])
+        # o trecho MIT segue exigindo o texto no arquivo, agora também com o intervalo de anos da Cloudflare
+        mit = base.replace("Apache-2.0", "MIT")
+        self.assertTrue(any("trecho exige" in p for p in ler_entradas(mit)[1]))
+        com_anos = mit + "\n```text\nCopyright (c) 2025-2026 Fulano, Inc.\n\n" + TEXTO_MIT + "\n```\n"
+        self.assertEqual(ler_entradas(com_anos)[1], [])
+        sem_ano = mit + "\n```text\nCopyright (c) Fulano\n\n" + TEXTO_MIT + "\n```\n"
+        self.assertTrue(any("trecho exige" in p for p in ler_entradas(sem_ano)[1]))
 
     def test_harness2_e_everything_claude_code_so_como_ideia(self):
         harness, ecc = self.entradas["harness2"], self.entradas["everything-claude-code"]

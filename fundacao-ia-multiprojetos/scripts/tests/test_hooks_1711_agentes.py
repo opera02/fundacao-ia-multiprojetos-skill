@@ -380,6 +380,58 @@ class SkillSoDaFicha(_Base):
                                      FUNDACAO_AGENTES=AGENTES), "deny")
 
 
+class SkillDeFerramentaDoCatalogo(_Base):
+    """1.7.14, F4a-2: FUNDACAO_SKILLS_FERRAMENTAS (só o lançador a põe, para as ferramentas de texto do catálogo que
+    carregou) SOMA skills à lista da ficha; nunca substitui nem abre mais que isso."""
+
+    FERRAMENTA = "superpowers:brainstorming,superpowers:writing-plans"
+
+    def skill(self, nome, **variaveis) -> str:
+        return self.decide(ferramenta("Skill", skill=nome), **variaveis)
+
+    def test_soma_as_skills_da_ferramenta_a_lista_da_ficha(self):
+        variaveis = {"FUNDACAO_SKILLS": "a:b", "FUNDACAO_SKILLS_FERRAMENTAS": self.FERRAMENTA}
+        for nome in ("a:b", "superpowers:brainstorming", "superpowers:writing-plans"):
+            with self.subTest(skill=nome):
+                self.assertEqual(self.skill(nome, **variaveis), "sem_decisao")
+        for nome in ("superpowers:debugging", "superpowers", "brainstorming", "pdf", "outro:brainstorming",
+                     "superpowers:brainstorming ", "SUPERPOWERS:BRAINSTORMING", "superpowers:*"):
+            with self.subTest(skill=nome):
+                self.assertEqual(self.skill(nome, **variaveis), "deny")
+
+    def test_sem_a_variavel_da_ferramenta_a_skill_dela_segue_negada(self):
+        for variaveis in ({"FUNDACAO_SKILLS": "-"}, {"FUNDACAO_SKILLS": "a:b"},
+                          {"FUNDACAO_SKILLS": "-", "FUNDACAO_SKILLS_FERRAMENTAS": ""}):
+            with self.subTest(variaveis=variaveis):
+                self.assertEqual(self.skill("superpowers:brainstorming", **variaveis), "deny")
+
+    def test_com_a_ficha_sem_skill_so_as_da_ferramenta_passam(self):
+        variaveis = {"FUNDACAO_SKILLS": "-", "FUNDACAO_SKILLS_FERRAMENTAS": self.FERRAMENTA}
+        self.assertEqual(self.skill("superpowers:brainstorming", **variaveis), "sem_decisao")
+        self.assertEqual(self.skill("a:b", **variaveis), "deny")
+        self.assertEqual(self.skill("pdf", **variaveis), "deny")
+
+    def test_variavel_malformada_nao_soma_nada_e_nao_derruba_a_ficha(self):
+        for valor in ("lixo", "a:b:c", "superpowers:brainstorming,pdf", "a b:c", "superpowers:brainstorming;a:b",
+                      "a:b," + "x" * 9000, "superpowers:brainstorming\x00", 5, None):
+            with self.subTest(valor=valor):
+                self.assertEqual(self.m.skills_das_ferramentas(valor), frozenset())
+                variaveis = {"FUNDACAO_SKILLS": "a:b", "FUNDACAO_SKILLS_FERRAMENTAS": valor}
+                self.assertEqual(self.skill("superpowers:brainstorming", **variaveis), "deny")
+                self.assertEqual(self.skill("a:b", **variaveis), "sem_decisao")  # a ficha segue valendo
+
+    def test_o_tools_manda_e_sem_fundacao_skills_o_guarda_segue_como_antes(self):
+        # com o --tools sem Skill, nega mesmo na lista; sem FUNDACAO_SKILLS a variável da ferramenta não muda nada
+        self.assertEqual(self.skill("superpowers:brainstorming", FUNDACAO_SKILLS_FERRAMENTAS=self.FERRAMENTA,
+                                    FUNDACAO_FERRAMENTAS="Read,Bash", FUNDACAO_SKILLS="a:b"), "deny")
+        self.assertEqual(self.skill("qualquer:coisa", FUNDACAO_SKILLS_FERRAMENTAS=self.FERRAMENTA), "sem_decisao")
+
+    def test_subagente_de_arquivo_segue_sem_skill(self):
+        variaveis = {"FUNDACAO_SKILLS": "a:b", "FUNDACAO_SKILLS_FERRAMENTAS": self.FERRAMENTA,
+                     "FUNDACAO_AGENTES": AGENTES}
+        self.assertEqual(self.decide(evento("Skill", REDATOR, skill="superpowers:brainstorming"), **variaveis), "deny")
+
+
 class SemEntradaSaidaNemSegredo(_Base):
     def test_o_guarda_nao_abre_arquivo_nem_cria_processo(self):
         """Vigia de auditoria: abrir arquivo, listar pasta, criar socket ou processo encerra com o código 97."""
