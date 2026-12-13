@@ -250,9 +250,10 @@ ESQUEMA_FERRAMENTA = "fundacao.ferramenta_titular/1"
 REL_FERRAMENTA = "assets/host/fundacao_titular.py"
 REL_KIT_DA_FERRAMENTA = "assets/fundacao-kit/fundacao"
 VERSAO_DO_KIT = re.compile(r'^KIT_VERSION\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*$', re.M)
-CHAVES_DO_LANCADOR = ("RAIZ", "PROJETO", "USUARIO", "AREA", "SKILL", "CLAUDE_BIN", "CLAUDE_VERSAO", "CLAUDE_SHA256",
-                      "CLAUDE_ORIGEM_HASH", "FERRAMENTAS", "PLUGINS", "MCP_ESTRITO", "MCP_OCULTAR", "PREPARO_SHA256",
-                      "PORTEIRO_SHA256", "TEMP_PROJETO", "SONDA_INTEROP_CMD", "SONDA_INTEROP_BINFMT")
+CHAVES_DO_LANCADOR = ("RAIZ", "FUNDACAO_ID", "PROJETO", "USUARIO", "AREA", "SKILL", "CLAUDE_BIN", "CLAUDE_VERSAO",
+                      "CLAUDE_SHA256", "CLAUDE_ORIGEM_HASH", "FERRAMENTAS", "PLUGINS", "MCP_ESTRITO", "MCP_OCULTAR",
+                      "PREPARO_SHA256", "PORTEIRO_SHA256", "TEMP_PROJETO", "SONDA_INTEROP_CMD",
+                      "SONDA_INTEROP_BINFMT")
 # O executor das skills com scripts (1.7.11, lote S3; assets/host/wsl/executor_skill.py): o lançador dele,
 # /usr/local/bin/fundacao-skill-<p>, e os três arquivos da cópia root da skill que ele carrega e o lançador confere.
 EXECUTOR_REL = "assets/host/wsl/executor_skill.py"
@@ -272,6 +273,11 @@ class Conflito(EntradaInvalida):
 
 
 # ------------------------------------------------------------------ peças comuns
+def id_da_fundacao(raiz) -> str:
+    """SHA-256 da raiz canônica: identidade estável no host para nomes privados compartilhados da conta."""
+    return hashlib.sha256(os.path.realpath(os.fspath(raiz)).encode("utf-8")).hexdigest()
+
+
 def identificador(valor: str, rotulo: str) -> str:
     if not isinstance(valor, str) or not IDENTIFICADOR.fullmatch(valor) or ".." in valor:
         raise EntradaInvalida(f"{rotulo} inválido: {valor!r} (use letras minúsculas, dígitos, '.', '_' ou '-')")
@@ -3334,8 +3340,10 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
     versao = versao_da_skill(skill)
     skill_copia = area_raiz / "skill" / f"{versao}-{sha_skill[:12]}"
     claude_copia = area_raiz / "claude" / claude_versao / "claude"
+    fundacao_id = id_da_fundacao(raiz_wsl)
     arquivos = {"settings.wsl.json": texto_json(perfil).encode("utf-8"),
-                "porteiro.json": texto_json({"schema_version": ESQUEMA_PORTEIRO, "raiz": raiz_wsl, "projeto": projeto,
+                "porteiro.json": texto_json({"schema_version": ESQUEMA_PORTEIRO, "raiz": raiz_wsl,
+                                             "fundacao_id": fundacao_id, "projeto": projeto,
                                              "kit_sha256": kit_sha, "assinante": titular,
                                              "operacoes": {"fundacao": {}}}).encode("utf-8"),
                 "mcp.json": texto_json(mcp_json(mcp)).encode("utf-8"),
@@ -3352,7 +3360,8 @@ def planejar_instalacao(*, raiz, projeto: str, titular: str, claude, claude_vers
         arquivos["porteiro-jaula.json"] = texto_json(config_jaula).encode("utf-8")
     ferramentas = ",".join(ferramentas_do_projeto(aberturas, sem_agente))  # 1.7.11.1: --tools, perfil e hashes iguais
     preparo_rel, porteiro_rel = "assets/host/preparo_host.py", "assets/host/wsl/porteiro.py"
-    valores = {"RAIZ": raiz_wsl, "PROJETO": projeto, "USUARIO": usuario, "AREA": area.as_posix(),
+    valores = {"RAIZ": raiz_wsl, "FUNDACAO_ID": fundacao_id, "PROJETO": projeto, "USUARIO": usuario,
+               "AREA": area.as_posix(),
                "SKILL": skill_copia.as_posix(), "CLAUDE_BIN": claude_copia.as_posix(), "CLAUDE_VERSAO": claude_versao,
                "CLAUDE_SHA256": claude_sha256, "CLAUDE_ORIGEM_HASH": origem_hash, "FERRAMENTAS": ferramentas,
                "PLUGINS": " ".join(p["nome"] for p in plugins),
@@ -4101,7 +4110,7 @@ def lancador(valores: dict, modelo: str | None = None) -> str:
     for k in ("RAIZ", "AREA", "SKILL", "CLAUDE_BIN", "TEMP_PROJETO", "SONDA_INTEROP_CMD", "SONDA_INTEROP_BINFMT"):
         if not str(valores[k]).startswith("/"):
             raise EntradaInvalida(f"{k} precisa ser caminho absoluto do Linux: {valores[k]!r}")
-    for k in ("CLAUDE_SHA256", "PREPARO_SHA256", "PORTEIRO_SHA256"):
+    for k in ("FUNDACAO_ID", "CLAUDE_SHA256", "PREPARO_SHA256", "PORTEIRO_SHA256"):
         if not SHA256.fullmatch(str(valores[k])):
             raise EntradaInvalida(f"{k} não é um SHA-256 em hexadecimal minúsculo: {valores[k]!r}")
     projeto_valido(str(valores["PROJETO"]))
@@ -4798,7 +4807,7 @@ def limpar_marcadores(raiz, projeto: str, area) -> dict:
 
 # ------------------------------------------------------------------ pastas de trabalho de porteiro morto (lançador)
 # O porteiro.py (pacote PORTEIRO) cria a pasta de trabalho com tempfile.mkdtemp(prefix="trabalho-") em
-# ~/.fundacao/porteiro/<p>/ e só a apaga ao encerrar; morto por SIGKILL, ela fica, com a cópia privada do kit.
+# ~/.fundacao/porteiro/<fundacao-id>/<p>/ e só a apaga ao encerrar; morto por SIGKILL, ela fica, com a cópia privada.
 TRABALHO_DO_PORTEIRO = re.compile(r"trabalho-[a-z0-9_]{8}")
 
 
@@ -4812,17 +4821,10 @@ def _fila_do_argv(args: list) -> str | None:
     return None
 
 
-def _fila_do_projeto(fila: str | None, projeto: str | None) -> bool:
-    """A --fila de um porteiro termina em `projects/<p>/.porteiro`: é um porteiro deste projeto, de qualquer raiz."""
-    return bool(fila and projeto) and fila.split("/")[-3:] == ["projects", projeto, ".porteiro"]
-
-
-def _uso_da_pasta_do_porteiro(pasta: str, fila: str, proc: str = "/proc",
-                              projeto: str | None = None) -> list[str] | None:
+def _uso_da_pasta_do_porteiro(pasta: str, fila: str, proc: str = "/proc") -> list[str] | None:
     """Por que a pasta do porteiro do projeto não pode ser limpa agora, lido em /proc só nos processos deste usuário:
-    o porteiro do projeto de pé (um argumento termina em porteiro.py e a --fila é a do projeto nesta raiz ou, de outra
-    raiz, termina em `/projects/<p>/.porteiro`: a pasta ~/.fundacao/porteiro/<p>/ é do nome do projeto, não da raiz;
-    folha da integração, I6) e quem cita a pasta num argumento ou roda com a pasta atual dentro dela (o kit órfão de um
+    o porteiro do projeto desta fundação de pé (um argumento termina em porteiro.py e a --fila é a fila exata) e quem
+    cita a pasta num argumento ou roda com a pasta atual dentro dela (o kit órfão de um
     porteiro morto: a cópia e o pycache_prefix ficam ali). None: /proc ilegível (na dúvida, nada sai). A prova pela
     trava do porteiro (porteiro.trava) é de limpar_trabalho_do_porteiro."""
     try:
@@ -4842,10 +4844,8 @@ def _uso_da_pasta_do_porteiro(pasta: str, fila: str, proc: str = "/proc",
         except OSError:
             continue  # o processo saiu durante a leitura
         fila_dele = _fila_do_argv(args)
-        if any(posixpath.basename(a) == "porteiro.py" for a in args) and (
-                fila_dele == fila or _fila_do_projeto(fila_dele, projeto)):
-            motivos.append(f"o porteiro deste projeto está de pé (pid {pid}"
-                           + (")" if fila_dele == fila else f", fila de outra raiz: {fila_dele})"))
+        if any(posixpath.basename(a) == "porteiro.py" for a in args) and fila_dele == fila:
+            motivos.append(f"o porteiro deste projeto e desta fundação está de pé (pid {pid})")
         elif any(a + "/" in prefixos or any(p in a for p in prefixos) for a in args):
             motivos.append(f"o processo {pid} usa a pasta do porteiro (o kit de um porteiro encerrado?)")
         else:
@@ -4881,8 +4881,8 @@ def _apagar_por_descritor(fd_pai: int, nome: str, profundidade: int = 0) -> None
 def _trava_do_porteiro(fd_pasta: int) -> tuple[int | None, str | None]:
     """A prova pela trava do porteiro (folha da integração, I6): o porteiro.py toma flock exclusivo em
     `porteiro.trava` (_tomar_unico) enquanto está de pé. Aberta pelo descritor da pasta do projeto, O_RDONLY|O_NOFOLLOW e
-    sem criar; `flock(LOCK_EX|LOCK_NB)` bloqueado = um porteiro deste projeto está de pé, de qualquer raiz (mesmo
-    fora do /proc visível). Tomada, a trava fica com quem limpa até o fim (um porteiro que suba no meio sai com
+    sem criar; `flock(LOCK_EX|LOCK_NB)` bloqueado = um porteiro deste projeto e desta fundação está de pé, mesmo fora
+    do /proc visível. Tomada, a trava fica com quem limpa até o fim (um porteiro que suba no meio sai com
     "já há um porteiro deste projeto de pé", sem tocar a fila, e nenhuma pasta dele é apagada). Devolve (descritor ou
     None, motivo para manter tudo ou None); sem o arquivo, (None, None): nenhum porteiro subiu nesta casa."""
     import fcntl
@@ -4907,18 +4907,19 @@ def _trava_do_porteiro(fd_pasta: int) -> tuple[int | None, str | None]:
 
 def limpar_trabalho_do_porteiro(casa, raiz, projeto: str, *, proc: str = "/proc") -> dict:
     """As pastas de trabalho (`trabalho-*`) que um porteiro morto sem encerrar (SIGKILL) deixou em
-    `<casa>/.fundacao/porteiro/<p>/` (orientação do coordenador na reconferência do lote 2). O lançador chama com a
-    trava de sessão do projeto na mão (o porteiro que ele inicia herda o descritor dela), antes de iniciar o porteiro e
-    ao sair; nada sai enquanto o porteiro deste projeto estiver de pé, provado pela trava dele (`porteiro.trava`,
-    _trava_do_porteiro) ou visto, entre os processos deste usuário, em /proc (`_uso_da_pasta_do_porteiro`, também com a
-    fila de outra raiz: folha da integração, I6), enquanto alguém usar a pasta, nem sem /proc legível. Cada nível, da
+    `<casa>/.fundacao/porteiro/<fundacao-id>/<p>/` (orientação do coordenador na reconferência do lote 2). O lançador
+    chama com a trava de sessão do projeto na mão (o porteiro que ele inicia herda o descritor dela), antes de iniciar
+    o porteiro e ao sair; nada sai enquanto o porteiro deste projeto estiver de pé, provado pela trava dele (`porteiro.trava`,
+    _trava_do_porteiro) ou visto, entre os processos deste usuário, em /proc (`_uso_da_pasta_do_porteiro`), enquanto
+    alguém usar a pasta, nem sem /proc legível. Cada nível, da
     casa à pasta de trabalho, abre pelo descritor com O_NOFOLLOW e precisa ser deste usuário: ligação nunca é seguida
     (no lugar da pasta de trabalho, fica onde está). Só no Linux. Devolve {"pasta", "apagadas", "mantidas", "motivo"}."""
     projeto_valido(projeto)
     casa = os.fspath(casa) if isinstance(casa, (str, os.PathLike)) else ""
     if not casa or not os.path.isabs(casa):
         raise EntradaInvalida("--casa precisa ser um caminho absoluto (o HOME do usuário do lançador)")
-    pasta = posixpath.join(posixpath.normpath(Path(casa).as_posix()), ".fundacao", "porteiro", projeto)
+    fundacao_id = id_da_fundacao(raiz)
+    pasta = posixpath.join(posixpath.normpath(Path(casa).as_posix()), ".fundacao", "porteiro", fundacao_id, projeto)
     saida = {"pasta": pasta, "apagadas": [], "mantidas": [], "motivo": None}
     if os.name != "posix" or not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
         return {**saida, "motivo": "só no Linux (o porteiro roda no Ubuntu)"}
@@ -4928,7 +4929,7 @@ def limpar_trabalho_do_porteiro(casa, raiz, projeto: str, *, proc: str = "/proc"
     try:
         try:
             fds.append(os.open(casa, abrir))
-            for parte in (".fundacao", "porteiro", projeto):
+            for parte in (".fundacao", "porteiro", fundacao_id, projeto):
                 fds.append(os.open(parte, abrir | os.O_NOFOLLOW, dir_fd=fds[-1]))
                 if os.fstat(fds[-1]).st_uid != os.getuid():
                     return {**saida, "motivo": f"{parte} não é deste usuário: nada apagado"}
@@ -4947,7 +4948,7 @@ def limpar_trabalho_do_porteiro(casa, raiz, projeto: str, *, proc: str = "/proc"
             fds.append(trava)  # fica tomada até o fim (fechada no finally)
         if motivo:
             return {**saida, "mantidas": nomes, "motivo": motivo}
-        uso = _uso_da_pasta_do_porteiro(pasta, posixpath.normpath(fila), proc, projeto)
+        uso = _uso_da_pasta_do_porteiro(pasta, posixpath.normpath(fila), proc)
         if uso is None or uso:
             motivo = ("/proc ilegível: não dá para saber se o porteiro está de pé" if uso is None
                       else "; ".join(uso[:3]))

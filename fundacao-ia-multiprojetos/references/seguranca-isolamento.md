@@ -1123,8 +1123,9 @@ com ela). Sem o canário aprovado, a ficha
   projeto vazar, a pasta do Windows do titular por `/mnt/c`, com o risco de persistência no próximo logon (§8.1).
 - O comando de assinar a ficha, que na sessão do Ubuntu chega ao titular pela saída do kit, repassada pela sessão: ele
   confere a forma fixa; não há lançador fixo da cerimônia (§8.3).
-- A fila do porteiro, as respostas, o marcador do banco e a cópia privada do kit (`~/.fundacao/porteiro/<p>/`, pasta
-  0700): quem roda como o mesmo usuário do Linux, fora do sandbox, os alcança.
+- A fila do porteiro, as respostas, o marcador do banco e a cópia privada do kit
+  (`~/.fundacao/porteiro/<fundacao-id>/<p>/`, pasta 0700): quem roda como o mesmo usuário do Linux, fora do sandbox,
+  os alcança.
 - A trava de projeto do kit: quem roda o kit fora do porteiro escolhe as variáveis.
 - Os hooks, que são guarda-corpos. Os de `<raiz>/.claude/hooks` são conferidos pelo SHA-256 quando o lançador abre,
   mas as sessões do Windows podem gravá-los durante uma sessão do Ubuntu. Até o canário passar, uma sessão do Ubuntu

@@ -78,10 +78,20 @@ class PorteiroCase(unittest.TestCase):
 
 class TestConfiguracao(PorteiroCase):
     def test_configuracao_valida_e_o_hash_do_arquivo(self):
-        arq = self.gravar(self.config())
+        arq = self.gravar(self.config(fundacao_id=self.mod.id_da_fundacao(self.raiz)))
         cfg, sha = self.mod.carregar_config(arq)
         self.assertEqual(cfg["projeto"], "proj-a")
+        self.assertEqual(cfg["fundacao_id"], self.mod.id_da_fundacao(self.raiz))
         self.assertEqual(sha, hashlib.sha256(arq.read_bytes()).hexdigest())
+
+    def test_configuracao_anterior_recebe_id_sem_perder_compatibilidade(self):
+        cfg = self.mod.validar_config(self.config())
+        self.assertEqual(cfg["fundacao_id"], self.mod.id_da_fundacao(self.raiz))
+
+    def test_fundacao_id_de_outra_raiz_e_recusado(self):
+        with self.assertRaises(self.mod.Recusa) as ctx:
+            self.mod.validar_config(self.config(fundacao_id="0" * 64))
+        self.assertIn("fundacao_id", str(ctx.exception))
 
     def test_cada_desvio_do_esquema_e_recusado(self):
         sem_assinante = self.config()

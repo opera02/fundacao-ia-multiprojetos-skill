@@ -750,7 +750,7 @@ class Lancador(unittest.TestCase):
     """O lançador da sessão do projeto sai do modelo com os hashes fixados e aspas seguras para o bash."""
 
     def valores(self, **extra) -> dict:
-        return {"RAIZ": "/mnt/e/Raiz de Ensaio ç", "PROJETO": "caso-real", "USUARIO": "titular",
+        return {"RAIZ": "/mnt/e/Raiz de Ensaio ç", "FUNDACAO_ID": H4, "PROJETO": "caso-real", "USUARIO": "titular",
                 "AREA": "/etc/fundacao-ia/projetos/caso-real", "SKILL": "/etc/fundacao-ia/skill/1.7.10-abc",
                 "CLAUDE_BIN": "/etc/fundacao-ia/claude/2.1.302/claude", "CLAUDE_VERSAO": "2.1.302", "CLAUDE_SHA256": H1,
                 "CLAUDE_ORIGEM_HASH": "manifesto assinado", "FERRAMENTAS": "Bash,Read", "PLUGINS": "",
@@ -765,7 +765,7 @@ class Lancador(unittest.TestCase):
     def test_sem_marcadores_e_com_os_valores_fixados(self):
         texto = carregar().lancador(self.valores())
         self.assertNotIn("{{", texto)
-        for valor in (H1, H2, H3, "2.1.302", "caso-real", "'/mnt/e/Raiz de Ensaio ç'"):
+        for valor in (H1, H2, H3, H4, "2.1.302", "caso-real", "'/mnt/e/Raiz de Ensaio ç'"):
             self.assertIn(valor, texto)
         self.assertTrue(texto.startswith("#!/usr/bin/env bash\n"))
         self.assertNotIn("\r", texto)
@@ -776,7 +776,8 @@ class Lancador(unittest.TestCase):
 
     def test_valores_invalidos_sao_recusados(self):
         m = carregar()
-        for chave, ruim in (("CLAUDE_SHA256", "abc"), ("PREPARO_SHA256", "Z" * 64), ("PROJETO", "../x"),
+        for chave, ruim in (("FUNDACAO_ID", "abc"), ("CLAUDE_SHA256", "abc"),
+                            ("PREPARO_SHA256", "Z" * 64), ("PROJETO", "../x"),
                             ("RAIZ", "relativo/x"), ("CLAUDE_BIN", "claude"), ("USUARIO", "Titular Silva"),
                             ("PORTEIRO_SHA256", "abc")):
             with self.subTest(chave=chave), self.assertRaises(ValueError):

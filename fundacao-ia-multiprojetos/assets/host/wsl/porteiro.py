@@ -38,13 +38,13 @@ Cada pedido (contratos, §4):
   A árvore tem teto (TETO_KIT_ITENS, TETO_KIT_BYTES), conferido por fluxo antes de cada byte ir para a cópia. Prazo
   (PRAZO_KIT_S) e teto de saída, para a árvore de processos. `registry/` fica fora do hash (emenda E5; ver
   sha256_do_kit).
-- um porteiro por projeto: flock em ~/.fundacao/porteiro/<p>/porteiro.trava antes de tocar a fila; com ele na mão, as
-  pastas de trabalho de um porteiro morto saem (revisão do lote 2), salvo a que um processo ainda usa (o kit órfão
-  dele, pela pasta atual ou por um argumento, lidos em /proc; com /proc ilegível, nenhuma sai), como no limpar-porteiro
-  do HOST (reconferência 3 do lote 2); a que ficou vira aviso W_PORTEIRO_TRABALHO_MANTIDO.
+- um porteiro por projeto e fundação: flock em ~/.fundacao/porteiro/<fundacao-id>/<p>/porteiro.trava antes de tocar a
+  fila; com ele na mão, as pastas de trabalho de um porteiro morto saem (revisão do lote 2), salvo a que um processo
+  ainda usa (o kit órfão dele, pela pasta atual ou por um argumento, lidos em /proc; com /proc ilegível, nenhuma sai),
+  como no limpar-porteiro do HOST (reconferência 3 do lote 2); a que ficou vira aviso W_PORTEIRO_TRABALHO_MANTIDO.
 - trava do banco: marcador state/banco.trava (lado ubuntu) do início ao fim, renovado; flock entre os porteiros. Quem
   espera a vez de outro porteiro segue renovando o sinal de vida (o cliente não desiste de um pedido que vai rodar).
-- registro sem conteúdo: ~/.fundacao/porteiro/<p>/registro.jsonl (id, op, código, duração, quando).
+- registro sem conteúdo: ~/.fundacao/porteiro/<fundacao-id>/<p>/registro.jsonl (id, op, código, duração, quando).
 - pedido hostil não derruba o porteiro: texto fora do UTF-8 é recusado, e o erro inesperado vira resposta (código 2).
 
 Honestidade (§0 dos contratos): com a raiz em /mnt/e, onde o sandbox do Claude Code não confinou os comandos nas
@@ -77,7 +77,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA = "fundacao.porteiro/1"
-CAMPOS_CONFIG = ("schema_version", "raiz", "projeto", "kit_sha256", "assinante", "operacoes")
+CAMPOS_CONFIG_ANTERIOR = ("schema_version", "raiz", "projeto", "kit_sha256", "assinante", "operacoes")
+CAMPOS_CONFIG = ("schema_version", "raiz", "fundacao_id", "projeto", "kit_sha256", "assinante", "operacoes")
 CAMPOS_PEDIDO = ("versao", "id", "op", "argv", "criado_em")
 OPERACOES_1711 = ("git-enviar", "executar", "rodar")
 VERSAO_MINIMA = (1, 7, 10)
@@ -207,6 +208,11 @@ def _ligacao(st: os.stat_result) -> bool:
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0) & _SUBSTITUTA_DE_NOME)
 
 
+def id_da_fundacao(raiz: str) -> str:
+    """Identidade estável no host para a raiz canônica, usada nos nomes privados compartilhados da conta."""
+    return hashlib.sha256(os.path.realpath(raiz).encode("utf-8")).hexdigest()
+
+
 def _sem_repetidas(pares):
     vistos = {}
     for chave, valor in pares:
@@ -255,14 +261,22 @@ def _ler_arquivo(caminho, teto: int, *, dir_fd=None) -> bytes:
 
 # ------------------------------------------------------------------ configuração e árvore do kit
 def validar_config(cfg) -> dict:
-    """porteiro.json no esquema fundacao.porteiro/1, sem campo a mais (additionalProperties: false)."""
-    if not isinstance(cfg, dict) or set(cfg) != set(CAMPOS_CONFIG):
+    """porteiro.json no esquema fundacao.porteiro/1, sem campo a mais (additionalProperties: false).
+
+    A forma anterior, sem fundacao_id, continua aceita e recebe a identidade derivada da raiz para que uma atualização
+    não quebre uma configuração ainda não regenerada; o preparo novo persiste o campo e o porteiro confere seu valor.
+    """
+    if not isinstance(cfg, dict) or set(cfg) not in (set(CAMPOS_CONFIG), set(CAMPOS_CONFIG_ANTERIOR)):
         raise Recusa(f"porteiro.json fora do esquema {SCHEMA}: os campos são {', '.join(CAMPOS_CONFIG)}")
     if cfg["schema_version"] != SCHEMA:
         raise Recusa(f"porteiro.json com schema_version desconhecido (esperado {SCHEMA})")
     raiz = cfg["raiz"]
     if not isinstance(raiz, str) or not os.path.isabs(raiz) or any(c in raiz for c in "\0\r\n"):
         raise Recusa("porteiro.json: raiz precisa ser um caminho absoluto")
+    esperado = id_da_fundacao(raiz)
+    fundacao_id = cfg.get("fundacao_id", esperado)
+    if not isinstance(fundacao_id, str) or not SHA_RE.fullmatch(fundacao_id) or fundacao_id != esperado:
+        raise Recusa("porteiro.json: fundacao_id precisa ser o SHA-256 da raiz canônica")
     projeto = cfg["projeto"]
     if (not isinstance(projeto, str) or not PROJETO_RE.fullmatch(projeto) or "--" in projeto
             or projeto in RESERVADOS):
@@ -281,7 +295,7 @@ def validar_config(cfg) -> dict:
         raise Recusa(f"porteiro.json: as operações {', '.join(adiadas)} ficam para a 1.7.11")
     if set(operacoes) != {"fundacao"} or operacoes["fundacao"] != {}:
         raise Recusa('porteiro.json: nesta versão, operacoes é exatamente {"fundacao": {}}')
-    return cfg
+    return {**cfg, "fundacao_id": fundacao_id}
 
 
 def carregar_config(caminho) -> tuple[dict, str]:
@@ -789,7 +803,7 @@ class TravaDoBanco:
     def __init__(self, raiz: str, pasta_local: Path):
         self.estado = os.path.join(raiz, "state")
         self.marcador = os.path.join(self.estado, MARCADOR)
-        chave = hashlib.sha256(os.path.realpath(raiz).encode("utf-8")).hexdigest()[:16]
+        chave = id_da_fundacao(raiz)[:16]
         self.donos = os.path.join(str(pasta_local), f"banco-{chave}.donos")
         self.vez = os.path.join(str(pasta_local), f"banco-{chave}.vez")
         self.fd_donos = None
@@ -1087,9 +1101,9 @@ def _pasta_privada(caminho: Path) -> None:
 
 
 def _tomar_unico(caminho: Path) -> int:
-    """flock exclusivo, sem esperar, em ~/.fundacao/porteiro/<p>/porteiro.trava: um porteiro por projeto nesta casa. O
-    segundo sai com Recusa antes de tocar a fila, e não apaga as respostas nem o sinal de vida do primeiro (revisão do
-    lote 2, sonda S6; o lançador do HOST já recusa a segunda sessão do projeto: isto é defesa em profundidade)."""
+    """flock exclusivo, sem esperar, na pasta da fundação e projeto: um porteiro por par nesta casa. O segundo sai com
+    Recusa antes de tocar a fila, e não apaga as respostas nem o sinal de vida do primeiro (revisão do lote 2, sonda
+    S6; o lançador do HOST já recusa a segunda sessão do mesmo par: isto é defesa em profundidade)."""
     import fcntl
     fd = os.open(caminho, os.O_RDWR | os.O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
     try:
@@ -1183,7 +1197,7 @@ class Porteiro:
         self.pid_lancador = pid_lancador
         self.fila = Fila(fila)
         self.local = Path.home() / ".fundacao" / "porteiro"
-        self.privada = self.local / self.cfg["projeto"]
+        self.privada = self.local / self.cfg["fundacao_id"] / self.cfg["projeto"]
         self.trava = TravaDoBanco(self.cfg["raiz"], self.local)
         self.parar = threading.Event()
         self.aperto = None

@@ -148,6 +148,7 @@ class FilaCase(unittest.TestCase):
         self.fila = self.proj / ".porteiro"
         self.casa = self.base / "casa"
         self.casa.mkdir()
+        self.privada = (self.casa / ".fundacao" / "porteiro" / self.mod.id_da_fundacao(self.raiz) / "proj-a")
         self.config = self.gravar_config()
         self.proc = None
 
@@ -208,7 +209,7 @@ class FilaCase(unittest.TestCase):
         return [json.loads(l) for l in arq.read_text(encoding="utf-8").splitlines()] if arq.exists() else []
 
     def registro(self) -> list[dict]:
-        arq = self.casa / ".fundacao" / "porteiro" / "proj-a" / "registro.jsonl"
+        arq = self.privada / "registro.jsonl"
         return [json.loads(l) for l in arq.read_text(encoding="utf-8").splitlines()] if arq.exists() else []
 
     def mensagem(self, resposta: dict) -> str:
@@ -241,13 +242,13 @@ class TestPedidoValido(FilaCase):
                          | ({"WSL_DISTRO_NAME"} if "WSL_DISTRO_NAME" in ex["env"] else set()))
         self.assertEqual((ex["env"][IDENTIDADE], ex["env"]["FUNDACAO_PROJETO_TRAVADO"]), ("sessao-proj-a", "proj-a"))
         self.assertEqual((ex["isolado"], ex["sem_site"], ex["sem_bytecode"], ex["utf8"]), (1, 1, 1, 1))
-        privada = str(self.casa / ".fundacao" / "porteiro" / "proj-a")
+        privada = str(self.privada)
         self.assertTrue(ex["pycache_prefix"].startswith(privada) and ex["cwd"].startswith(privada), ex["cwd"])
         self.assertFalse(any(str(self.raiz) in p for p in ex["path"]), "nada da raiz no caminho de importação")
         [linha] = self.registro()
         self.assertEqual(set(linha), {"id", "op", "codigo", "duracao_s", "em"})
         self.assertEqual((linha["op"], linha["codigo"]), ("fundacao", 0))
-        self.assertNotIn("fictício", (self.casa / ".fundacao" / "porteiro" / "proj-a" / "registro.jsonl").read_text(
+        self.assertNotIn("fictício", (self.privada / "registro.jsonl").read_text(
             encoding="utf-8"), "o registro não leva conteúdo")
         self.assertEqual(self.parar(), 0)
         self.assertFalse((self.raiz / "state" / trava_banco.MARCADOR).exists(), "a trava sai com o porteiro")
@@ -600,7 +601,7 @@ class TestCopiaPrivadaDoKit(FilaCase):
         self.iniciar()
         self.assertEqual(self.pedir(["status"])["codigo"], 0)
         ex = self.execucoes()[-1]
-        privada = str(self.casa / ".fundacao" / "porteiro" / "proj-a")
+        privada = str(self.privada)
         self.assertTrue(ex["arquivo"].startswith(privada), ex["arquivo"])
         self.assertFalse(ex["arquivo"].startswith(str(self.raiz)))
         self.assertFalse(os.path.exists(ex["arquivo"]), "a cópia sai no fim do pedido")
@@ -768,8 +769,21 @@ class TestUmPorteiroPorProjeto(FilaCase):
         self.assertTrue(vida.exists(), "o sinal de vida do primeiro ficou")
         self.assertEqual(self.pedir(["status"])["codigo"], 0, "o primeiro segue atendendo")
 
+    def test_projeto_homonimo_de_outra_fundacao_tem_trava_separada(self):
+        primeiro = self.porteiro_aqui()
+        outra_raiz = self.base / "outra-raiz"
+        outra_cfg = json.loads(self.config.read_text(encoding="utf-8"))
+        outra_cfg.update(raiz=str(outra_raiz), fundacao_id=self.mod.id_da_fundacao(outra_raiz))
+        outro_config = self.base / "etc" / "porteiro-outra-raiz.json"
+        outro_config.write_text(json.dumps(outra_cfg), encoding="utf-8")
+        outra_fila = outra_raiz / "projects" / "proj-a" / ".porteiro"
+        with mock.patch.dict(os.environ, {"HOME": str(self.casa)}):
+            segundo = self.mod.Porteiro(str(outro_config), str(outra_fila), os.getpid())
+        self.assertNotEqual(primeiro.privada, segundo.privada)
+        self.assertNotEqual(primeiro.privada / "porteiro.trava", segundo.privada / "porteiro.trava")
+
     def test_pastas_de_trabalho_de_um_porteiro_morto_saem(self):
-        privada = self.casa / ".fundacao" / "porteiro" / "proj-a"
+        privada = self.privada
         velha = privada / "trabalho-velho" / "kit-x" / "fundacao"
         velha.mkdir(parents=True)
         (velha / "__init__.py").write_text('KIT_VERSION = "1.7.10"\n', encoding="utf-8")
@@ -793,7 +807,7 @@ class TestUmPorteiroPorProjeto(FilaCase):
         """Reconferência 3 do lote 2: na partida, a pasta trabalho-* que um processo filho ainda usa — com a pasta atual
         dentro dela ou citando-a num argumento — fica, com o aviso W_PORTEIRO_TRABALHO_MANTIDO, como no limpar-porteiro
         do HOST; a que ninguém usa sai; e as que ficaram saem na partida seguinte, sem quem as usa."""
-        privada = self.casa / ".fundacao" / "porteiro" / "proj-a"
+        privada = self.privada
         com_cwd, citada, livre = (privada / n for n in ("trabalho-orfao001", "trabalho-citada01", "trabalho-livre001"))
         for pasta in (com_cwd, citada, livre):
             (pasta / "kit-x" / "fundacao").mkdir(parents=True)

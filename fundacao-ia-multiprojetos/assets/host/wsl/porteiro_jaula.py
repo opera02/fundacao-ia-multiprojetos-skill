@@ -34,6 +34,7 @@ Só biblioteca padrão.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -86,6 +87,11 @@ TETO_PROMPT_BYTES = 32 * 1024
 
 class Recusa(Exception):
     """O porteiro da jaula recusa: o pedido sai com código 2 e o motivo na resposta."""
+
+
+def id_da_fundacao(raiz: str) -> str:
+    """A mesma identidade da raiz canônica usada pelo lançador e pelo porteiro da fundação."""
+    return hashlib.sha256(os.path.realpath(raiz).encode("utf-8")).hexdigest()
 
 
 # --- JSON estrito, datas e configuração ---------------------------------------------------------------------------
@@ -362,7 +368,9 @@ class PorteiroJaula:
         self.executar = executar or executar_sudo
         self.pid_lancador = pid_lancador
         self.parar = threading.Event()
-        self.privada = Path(casa or Path.home()) / ".fundacao" / "porteiro" / cfg["projeto"]
+        self.casa = Path(casa or Path.home())
+        self.privada = (self.casa / ".fundacao" / "porteiro" / id_da_fundacao(cfg["raiz"])
+                        / cfg["projeto"])
         self.registro = self.privada / "jaula-registro.jsonl"
         self.fila = None
         if fila is not None:
@@ -438,9 +446,8 @@ class PorteiroJaula:
     # ---- ciclo
     def abrir(self) -> None:
         import fcntl
-        casa = Path(self.privada).parents[2]
-        atual = casa
-        for parte in Path(self.privada).relative_to(casa).parts:
+        atual = self.casa
+        for parte in Path(self.privada).relative_to(self.casa).parts:
             atual = atual / parte
             try:
                 atual.mkdir(mode=0o700)

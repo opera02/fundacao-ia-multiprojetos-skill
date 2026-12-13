@@ -12,8 +12,8 @@
 # projeto) e os caches (no projeto) são por projeto; o ambiente é montado do zero (env -i, lista fixa). Inicia o
 # porteiro, fora do sandbox, com o WSL_DISTRO_NAME na forma que ele aceita (emenda E1 dos contratos: só para compor o
 # comando do titular), e o encerra na saída. As pastas de trabalho que um porteiro morto por SIGKILL deixou
-# (~/.fundacao/porteiro/<projeto>/trabalho-*) saem antes de iniciar o porteiro e na saída, só sem porteiro deste projeto
-# de pé e sem seguir ligação (o ajudante confere em /proc).
+# (~/.fundacao/porteiro/<fundacao-id>/<projeto>/trabalho-*) saem antes de iniciar o porteiro e na saída, só sem
+# porteiro deste projeto e desta fundação de pé e sem seguir ligação (o ajudante confere em /proc).
 # Honestidade (§0): com a raiz em /mnt/<x>, nas sondas de 31/10/2026 o sandbox não confinou os comandos; o isolamento
 # entre projetos é lógico até o canário passar. Nenhuma abertura vale sem a ficha assinada e sem o canário aprovado: o
 # preparo só aplica a ficha com o relatório do canário fixado no hashes.json, e a conferência abaixo o reconfere.
@@ -21,6 +21,7 @@ set -euo pipefail
 umask 077
 
 RAIZ='{{RAIZ}}'
+FUNDACAO_ID='{{FUNDACAO_ID}}'
 PROJETO='{{PROJETO}}'
 USUARIO='{{USUARIO}}'
 AREA='{{AREA}}'
@@ -142,9 +143,10 @@ pasta_da_casa() {
   done
 }
 
-# Uma sessão por projeto: a trava fica na casa do usuário e cai sozinha quando este lançador termina.
+# Uma sessão por projeto e fundação: a identidade da raiz separa projetos homônimos de outras fundações na mesma casa;
+# a trava cai sozinha quando este lançador termina.
 DADOS="$HOME/.local/share/fundacao-ia"
-TRAVAS="$DADOS/travas"
+TRAVAS="$DADOS/travas/$FUNDACAO_ID"
 pasta_da_casa "$TRAVAS"
 if [ -L "$TRAVAS/$PROJETO.trava" ]; then
   nao_abre "a trava de sessão ($TRAVAS) passa por ligação."
@@ -193,14 +195,14 @@ for pasta in "$PROJ/.cache" "$PROJ/.porteiro" "$PROJ/.porteiro/pedidos" "$PROJ/.
 done
 
 # Porteiro (fora do sandbox): conferido, iniciado pela linha de comando do contrato e encerrado na saída.
-REGISTRO_PORTEIRO="$HOME/.fundacao/porteiro/$PROJETO"
+REGISTRO_PORTEIRO="$HOME/.fundacao/porteiro/$FUNDACAO_ID/$PROJETO"
 pasta_da_casa "$REGISTRO_PORTEIRO"
 if [ -L "$REGISTRO_PORTEIRO/saida.log" ]; then
   nao_abre "$REGISTRO_PORTEIRO/saida.log é ligação."
 fi
 # Pastas de trabalho (trabalho-*, com a cópia privada do kit) que um porteiro morto por SIGKILL deixou: com a trava de
-# sessão deste lançador na mão, o ajudante só as apaga sem porteiro deste projeto de pé e sem ninguém usando a pasta
-# (confere em /proc), sem seguir ligação. Falha na limpeza não impede a sessão.
+# sessão deste lançador na mão, o ajudante só as apaga sem porteiro deste projeto e desta fundação de pé e sem ninguém
+# usando a pasta (confere em /proc), sem seguir ligação. Falha na limpeza não impede a sessão.
 if limpeza=$("$PY" -I -B "$PREPARO" limpar-porteiro --raiz "$RAIZ" --projeto "$PROJETO" --casa "$HOME" --texto 2>&1); then
   if [ -n "$limpeza" ]; then
     printf '%s\n' "$limpeza"
