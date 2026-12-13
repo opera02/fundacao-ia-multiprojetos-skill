@@ -8,7 +8,7 @@ num grupo de processos (POSIX): ao estourar o prazo e também quando o filho ter
 inclusive órfãos que herdaram as saídas. Entrada e saídas correm em threads próprias: se o filho não ler a
 entrada (que pode passar do buffer do pipe), a gravação bloqueia, mas o prazo continua valendo. Limites: o
 filho entra no Job Object logo depois de iniciado (intervalo medido de 0,15–0,25 ms; um descendente criado
-nele ficaria de fora); se o sistema recusar o Job Object, vale o `taskkill /T`, que não alcança órfãos, e a
+    nele ficaria de fora); se o sistema recusar o Job Object, vale o `taskkill.exe /T` de System32, que não alcança órfãos, e a
 pasta temporária de trabalho de um órfão vivo fica para trás; no POSIX, o grupo de processos não alcança
 descendente que crie sessão própria (`setsid`), e esse ramo não foi executado aqui.
 Teto de saída [auditoria Codex Security da 1.7.6, #9]: o prazo não limita a memória — um filho escreve
@@ -26,6 +26,7 @@ import subprocess
 import threading
 import time
 
+from . import executaveis
 from .contracts import LimiteExcedido
 
 TETO_STDOUT = 32 * 1024 * 1024  # bytes de stdout guardados quando quem chama não informa (rotas por CLI)
@@ -56,8 +57,8 @@ if os.name == "nt":  # estruturas do Job Object (ver _criar_trabalho)
 
 def _criar_trabalho(proc: subprocess.Popen):
     """Windows: põe o filho num Job Object com KILL_ON_JOB_CLOSE. Todo descendente nasce no mesmo
-    trabalho — inclusive o que fica órfão quando o filho termina, que o `taskkill /T` não alcança —,
-    e encerrar o trabalho encerra todos. Devolve None se o sistema recusar (cai no `taskkill`)."""
+    trabalho — inclusive o que fica órfão quando o filho termina, que o `taskkill.exe /T` de System32 não alcança —,
+    e encerrar o trabalho encerra todos. Devolve None se o sistema recusar (cai no `taskkill.exe` de System32)."""
     if os.name != "nt":
         return None
     try:
@@ -84,12 +85,17 @@ def _criar_trabalho(proc: subprocess.Popen):
 
 def _encerrar_descendentes(proc: subprocess.Popen, trabalho) -> None:
     """Encerra o filho e TODOS os descendentes: pelo Job Object (Windows) ou pelo grupo de processos
-    (POSIX, `start_new_session`). Sem Job Object no Windows, o `taskkill /T` alcança só a árvore viva."""
+    (POSIX, `start_new_session`). Sem Job Object no Windows, o `taskkill.exe /T` de System32 alcança só a árvore viva."""
     if trabalho is not None:
         k32, job = trabalho
         k32.TerminateJobObject(job, 1)
     elif os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=30)
+        try:
+            taskkill = executaveis.exigir_do_sistema_windows("taskkill.exe")
+            subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=30,
+                           env=executaveis.ambiente_seguro())
+        except OSError:
+            pass  # sem o binário do sistema, mata só o filho abaixo; nunca procura um taskkill no PATH
     else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
@@ -119,6 +125,9 @@ def executar(args: list[str], entrada: bytes, prazo: int, cwd: str, env: dict, *
     órfãos que herdaram as saídas) também são encerrados, e a resposta volta sem esperá-los.
     `tetos`: bytes de stdout e de stderr guardados; passou de um deles, a árvore é encerrada na
     hora e a chamada levanta `LimiteExcedido`."""
+    if not args or not executaveis.caminho_fora_da_pasta(str(args[0]), cwd):
+        raise FileNotFoundError("o executor só inicia programa por caminho absoluto fora da pasta de trabalho")
+    env = executaveis.ambiente_seguro(env, pasta_atual=cwd)
     teto = dict(zip(("out", "err"), tetos or (TETO_STDOUT, TETO_STDERR)))
     extra = {} if os.name == "nt" else {"start_new_session": True}
     limite = time.monotonic() + prazo

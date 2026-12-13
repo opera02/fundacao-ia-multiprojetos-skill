@@ -78,6 +78,7 @@ class TestAdaptadoresIsolados(FoundationTestCase):
         self.assertIn(OBJETIVO, texto)
         self.assertIn("Dado de várias\nlinhas.", texto)
         self.assertFalse(any("Resuma o guia" in a for a in c["args"]))
+        self.assertTrue(cli.executaveis.caminho_absoluto(c["args"][0]), c["args"][0])
         env = c["env"]
         for k in ("FUNDACAO_PRINCIPAL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SEGREDO_QUALQUER"):
             self.assertNotIn(k, env)
@@ -92,7 +93,7 @@ class TestAdaptadoresIsolados(FoundationTestCase):
         cap = Captura(saida)
         prov = cli.ClaudeCLIProvider(max_budget_usd=0.5)
         with mock.patch.dict(os.environ, AMBIENTE_SUJO), \
-                mock.patch.object(cli.shutil, "which", return_value="claude-fic"), \
+                mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-fic"), \
                 mock.patch.object(cli, "_processo", cap):
             res = prov.call(req())
         c = cap.chamadas[0]
@@ -107,6 +108,15 @@ class TestAdaptadoresIsolados(FoundationTestCase):
         self.conferir_entrada_e_ambiente(c, "CLAUDE_CONFIG_DIR")
         self.assertEqual((res.state, res.usage["custo_usd"]), ("succeeded", 0.01))
 
+    def test_cli_plantada_na_pasta_atual_nao_e_iniciada(self):
+        cap = Captura("")
+        plantado = str(Path.cwd() / "claude.exe")
+        with mock.patch.object(cli.shutil, "which", return_value=plantado), \
+                mock.patch.object(cli, "_processo", cap):
+            res = cli.ClaudeCLIProvider().call(req())
+        self.assertEqual((res.state, res.dispatched), ("failed", False))
+        self.assertEqual(cap.chamadas, [])
+
     def test_codex_roda_em_pasta_vazia_sem_configuracao_do_usuario(self):
         jsonl = "\n".join(json.dumps(e) for e in (
             {"type": "thread.started", "thread_id": "t1"},
@@ -114,7 +124,7 @@ class TestAdaptadoresIsolados(FoundationTestCase):
             {"type": "turn.completed", "usage": {"input_tokens": 3, "output_tokens": 1}}))
         cap = Captura(jsonl)
         with mock.patch.dict(os.environ, AMBIENTE_SUJO), \
-                mock.patch.object(cli.shutil, "which", return_value="codex-fic"), \
+                mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/codex-fic"), \
                 mock.patch.object(cli, "_processo", cap):
             res = cli.CodexCLIProvider(isolamento_leitura=ISOLAMENTO_FIC).call(req())
         c = cap.chamadas[0]
@@ -142,13 +152,13 @@ class TestAdaptadoresIsolados(FoundationTestCase):
     def test_falha_ao_iniciar_e_prompt_grande_ficam_no_contrato(self):
         def explode(*a, **kw):
             raise FileNotFoundError(206, "A linha de comando é muito longa")
-        with mock.patch.object(cli.shutil, "which", return_value="claude-fic"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-fic"), \
                 mock.patch.object(cli, "_processo", explode):
             res = cli.ClaudeCLIProvider().call(req())
         self.assertEqual((res.state, res.dispatched), ("failed", False))
         self.assertIn("FileNotFoundError", res.diagnostic)
         cap = Captura("")
-        with mock.patch.object(cli.shutil, "which", return_value="claude-fic"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-fic"), \
                 mock.patch.object(cli, "_processo", cap):
             grande = cli.ClaudeCLIProvider().call(req("x" * (cli.LIMITE_ENTRADA + 1)))
         self.assertEqual((grande.state, grande.dispatched, cap.chamadas), ("failed", False, []))

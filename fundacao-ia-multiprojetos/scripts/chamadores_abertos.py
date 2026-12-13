@@ -56,6 +56,17 @@ LINGUAGEM = {".py": "py", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js",
 COMPILADAS = {lang: [re.compile(p) for p in ps] for lang, ps in DEFINICOES.items()}
 
 
+def _carregar(nome: str):
+    """Um apoio ao lado deste script, sem depender de o kit estar instalado."""
+    spec = importlib.util.spec_from_file_location(f"_chamadores_{nome}", AQUI / f"{nome}.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+EXECUTAVEIS = _carregar("executaveis")
+
+
 class Recusado(ValueError):
     """Uso incorreto ou repositório fora da regra: nada foi executado."""
 
@@ -91,8 +102,12 @@ def removidas(diff: str) -> dict[str, list[str]]:
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
+    env = EXECUTAVEIS.ambiente_seguro(env)
+    exe = EXECUTAVEIS.localizar("git", path=env["PATH"])
+    if exe is None:
+        raise Recusado("git não encontrado fora da pasta de trabalho")
     try:
-        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-C", str(repo), *args],
+        r = subprocess.run([exe, "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-C", str(repo), *args],
                            capture_output=True, stdin=subprocess.DEVNULL, env=env, timeout=PRAZO_GIT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Recusado(f"git não rodou ({exc.__class__.__name__})") from None

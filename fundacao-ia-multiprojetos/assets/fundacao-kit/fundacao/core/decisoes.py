@@ -11,8 +11,7 @@ canônica; entrega dentro de `outputs/` com o mesmo SHA-256; assinatura no names
 âncora cujo dono é o `assinante` da decisão; e `ssh-keygen -Y verify` do sistema, por caminho fixo (um `ssh-keygen`
 posto antes no PATH não decide nada).
 
-Limites (registre sempre): protege as decisões, não isola os projetos; quem roda esta conferência é o executor,
-então a prova independente é o titular repetir `ssh-keygen -Y verify` no próprio terminal.
+Limite: protege decisões, não isola projetos; o titular deve repetir `ssh-keygen -Y verify` no próprio terminal.
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import stat
 import struct
 import subprocess
@@ -31,7 +29,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import decisoes_disco as disco, events
+from . import decisoes_disco as disco, events, executaveis
 from .auth import Policy, Principal, resource_project
 from .canon import sha256_bytes
 from .contracts import AccessDenied, NotFound, PathEscape, ValidationError
@@ -186,7 +184,7 @@ def ssh_keygen_do_sistema() -> str | None:
 
 
 def ssh_keygen() -> str:
-    exe = ssh_keygen_do_sistema() or shutil.which("ssh-keygen")
+    exe = ssh_keygen_do_sistema() or executaveis.localizar("ssh-keygen")
     if not exe:
         raise FileNotFoundError("ssh-keygen não encontrado (OpenSSH do sistema)")
     return exe
@@ -312,11 +310,11 @@ def _direitos_windows(caminho: Path, direitos) -> dict:
 
 def _dono_windows(caminho: Path) -> str | None:
     # O caminho vai por variável de ambiente, nunca montado dentro do comando (avaliação E11, F-01).
-    ambiente = {**os.environ, "FUNDACAO_SONDA_CAMINHO": str(caminho)}
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", "(Get-Acl -LiteralPath $env:FUNDACAO_SONDA_CAMINHO).Owner"],
+    ambiente = executaveis.ambiente_seguro({**os.environ, "FUNDACAO_SONDA_CAMINHO": str(caminho)})
+    powershell = executaveis.exigir_do_sistema_windows("WindowsPowerShell", "v1.0", "powershell.exe")
+    r = subprocess.run([powershell, "-NoProfile", "-Command", "(Get-Acl -LiteralPath $env:FUNDACAO_SONDA_CAMINHO).Owner"],
                        capture_output=True, text=True, errors="replace", timeout=60, env=ambiente)
     return r.stdout.strip() or None
-
 
 # Direitos pedidos a cada ponto do caminho da âncora (`_direitos_windows`): quem os tem consegue alterá-la, apagá-la ou
 # pôr outra no mesmo caminho — renomeando uma pasta (DELETE nela ou DELETE_CHILD na de cima) ou mudando permissões.
@@ -381,7 +379,9 @@ def conferir_ancora(ancora) -> dict:
     if os.name == "nt":
         out["dono"] = _dono_windows(ancora)
         out["direitos_no_arquivo"], out["direitos_na_pasta"] = out["cadeia"][0]["direitos"], out["cadeia"][1]["direitos"]
-        r = subprocess.run(["icacls", str(ancora.parent)], capture_output=True, text=True, errors="replace", timeout=30)
+        r = subprocess.run([executaveis.exigir_do_sistema_windows("icacls.exe"), str(ancora.parent)],
+                           capture_output=True, text=True, errors="replace", timeout=30,
+                           env=executaveis.ambiente_seguro())
         out["icacls_pasta"] = [linha.strip() for linha in r.stdout.splitlines() if linha.strip()][:8]
     else:
         out["aviso"] = ("dono e direitos de segurança (da âncora e das pastas acima) só são conferidos no Windows; "

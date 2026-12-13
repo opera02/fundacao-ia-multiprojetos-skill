@@ -36,7 +36,8 @@ do titular: "cada projeto tem seu próprio Git").
 Git sempre com ambiente saneado: GIT_CONFIG_NOSYSTEM=1, GIT_CONFIG_GLOBAL num arquivo vazio, HOME temporário,
 `-c core.hooksPath=<pasta vazia>`, `-c core.fsmonitor=false` e `-c protocol.allow=never`, com o protocolo de arquivo
 liberado só nos comandos que leem o pacote; o git do sistema por caminho fixo (/usr/bin/git; no Windows, o do Git for
-Windows em Program Files da unidade do sistema), e só sem ele o do PATH (marcado no resultado). `safe.directory` vai
+Windows em Program Files da unidade do sistema), e só sem ele um caminho absoluto do PATH saneado, fora da pasta atual
+(marcado no resultado). `safe.directory` vai
 só por `-c`, nunca para a configuração global. Limite: no Windows o Git procura os ganchos em
 `<unidade>:\\dev\\null\\<gancho>`; só quem grava na raiz da unidade (a sessão do Windows, sem sandbox) criaria essa
 pasta: a barreira é a do Ubuntu. Saída em JSON; recusa: {"erro": ...} no stderr e código 2.
@@ -88,6 +89,7 @@ def _carregar(nome: str):
     return modulo
 
 
+EXECUTAVEIS = _carregar("executaveis")  # busca de programas sem a pasta atual e só por caminho absoluto
 GRAVACAO = _carregar("gravacao_segura")  # pastas e destino sem ligação, como nos outros scripts que gravam
 INSTRUCOES = _carregar("instrucoes_aninhadas")  # o que um host carregaria sozinho do repositório montado
 CODIGO = _carregar("codigo_do_plano")  # a citação única do comando pronto para o terminal
@@ -150,7 +152,7 @@ def git_do_sistema() -> tuple[str, bool]:
     for candidato in candidatos:
         if os.path.isfile(candidato):
             return candidato, True
-    achado = shutil.which("git")
+    achado = EXECUTAVEIS.localizar("git")
     if not achado:
         raise Recusa("git não encontrado (nem no lugar fixo do sistema, nem no PATH): instale o git")
     return achado, False
@@ -167,16 +169,17 @@ class Git:
         self.casa.mkdir()
         self.vazia.mkdir()
         (self.base / "gitconfig-vazio").write_bytes(b"")
-        sistema = ([os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32"),
-                    os.environ.get("SYSTEMROOT", r"C:\Windows")] if os.name == "nt" else ["/usr/bin", "/bin"])
+        diretorio_sistema = EXECUTAVEIS.diretorio_do_sistema_windows() if os.name == "nt" else None
+        sistema = ([diretorio_sistema, os.path.dirname(diretorio_sistema)] if diretorio_sistema
+                   else ([] if os.name == "nt" else ["/usr/bin", "/bin"]))
         self.env = {"PATH": os.pathsep.join([os.path.dirname(self.exe), *sistema]), "HOME": str(self.casa),
                     "XDG_CONFIG_HOME": str(self.casa / ".config"), "GIT_CONFIG_NOSYSTEM": "1",
                     "GIT_CONFIG_GLOBAL": str(self.base / "gitconfig-vazio"), "GIT_TERMINAL_PROMPT": "0",
                     "GIT_CEILING_DIRECTORIES": str(self.base), "TMPDIR": str(self.base), "TEMP": str(self.base),
                     "TMP": str(self.base), "LC_ALL": "C", "LANG": "C"}
         if os.name == "nt":
-            self.env.update({k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC") if k in os.environ})
             self.env["USERPROFILE"] = str(self.casa)
+        self.env = EXECUTAVEIS.ambiente_seguro(self.env)
 
     def __enter__(self) -> "Git":
         return self

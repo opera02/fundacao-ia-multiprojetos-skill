@@ -15,8 +15,8 @@ valores de variáveis de ambiente):
   variáveis de ambiente  PATH, só as pastas absolutas (e PATHEXT, no Windows), para localizar os
                          programas: a pasta atual não entra (`localizar`); no Windows, onde o
                          shutil.which olha antes a pasta atual salvo com NoDefaultCurrentDirectoryInExePath,
-                         o script define essa variável no próprio processo (e ela passa aos
-                         programas que ele roda com --version); os valores de CODESPACES,
+                         o apoio de executáveis define essa variável ao ser importado, saneia o PATH e passa ambos
+                         aos programas que ele roda com --version; os valores de CODESPACES,
                          REMOTE_CONTAINERS, SHELL (grava só o nome do programa) e PYTHONUTF8; só a
                          presença de COMSPEC e PSModulePath; no Windows, PROCESSOR_ARCHITEW6432
                          e PROCESSOR_ARCHITECTURE (a arquitetura);
@@ -48,6 +48,21 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+
+AQUI = Path(__file__).resolve().parent
+
+
+def _carregar(nome: str):
+    """Um apoio ao lado deste script, sem depender de o kit estar instalado."""
+    spec = importlib.util.spec_from_file_location(f"_inspecionar_{nome}", AQUI / f"{nome}.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+EXECUTAVEIS = _carregar("executaveis")
+
+
 SAFE_VERSION = {  # comandos de efeito conhecido (consulta de versão)
     "git": ["--version"], "node": ["--version"], "npm": ["--version"], "uv": ["--version"],
     "claude": ["--version"], "codex": ["--version"], "docker": ["--version"],
@@ -57,8 +72,10 @@ OPTIONAL_MODULES = ["torch", "transformers", "jsonschema", "yaml", "mcp", "langg
 
 
 def run(cmd: list[str], timeout: int = 15) -> dict:
+    if not cmd or not EXECUTAVEIS.caminho_fora_da_pasta(str(cmd[0])):
+        return {"executado": False, "erro": "executável sem caminho absoluto protegido"}
     try:
-        p = subprocess.run(cmd, capture_output=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout, env=EXECUTAVEIS.ambiente_seguro())
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"executado": False, "erro": type(exc).__name__}
     raw = p.stdout or p.stderr
@@ -111,13 +128,11 @@ def localizar(nome: str) -> str | None:
     """Caminho absoluto do programa, procurado só nas pastas absolutas do PATH (revisão do AJUSTES-179, 1.7.10).
 
     A pasta atual não entra: no Windows, o shutil.which do Python 3.12 olha antes a pasta atual, salvo com
-    NoDefaultCurrentDirectoryInExePath definida (o terminal comum não a define; o `main` a define no próprio processo);
+    NoDefaultCurrentDirectoryInExePath definida (o terminal comum não a define; `executaveis` a define ao importar);
     nos dois sistemas, entrada vazia ou relativa do PATH é a pasta atual. Sem isso, um git.bat ou um `git` posto na
     pasta atual (código importado é dado, não programa) seria dado como o git e rodaria com --version. O caminho
     relativo que ainda sobrar (sem a variável no Windows) é descartado: o programa fica como ausente."""
-    pastas = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep) if p and os.path.isabs(p))
-    caminho = shutil.which(nome, path=pastas) if pastas else None
-    return caminho if caminho and os.path.isabs(caminho) else None
+    return EXECUTAVEIS.localizar(nome)
 
 
 def access_kind() -> str:
@@ -193,8 +208,6 @@ def main() -> int:
         print(json.dumps(recusa, ensure_ascii=False))
         return 1
     pasta = args.pasta.resolve()
-    if sys.platform == "win32":  # o shutil.which não olha a pasta atual (`localizar`)
-        os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
     tools = {}
     for name in sorted(set(SAFE_VERSION) | set(LIST_ONLY)):
         path = localizar(name)

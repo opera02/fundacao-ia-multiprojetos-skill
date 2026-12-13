@@ -23,7 +23,8 @@ from fundacao.core.routing import DEFAULT_POLICY, Router, spending_report
 
 def falha_do_claude(stderr: str):
     falho = Captura("", returncode=1, stderr=stderr)
-    with mock.patch.object(cli.shutil, "which", return_value="claude-fic"), mock.patch.object(cli, "_processo", falho):
+    with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-fic"), \
+            mock.patch.object(cli, "_processo", falho):
         return cli.ClaudeCLIProvider().call(req())
 
 
@@ -45,7 +46,7 @@ class TestClassificacaoDaFalha(unittest.TestCase):
 
     def test_codex_sem_login_tambem_conta(self):
         falho = Captura("", returncode=1, stderr="Error: Not logged in. Run `codex login` first.")
-        with mock.patch.object(cli.shutil, "which", return_value="codex-fic"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/codex-fic"), \
                 mock.patch.object(cli, "_processo", falho):
             res = cli.CodexCLIProvider(isolamento_leitura=ISOLAMENTO_FIC).call(req())
         self.assertEqual((res.state, res.dispatched), ("auth_missing", True))
@@ -58,7 +59,7 @@ class TestTetoComFalhaDaCli(FoundationTestCase):
         p["routes"]["simulado"]["enabled"] = False
         p["task_routes"]["default"] = ["api_creditos"]
         falho = Captura("", returncode=1, stderr="rate limit exceeded (request req_9f401a)")
-        with mock.patch.object(cli.shutil, "which", return_value="claude-fic"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-fic"), \
                 mock.patch.object(cli, "_processo", falho):
             router = Router(self.con, self.jur, p, {"api_creditos": cli.ClaudeCLIProvider(route="api_creditos")})
             self.assertEqual(router.call("default", req())["state"], "blocked")
