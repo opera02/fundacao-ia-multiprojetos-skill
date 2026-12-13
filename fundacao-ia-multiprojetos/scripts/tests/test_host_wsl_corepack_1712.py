@@ -66,9 +66,9 @@ class PreparoNoBash(unittest.TestCase):
         binario.chmod(0o755)
         self.falsos = self.base / "bin-falso"
         self.falsos.mkdir()
-        self.conf = self.base / "wsl.conf"
-        self.conf.write_text("[boot]" + chr(10) + "systemd=true" + chr(10) + BLOCO, encoding="utf-8", newline=chr(10))
         (self.base / "tmp").mkdir()
+        self.conf = self.base / "tmp" / "wsl.conf"
+        self.conf.write_text("[boot]" + chr(10) + "systemd=true" + chr(10) + BLOCO, encoding="utf-8", newline=chr(10))
 
     def tearDown(self):
         shutil.rmtree(self.base, ignore_errors=True)

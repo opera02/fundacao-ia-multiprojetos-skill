@@ -71,6 +71,7 @@ do 0, nada é gravado):
   identidade --titular T [--projeto P] [--atual F] [--estrito] [--sem-projeto] [--saida F]
   conferir-identidade --arquivo F --titular T --projeto P
   wsl-conf --arquivo F [--saida F]                                          (JSON com "mudou" e "texto")
+  wsl-conf-seguro [--raiz-ensaio R --arquivo F] [--instalar]                (uso interno do preparar-wsl.sh)
 Pastas de dados não viram instrução (análise do vibe-coding-toolkit, 21/10/2026): os perfis trazem `claudeMdExcludes`
 para `**/projects/*/data/**`, e skill aninhada sai em `permissions.deny` como `Skill(<nome>)` e agente aninhado como
 `Agent(<nome>)` (1.7.11, lote A3; negação cumulativa:
@@ -2677,6 +2678,147 @@ def ajustar_wsl_conf(texto: str) -> tuple[str, bool]:
     return novo, novo != original
 
 
+def _abrir_destino_wsl_conf(arquivo, raiz_ensaio) -> tuple[int, str, str]:
+    """Abre a pasta do wsl.conf sem seguir ligações e devolve (fd, nome, caminho mostrado).
+
+    Sem raiz de ensaio, não há entrada de caminho: o único destino é o literal /etc/wsl.conf. No ensaio, o destino
+    precisa ser absoluto, canônico e ficar dentro da raiz temporária desta conta; root nunca aceita esse modo.
+    """
+    if os.name != "posix" or not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise EntradaInvalida("a gravação segura do wsl.conf exige o Linux (descritores com O_NOFOLLOW)")
+    if raiz_ensaio is None:
+        if arquivo is not None:
+            raise EntradaInvalida("no modo real o destino não é configurável: ele é sempre /etc/wsl.conf")
+        dfd = _abrir_pasta_sem_seguir("/etc")
+        return dfd, "wsl.conf", "/etc/wsl.conf"
+    if arquivo is None:
+        raise EntradaInvalida("no ensaio, --raiz-ensaio e --arquivo vão juntos")
+    if _e_root():
+        raise EntradaInvalida("o destino de ensaio do wsl.conf nunca é aberto como root")
+    raiz, alvo = os.fspath(raiz_ensaio), os.fspath(arquivo)
+    if (not os.path.isabs(raiz) or os.path.abspath(raiz) != raiz or not os.path.isabs(alvo)
+            or os.path.abspath(alvo) != alvo):
+        raise EntradaInvalida("a raiz e o arquivo de ensaio do wsl.conf precisam de caminhos absolutos canônicos")
+    try:
+        dentro = os.path.commonpath((raiz, alvo)) == raiz and alvo != raiz
+    except ValueError:
+        dentro = False
+    if not dentro:
+        raise EntradaInvalida(f"o wsl.conf de ensaio precisa ficar dentro de {raiz} (recebido {alvo})")
+    dfd = _abrir_pasta_sem_seguir(raiz)
+    try:
+        if os.fstat(dfd).st_uid != os.geteuid():
+            raise EntradaInvalida(f"a raiz de ensaio {raiz} não pertence ao usuário atual")
+        partes = Path(alvo).relative_to(raiz).parts
+        modo_pasta = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        for parte in partes[:-1]:
+            novo = os.open(parte, modo_pasta, dir_fd=dfd)
+            os.close(dfd)
+            dfd = novo
+        return dfd, partes[-1], alvo
+    except BaseException:
+        os.close(dfd)
+        raise
+
+
+def _conferir_nome_wsl_conf(dfd: int, nome: str, original) -> None:
+    """Confere que o nome ainda é o arquivo comum aberto antes, ou continua ausente."""
+    try:
+        visto = os.stat(nome, dir_fd=dfd, follow_symlinks=False)
+    except FileNotFoundError:
+        if original is None:
+            return
+        raise OSError("o wsl.conf desapareceu durante a conferência; nada foi substituído") from None
+    if (original is None or not stat.S_ISREG(visto.st_mode) or visto.st_nlink != 1
+            or (visto.st_dev, visto.st_ino) != (original.st_dev, original.st_ino)):
+        raise OSError("o nome do wsl.conf foi trocado, é ligação ou tem vínculo físico; nada foi substituído")
+
+
+def _ler_wsl_conf_por_descritor(dfd: int, nome: str, mostrado: str) -> tuple[bytes, object | None]:
+    sem_seguir = os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(nome, os.O_RDONLY | sem_seguir, dir_fd=dfd)
+    except FileNotFoundError:
+        return b"", None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise EntradaInvalida(f"{mostrado} não é arquivo comum sem vínculos: nada foi gravado")
+        partes = []
+        while bloco := os.read(fd, 1 << 16):
+            partes.append(bloco)
+    finally:
+        os.close(fd)
+    _conferir_nome_wsl_conf(dfd, nome, st)
+    return b"".join(partes), st
+
+
+def _criar_no_diretorio(dfd: int, nome: str, dados: bytes, modo: int) -> None:
+    """Cria um nome novo pelo descritor, grava tudo, fixa o modo e prova que o nome ainda aponta ao descritor."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    fd, criado = None, False
+    try:
+        fd = os.open(nome, flags, 0o600, dir_fd=dfd)
+        criado = True
+        vista = memoryview(dados)
+        while vista:
+            vista = vista[os.write(fd, vista):]
+        os.fchmod(fd, modo)
+        os.fsync(fd)
+        st = os.fstat(fd)
+        os.close(fd)
+        fd = None
+        visto = os.stat(nome, dir_fd=dfd, follow_symlinks=False)
+        if not stat.S_ISREG(visto.st_mode) or visto.st_nlink != 1 or (visto.st_dev, visto.st_ino) != (st.st_dev, st.st_ino):
+            raise OSError(f"{nome}: o arquivo novo foi trocado antes da publicação")
+    except BaseException:
+        if fd is not None:
+            os.close(fd)
+        if criado:
+            try:
+                os.unlink(nome, dir_fd=dfd)
+            except OSError:
+                pass
+        raise
+
+
+def wsl_conf_seguro(*, arquivo=None, raiz_ensaio=None, instalar: bool = False) -> dict:
+    """Lê e, quando pedido, troca o wsl.conf pelo descritor da pasta, sem aceitar nem seguir outro destino privilegiado."""
+    if instalar and raiz_ensaio is None and not _e_root():
+        raise EntradaInvalida("a instalação de /etc/wsl.conf exige root")
+    dfd, nome, mostrado = _abrir_destino_wsl_conf(arquivo, raiz_ensaio)
+    try:
+        dados, original = _ler_wsl_conf_por_descritor(dfd, nome, mostrado)
+        novo, mudou = ajustar_wsl_conf(dados.decode("utf-8"))
+        anterior = None
+        if instalar and mudou:
+            if original is not None:
+                carimbo = datetime.now().strftime("%Y%m%dT%H%M%S")
+                nome_anterior = f"{nome}.anterior-{carimbo}"
+                try:
+                    _criar_no_diretorio(dfd, nome_anterior, dados, stat.S_IMODE(original.st_mode))
+                except FileExistsError:
+                    nome_anterior += f"-{secrets.token_hex(4)}"
+                    _criar_no_diretorio(dfd, nome_anterior, dados, stat.S_IMODE(original.st_mode))
+                anterior = str(Path(mostrado).with_name(nome_anterior))
+            temporario = f".{nome}.{secrets.token_hex(8)}.tmp"
+            _criar_no_diretorio(dfd, temporario, novo.encode("utf-8"), 0o644)
+            try:
+                _conferir_nome_wsl_conf(dfd, nome, original)
+                os.replace(temporario, nome, src_dir_fd=dfd, dst_dir_fd=dfd)
+                os.fsync(dfd)
+            except BaseException:
+                try:
+                    os.unlink(temporario, dir_fd=dfd)
+                except OSError:
+                    pass
+                raise
+        return {"arquivo": mostrado, "existia": original is not None, "mudou": mudou, "texto": novo,
+                "instalado": bool(instalar and mudou), "anterior": anterior}
+    finally:
+        os.close(dfd)
+
+
 # ------------------------------------------------------------------ árvores conferidas (kit, skill, plugins)
 def _ler_bytes_seguro(arquivo, teto: int, dentro_de=None) -> bytes:
     """Bytes de arquivo comum, sem seguir ligação nem vínculo físico (o caminho conferido de scripts/copia_segura.py),
@@ -5239,6 +5381,10 @@ def main(argv: list | None = None) -> int:
     cw = sub.add_parser("wsl-conf", allow_abbrev=False)
     cw.add_argument("--arquivo", required=True)
     cw.add_argument("--saida")
+    cws = sub.add_parser("wsl-conf-seguro", allow_abbrev=False)
+    cws.add_argument("--raiz-ensaio")
+    cws.add_argument("--arquivo")
+    cws.add_argument("--instalar", action="store_true")
     a = ap.parse_args(argv)
     recusa = recusa_de_dentro_de_projects(a)  # revisão de segurança da 1.7.10, CI-F1
     if recusa:
@@ -5398,6 +5544,10 @@ def main(argv: list | None = None) -> int:
             if a.saida:
                 gravar(a.saida, novo)
             _imprimir({"arquivo": str(arquivo), "existia": arquivo.is_file(), "mudou": mudou, "texto": novo})
+        elif a.cmd == "wsl-conf-seguro":
+            if bool(a.raiz_ensaio) != bool(a.arquivo):
+                raise EntradaInvalida("--raiz-ensaio e --arquivo vão juntos; sem ambos, o destino é /etc/wsl.conf")
+            _imprimir(wsl_conf_seguro(arquivo=a.arquivo, raiz_ensaio=a.raiz_ensaio, instalar=a.instalar))
         elif a.cmd == "conferir-identidade":
             dados = Path(a.arquivo).read_bytes()
             problemas = conferir_identidade(json.loads(dados.decode("utf-8-sig")), a.titular, a.projeto)

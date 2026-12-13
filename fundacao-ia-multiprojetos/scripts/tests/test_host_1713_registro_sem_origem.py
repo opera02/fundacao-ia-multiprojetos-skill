@@ -683,10 +683,10 @@ class EnsaioDoPreparo:
             (self.falsos / nome).chmod(0o755)
         (self.falsos / "dpkg-query").write_text(DPKG_INSTALADO, encoding="utf-8", newline=chr(10))
         (self.falsos / "dpkg-query").chmod(0o755)
-        self.conf = self.base / "wsl.conf"
+        (self.base / "tmp").mkdir()
+        self.conf = self.base / "tmp" / "wsl.conf"
         self.conf.write_text("[boot]" + chr(10) + "systemd=true" + chr(10) + (chr(10) + BLOCO) * 3, encoding="utf-8",
                              newline=chr(10))
-        (self.base / "tmp").mkdir()
         self.registro = self.raiz / "registry" / "projetos-host.json"
 
     def limpar(self) -> None:
