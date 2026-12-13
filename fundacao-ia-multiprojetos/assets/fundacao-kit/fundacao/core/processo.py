@@ -25,6 +25,9 @@ import signal
 import subprocess
 import threading
 import time
+from collections.abc import Callable
+from contextlib import nullcontext
+from typing import ContextManager
 
 from .contracts import LimiteExcedido
 
@@ -109,7 +112,8 @@ def _aguardar(tarefas, segundos: float) -> None:
 
 
 def executar(args: list[str], entrada: bytes, prazo: int, cwd: str, env: dict, *,
-             tetos: tuple[int, int] | None = None) -> subprocess.CompletedProcess:
+             tetos: tuple[int, int] | None = None,
+             iniciar_em: Callable[[], ContextManager[None]] | None = None) -> subprocess.CompletedProcess:
     """Roda `args` com a entrada em bytes, prazo contado desde o início e teto de saída, valendo para a árvore.
 
     Não usa `communicate(input, timeout)`: no Windows ele grava a entrada inteira ANTES de
@@ -118,13 +122,30 @@ def executar(args: list[str], entrada: bytes, prazo: int, cwd: str, env: dict, *
     descendentes são encerrados. Quando o filho termina, os descendentes que ficaram (inclusive
     órfãos que herdaram as saídas) também são encerrados, e a resposta volta sem esperá-los.
     `tetos`: bytes de stdout e de stderr guardados; passou de um deles, a árvore é encerrada na
-    hora e a chamada levanta `LimiteExcedido`."""
+    hora e a chamada levanta `LimiteExcedido`. `iniciar_em`, quando informado, é um contexto curto que cobre somente
+    a criação do processo e a associação ao Job Object; componentes o usam para impedir revogação entre reconferir a
+    autorização e iniciar o filho."""
     teto = dict(zip(("out", "err"), tetos or (TETO_STDOUT, TETO_STDERR)))
     extra = {} if os.name == "nt" else {"start_new_session": True}
     limite = time.monotonic() + prazo
-    proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            cwd=cwd, env=env, **extra)
-    trabalho = _criar_trabalho(proc)
+    proc = None
+    trabalho = None
+    try:
+        with iniciar_em() if iniciar_em is not None else nullcontext():
+            proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    cwd=cwd, env=env, **extra)
+            trabalho = _criar_trabalho(proc)
+    except BaseException:
+        # Se sair do contexto falhar depois de Popen (por exemplo, o COMMIT da reserva), o filho não fica solto.
+        if proc is not None:
+            _encerrar_descendentes(proc, trabalho)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+            if trabalho is not None:
+                trabalho[0].CloseHandle(trabalho[1])
+        raise
     lidos: dict[str, bytes] = {}
     estouro: list[str] = []
     trava, fechado = threading.Lock(), []  # o Job Object não é usado depois de fechado
