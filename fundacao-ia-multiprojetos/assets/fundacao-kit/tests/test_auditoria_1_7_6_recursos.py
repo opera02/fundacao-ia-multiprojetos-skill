@@ -3,9 +3,9 @@
 Até a 1.7.6, o executor de processos lia stdout e stderr até o fim (`read()`): só o prazo os limitava, e um filho
 podia encher a memória da fundação antes dele. O despacho mandava o pedido inteiro, e o `source_manifest` lia cada
 arquivo inteiro, sem limite de quantidade nem de tamanho. Agora: tetos por componente (`limits` no registro, padrão
-seguro em core/limites.py), leitura em blocos com teto no executor (core/processo.py), que encerra a árvore de
-processos ao passar dele, e o `source_manifest` recusa antes de ler (stat) e lê em blocos. Os testes de regressão
-falham no kit 1.7.6 (a saída fica no relatório da 1.7.7); os marcados como controle passam antes e depois.
+seguro em core/limites.py), cálculo do pedido antes de materializar o JSON, leitura em blocos com teto no executor,
+limite de memória do filho pelo SO e recusa de arquivos antes de ler (stat). Os testes de regressão falham no kit
+1.7.6 (a saída fica no relatório da 1.7.7); os marcados como controle passam antes e depois.
 Componentes, "CLIs" e dados são de ensaio; nenhum provedor é chamado.
 """
 
@@ -29,7 +29,7 @@ from test_auditoria_1_5_0_execucao import processo_terminou
 from fundacao.adapters import cli
 from fundacao.adapters.base import ProviderResult
 from fundacao.components import source_manifest
-from fundacao.core import components
+from fundacao.core import components, limites
 from fundacao.core.contracts import FundacaoError, ValidationError
 
 MIB = 1024 * 1024
@@ -103,7 +103,9 @@ class TestTetoNoDespachoDeComponentes(FoundationTestCase, _ComNeto):
         marca = self.root / "COMPONENTE-INICIADO.txt"
         self.registrar("marcador", f"import pathlib\ndef run(request):\n    pathlib.Path({str(marca)!r}).write_text('x')\n"
                                    "    return {}\n")
-        with self.assertRaises(FundacaoError) as ctx:
+        # O tamanho é decidido sem chamar json.dumps: o pedido recusado não ganha uma segunda cópia irrestrita.
+        with mock.patch.object(limites.json, "dumps", side_effect=AssertionError("materializou JSON sem teto")), \
+                self.assertRaises(FundacaoError) as ctx:
             self.despachar("marcador", {"dados": "x" * (2 * MIB)})  # acima do padrão (1 MiB)
         self.assertEqual(ctx.exception.code, "E_LIMITE_EXCEDIDO", str(ctx.exception))
         self.assertFalse(marca.exists(), "o componente foi iniciado com o pedido acima do teto")
@@ -111,14 +113,32 @@ class TestTetoNoDespachoDeComponentes(FoundationTestCase, _ComNeto):
         self.despachar("marcador", {"dados": "x" * 1000})  # controle: dentro do teto, roda
         self.assertTrue(marca.exists())
 
+    def test_serializador_limitado_preserva_o_json_normal(self):
+        for valor in ({"texto": "ação nº 1 ✓\n\x7f", "ok": True}, {False: None, 7: [1.5, "x"]}):
+            with self.subTest(valor=valor):
+                esperado = json.dumps(valor).encode("utf-8")
+                self.assertEqual(limites.json_com_teto(valor, len(esperado)), esperado)
+                self.assertIsNone(limites.json_com_teto(valor, len(esperado) - 1))
+
     def test_teto_do_registro_com_nome_ou_valor_invalido_e_recusado(self):
-        for limits in ({"stdout_bites": 10}, {"stdout_bytes": 0}, {"stdout_bytes": True}, ["stdout_bytes"]):
+        for limits in ({"stdout_bites": 10}, {"stdout_bytes": 0}, {"stdout_bytes": True},
+                       {"memory_bytes": 0}, ["stdout_bytes"]):
             with self.subTest(limits=limits):
                 self.registrar("teto_errado", "def run(request):\n    return {}\n", limits=limits)
                 inventario = {c["component_id"]: c for c in components.discover(self.root)}
                 self.assertEqual(inventario["teto_errado"]["health"], "registro_invalido")
                 with self.assertRaises(ValidationError):
                     self.despachar("teto_errado")
+
+    def test_tetos_de_resultado_e_memoria_chegam_ao_executor(self):
+        self.registrar("normal_limitado", "def run(request):\n    return {'ok': True}\n",
+                       limits={"stdout_bytes": 3 * MIB, "result_bytes": 2 * MIB,
+                               "stderr_bytes": 512 * 1024, "memory_bytes": 256 * MIB})
+        concluido = mock.Mock(returncode=0, stdout='{"ok": true}', stderr="")
+        with mock.patch.object(components, "executar", return_value=concluido) as executor:
+            self.assertEqual(self.despachar("normal_limitado")["result"], {"ok": True})
+        self.assertEqual(executor.call_args.kwargs["tetos"], (2 * MIB, 512 * 1024))
+        self.assertEqual(executor.call_args.kwargs["memoria_bytes"], 256 * MIB)
 
     def test_despacho_passa_os_tetos_do_registro_ao_source_manifest(self):
         reg = self.root / "registry" / "components" / "source_manifest.json"
