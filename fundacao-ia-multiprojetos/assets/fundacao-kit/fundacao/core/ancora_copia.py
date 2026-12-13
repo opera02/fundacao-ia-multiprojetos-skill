@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import stat
 import tempfile
 from pathlib import Path, PureWindowsPath
 
@@ -83,11 +84,27 @@ def anotar_ancora(livro: Path, registro: dict) -> None:
     publicacao.anexar(livro, (canonical_json(registro) + "\n").encode("utf-8"))
 
 
-def _ancoras_do_livro(livro: Path) -> set[str]:
-    """Âncoras anotadas no livro de cópias; linha ilegível não confere nada (só deixa de achar)."""
+_LIVRO_NAO_CAPTURADO = object()
+
+
+def capturar_livro(livro: Path | None) -> bytes | None:
+    """Captura o livro uma vez, sem seguir ligação; esses mesmos bytes conferem a âncora e seguem para a restauração."""
+    if livro is None or preparo.ligacao_no_caminho(Path(livro)):
+        return None
     try:
-        linhas = livro.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
+        listado = os.lstat(livro)
+        if not stat.S_ISREG(listado.st_mode) or listado.st_nlink > 1:
+            return None
+        return preparo.ler(Path(livro), listado)
+    except (OSError, ValidationError):
+        return None
+
+
+def _ancoras_do_livro(bruto: bytes) -> set[str]:
+    """Âncoras anotadas nos bytes capturados do livro; linha ilegível não confere nada (só deixa de achar)."""
+    try:
+        linhas = bruto.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
         return set()
     ancoras = set()
     for linha in linhas:
@@ -140,7 +157,7 @@ def _mesmo_arquivo(a: Path, b: Path) -> bool:
 
 
 def conferir_ancora(bruto: bytes, sha256_manifesto: str | None = None, livro: Path | None = None,
-                    origem: Path | None = None) -> dict:
+                    origem: Path | None = None, *, conteudo_livro=_LIVRO_NAO_CAPTURADO) -> dict:
     """Confere os bytes do manifest.json da cópia contra a âncora guardada FORA dela (#8): a informada pelo operador
     (`fonte`: sha256 informado) ou a anotada no livro de cópias (`fonte`: livro de cópias, e `livro`). `situacao`:
     conferida, divergente (a informada não bate) ou ausente (com `livro_sem_esta_copia` quando o livro existe e não a
@@ -153,8 +170,10 @@ def conferir_ancora(bruto: bytes, sha256_manifesto: str | None = None, livro: Pa
     if livro is not None and origem is not None and dentro_da_copia(livro, origem):
         return {**ausente, "livro_recusado": f"o livro de cópias informado ({livro}) fica dentro da própria cópia: "
                                              "não vale como âncora"}
-    if livro is not None and Path(livro).is_file():
-        if atual in _ancoras_do_livro(Path(livro)):
+    if conteudo_livro is _LIVRO_NAO_CAPTURADO:
+        conteudo_livro = capturar_livro(livro)
+    if conteudo_livro is not None:
+        if atual in _ancoras_do_livro(conteudo_livro):
             return {"situacao": "conferida", "fonte": FONTE_LIVRO, "livro": str(livro), "sha256_manifesto": atual}
         return {**ausente, "livro_sem_esta_copia": str(livro)}
     return ausente

@@ -36,7 +36,6 @@ import time
 from pathlib import Path
 
 from . import antivirus
-from .canon import sha256_file
 from .contracts import FundacaoError, ValidationError
 
 # Windows: etiqueta de ponto de nova análise "substituta de nome" (bit 29) — junção, link simbólico e afins, que
@@ -262,7 +261,7 @@ def reconferir(raiz: Path, esperado: dict) -> list[str]:
             continue
         rel = caminho.relative_to(raiz).as_posix()
         vistos.add(rel)
-        if ligacao or rel not in esperado or (esperado[rel] is not None and sha256_file(caminho) != esperado[rel]):
+        if ligacao or rel not in esperado or (esperado[rel] is not None and resumo(caminho, st) != esperado[rel]):
             ruins.append(rel)
     return sorted(ruins + [rel for rel in esperado if rel not in vistos])
 
