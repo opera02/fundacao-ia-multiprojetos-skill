@@ -73,8 +73,13 @@ class Base(unittest.TestCase):
         return PJ.PorteiroJaula(cfg or config(navegador={}, codex={"teto_chamadas_dia": 3}), None, casa=self.base,
                                 executar=executar), executar
 
-
 class Configuracao(Base):
+    def test_pasta_privada_separa_fundacoes_com_projeto_homonimo(self):
+        a, _ = self.porteiro({**config(navegador={}), "raiz": "/mnt/e/fundacao-a"})
+        b, _ = self.porteiro({**config(navegador={}), "raiz": "/mnt/e/fundacao-b"})
+        self.assertNotEqual(a.privada, b.privada)
+        self.assertEqual(a.privada.name, b.privada.name)
+
     def test_a_configuracao_valida_e_a_sem_operacoes(self):
         for cfg in (config(), config(navegador={}), config(codex={"teto_chamadas_dia": 30}),
                     config(navegador={}, codex={"teto_chamadas_dia": 1})):
@@ -548,7 +553,8 @@ class TrechoDoLancador(unittest.TestCase):
 
     def test_lancador_gerado_leva_o_trecho_e_a_fila_da_jaula(self):
         m = carregar_preparo()
-        valores = {"RAIZ": "/mnt/e/Raiz", "PROJETO": "criador", "USUARIO": "dono-da-sessao",
+        valores = {"RAIZ": "/mnt/e/Raiz", "FUNDACAO_ID": "0" * 64,
+                   "PROJETO": "criador", "USUARIO": "dono-da-sessao",
                    "AREA": "/etc/fundacao-ia/projetos/criador", "SKILL": "/etc/fundacao-ia/skill/1.7.11-abc",
                    "CLAUDE_BIN": "/etc/fundacao-ia/claude/2.1.302/claude", "CLAUDE_VERSAO": "2.1.302",
                    "CLAUDE_SHA256": "1" * 64, "CLAUDE_ORIGEM_HASH": "manifesto assinado", "FERRAMENTAS": "Bash,Read",

@@ -41,6 +41,7 @@ class Lancador(unittest.TestCase):
         self.home.mkdir()
         self.claude = claude_de_ensaio(self.base / "claude-ensaio")
         self.m = carregar_preparo(self.skill)
+        self.fundacao_id = self.m.id_da_fundacao(self.raiz)
         self.area = self.base / "area" / "projetos" / "caso-real"
         self.proj = self.raiz / "projects" / "caso-real"
         self.temp = self.base / "tmp" / "fundacao-ia-caso-real"
@@ -379,13 +380,23 @@ class Lancador(unittest.TestCase):
 
     def test_uma_sessao_por_projeto(self):
         import fcntl
-        trava = self.home / ".local" / "share" / "fundacao-ia" / "travas"
+        trava = self.home / ".local" / "share" / "fundacao-ia" / "travas" / self.fundacao_id
         trava.mkdir(parents=True)
         with open(trava / "caso-real.trava", "a", encoding="utf-8") as f:  # outra sessão do mesmo projeto segura a trava
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
             self.nao_abriu(self.abrir(), "já há uma sessão deste projeto")
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
         self.assertEqual(self.abrir().returncode, 0)
+
+    def test_mesmo_projeto_de_outra_fundacao_nao_bloqueia(self):
+        import fcntl
+        outra_id = self.m.id_da_fundacao(self.base / "outra-fundacao")
+        trava = self.home / ".local" / "share" / "fundacao-ia" / "travas" / outra_id
+        trava.mkdir(parents=True)
+        with open(trava / "caso-real.trava", "a", encoding="utf-8") as f:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            r = self.abrir()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_porteiro_que_recusa_a_configuracao_nao_abre(self):
         Path(str(self.registro_porteiro) + ".conferir").write_text("2", encoding="utf-8")
@@ -410,19 +421,19 @@ class Lancador(unittest.TestCase):
 
     def test_pastas_de_trabalho_de_porteiro_morto_saem_ao_abrir(self):
         """Orientação do coordenador (reconferência do lote 2): o porteiro morto por SIGKILL deixa
-        ~/.fundacao/porteiro/<p>/trabalho-* (com a cópia privada do kit). Com a trava na mão e sem porteiro deste
-        projeto de pé, o lançador as apaga antes de iniciar o porteiro, sem seguir ligação; as de outro projeto, o
-        registro e o destino das ligações ficam."""
+        ~/.fundacao/porteiro/<fundacao-id>/<p>/trabalho-* (com a cópia privada do kit). Com a trava na mão e sem
+        porteiro deste projeto e desta fundação de pé, o lançador as apaga antes de iniciar o porteiro, sem seguir
+        ligação; as de outro projeto, o registro e o destino das ligações ficam."""
         fora = self.base / "fora-da-casa"
         fora.mkdir()
         (fora / "importante.txt").write_text("fica\n", encoding="utf-8")
-        pasta = self.home / ".fundacao" / "porteiro" / "caso-real"
+        pasta = self.home / ".fundacao" / "porteiro" / self.fundacao_id / "caso-real"
         sobra = pasta / "trabalho-abcd1234"
         (sobra / "kit-x1y2z3w4" / "fundacao").mkdir(parents=True)
         (sobra / "kit-x1y2z3w4" / "fundacao" / "__init__.py").write_text("x = 1\n", encoding="utf-8")
         (sobra / "ligada").symlink_to(fora, target_is_directory=True)
         (pasta / "registro.jsonl").write_text("{}\n", encoding="utf-8")
-        de_outro = self.home / ".fundacao" / "porteiro" / "lab-a" / "trabalho-efgh5678"
+        de_outro = self.home / ".fundacao" / "porteiro" / self.fundacao_id / "lab-a" / "trabalho-efgh5678"
         de_outro.mkdir(parents=True)
         r = self.abrir()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -436,7 +447,7 @@ class Lancador(unittest.TestCase):
     def test_com_porteiro_do_projeto_de_pe_as_pastas_de_trabalho_ficam(self):
         """Um porteiro deste projeto de pé (aqui, um processo com a linha de comando dele) segura a limpeza, na
         abertura e na saída: a sessão abre, e o lançador avisa que as manteve."""
-        sobra = self.home / ".fundacao" / "porteiro" / "caso-real" / "trabalho-abcd1234"
+        sobra = self.home / ".fundacao" / "porteiro" / self.fundacao_id / "caso-real" / "trabalho-abcd1234"
         sobra.mkdir(parents=True)
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "/x/assets/host/wsl/porteiro.py",
                               "servir", "--fila", f"{self.proj}/.porteiro"], stdin=subprocess.DEVNULL,
@@ -490,7 +501,7 @@ def linhas_de_codigo(texto: str) -> list[str]:
 class ModeloDoLancador(unittest.TestCase):
     """O que dá para conferir no modelo em qualquer sistema."""
 
-    VALORES = {"RAIZ": "/mnt/e/Raiz", "PROJETO": "caso-real", "USUARIO": "titular",
+    VALORES = {"RAIZ": "/mnt/e/Raiz", "FUNDACAO_ID": "0" * 64, "PROJETO": "caso-real", "USUARIO": "titular",
                "AREA": "/etc/fundacao-ia/projetos/caso-real", "SKILL": "/etc/fundacao-ia/skill/1.7.11-abc",
                "CLAUDE_BIN": "/etc/fundacao-ia/claude/2.1.302/claude", "CLAUDE_VERSAO": "2.1.302",
                "CLAUDE_SHA256": "1" * 64, "CLAUDE_ORIGEM_HASH": "manifesto assinado", "FERRAMENTAS": "Bash,Read",
@@ -616,7 +627,8 @@ class ModeloDoLancador(unittest.TestCase):
 
     def test_valores_sao_conferidos_e_aspas_escapadas(self):
         m = carregar_preparo()
-        valores = {"RAIZ": "/mnt/e/Raiz D'Ávila", "PROJETO": "caso-real", "USUARIO": "titular",
+        valores = {"RAIZ": "/mnt/e/Raiz D'Ávila", "FUNDACAO_ID": "0" * 64,
+                   "PROJETO": "caso-real", "USUARIO": "titular",
                    "AREA": "/etc/fundacao-ia/projetos/caso-real", "SKILL": "/etc/fundacao-ia/skill/1.7.10-abc",
                    "CLAUDE_BIN": "/etc/fundacao-ia/claude/2.1.302/claude", "CLAUDE_VERSAO": "2.1.302",
                    "CLAUDE_SHA256": "1" * 64, "CLAUDE_ORIGEM_HASH": "manifesto assinado",
@@ -627,7 +639,7 @@ class ModeloDoLancador(unittest.TestCase):
         self.assertTrue(texto.startswith("#!/usr/bin/env bash\n"))
         self.assertNotIn("{{", texto)
         self.assertIn("'/mnt/e/Raiz D'" + chr(92) + "''Ávila'", texto)
-        for chave, ruim in (("CLAUDE_SHA256", "abc"), ("PROJETO", "../x"), ("AREA", "relativa"),
+        for chave, ruim in (("FUNDACAO_ID", "abc"), ("CLAUDE_SHA256", "abc"), ("PROJETO", "../x"), ("AREA", "relativa"),
                             ("USUARIO", "Usuario Com Espaco"), ("FERRAMENTAS", "Bash;rm"), ("PLUGINS", "../x"),
                             ("CLAUDE_VERSAO", "2.1"), ("RAIZ", "/x\ny")):
             with self.subTest(chave=chave), self.assertRaises(ValueError):

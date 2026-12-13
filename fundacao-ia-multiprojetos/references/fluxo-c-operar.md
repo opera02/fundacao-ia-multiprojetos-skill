@@ -710,8 +710,9 @@ continuam assinadas pelo titular.
   no kit.
 - Um porteiro por projeto; o servidor MCP do kit não inicia na sessão travada. O titular e o coordenador seguem usando
   `eventos` pelo Windows.
-- Para o titular conferir, sem conteúdo: `~/.fundacao/porteiro/<p>/registro.jsonl` (id, operação, código e duração) e
-  `~/.fundacao/porteiro/<p>/saida.log` (os avisos `W_PORTEIRO_*`). `W_PORTEIRO_TRABALHO_MANTIDO` traz o pid de um kit
+- Para o titular conferir, sem conteúdo: `~/.fundacao/porteiro/<fundacao-id>/<p>/registro.jsonl` (id, operação, código
+  e duração) e `~/.fundacao/porteiro/<fundacao-id>/<p>/saida.log` (os avisos `W_PORTEIRO_*`).
+  `W_PORTEIRO_TRABALHO_MANTIDO` traz o pid de um kit
   de uma sessão anterior ainda de pé: encerrá-lo libera a pasta na próxima abertura. Antes de abrir, o lançador roda o
   `conferir` do porteiro (`porteiro.py conferir --config <área>/porteiro.json`): 0 abre, 2 não abre.
 - **Abertura recusada pelo disco ou pelo lançador** [1.7.12; `scripts/montagem_wsl.py:95-107`,

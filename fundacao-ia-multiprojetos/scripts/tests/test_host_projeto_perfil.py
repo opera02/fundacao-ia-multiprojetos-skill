@@ -358,7 +358,8 @@ MCP_COM_GRAVACAO = dict(MCP_DO_ESCRITORIO, ferramentas=["buscar_clientes", "get_
                                                      "confirmar_operacoes"], ocultar=["escanear_vault"])
 SERVIDOR_DA_CONTA = "claude_ai_Conector_do_escritorio"  # [medir M3] o nome que o preparo espera
 LANCADOR_VALORES = {
-    "RAIZ": RAIZ, "PROJETO": "caso-real", "USUARIO": "titular", "AREA": "/etc/fundacao-ia/projetos/caso-real",
+    "RAIZ": RAIZ, "FUNDACAO_ID": "0" * 64, "PROJETO": "caso-real", "USUARIO": "titular",
+    "AREA": "/etc/fundacao-ia/projetos/caso-real",
     "SKILL": "/etc/fundacao-ia/skill/1.7.11-abc", "CLAUDE_BIN": "/etc/fundacao-ia/claude/2.1.302/claude",
     "CLAUDE_VERSAO": "2.1.302", "CLAUDE_SHA256": "1" * 64, "CLAUDE_ORIGEM_HASH": "manifesto assinado",
     "FERRAMENTAS": "Bash,Read", "PLUGINS": "", "PREPARO_SHA256": "2" * 64, "PORTEIRO_SHA256": "3" * 64,

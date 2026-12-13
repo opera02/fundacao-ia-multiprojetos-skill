@@ -54,14 +54,14 @@ class PorteiroReal(unittest.TestCase):
         self.assertTrue(m.conferir_abertura(self.raiz, "caso-real", self.area)["ok"])
 
     def test_pasta_de_trabalho_do_porteiro_morto_sai_so_sem_ele(self):
-        """O porteiro real cria ~/.fundacao/porteiro/<p>/trabalho-* ao servir e só a apaga ao encerrar; morto por
-        SIGKILL, ela fica. A limpeza do lançador acha a pasta pelo nome e pelo lugar dele, a mantém com ele de pé e a
-        apaga depois (reconferência do lote 2)."""
+        """O porteiro real cria ~/.fundacao/porteiro/<fundacao-id>/<p>/trabalho-* ao servir e só a apaga ao encerrar;
+        morto por SIGKILL, ela fica. A limpeza do lançador acha a pasta pelo nome e pelo lugar dele, a mantém com ele
+        de pé e a apaga depois (reconferência do lote 2)."""
         r = instalar(self.skill, self.raiz, self.base, "caso-real", self.claude)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         casa = self.base / "home"
-        pasta = casa / ".fundacao" / "porteiro" / "caso-real"
         m = carregar_preparo(self.skill)
+        pasta = casa / ".fundacao" / "porteiro" / m.id_da_fundacao(self.raiz) / "caso-real"
         p = subprocess.Popen([PYTHON_LINUX, "-I", "-B", str(self.porteiro), "servir", "--config",
                               str(self.area / "porteiro.json"), "--fila", str(self.raiz / "projects" / "caso-real" /
                                                                              ".porteiro"),

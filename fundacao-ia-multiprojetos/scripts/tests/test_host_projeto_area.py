@@ -79,14 +79,16 @@ class InstalarProjeto(_Base):
         porteiro = json.loads((self.area / "porteiro.json").read_text(encoding="utf-8"))
         conta_do_porteiro = self.m.funcao_do_kit(self.skill)[0]  # a mesma conta que o porteiro.py conferir usa
         self.assertEqual(porteiro, {"schema_version": "fundacao.porteiro/1", "raiz": self.raiz.as_posix(),
-                                    "projeto": "caso-real", "kit_sha256": conta_do_porteiro(self.raiz),
+                                    "fundacao_id": self.m.id_da_fundacao(self.raiz), "projeto": "caso-real",
+                                    "kit_sha256": conta_do_porteiro(self.raiz),
                                     "assinante": "titular", "operacoes": {"fundacao": {}}})
         self.assertEqual(json.loads((self.area / "mcp.json").read_text(encoding="utf-8")), {"mcpServers": {}})
         self.assertFalse(json.loads((self.area / "aberturas.json").read_text(encoding="utf-8"))["valida"])
         lancador = self.base / "bin" / "abrir-fundacao-caso-real"
         self.assertEqual(stat.S_IMODE(lancador.stat().st_mode), 0o755)
         texto = lancador.read_text(encoding="utf-8")
-        for trecho in (sha(self.claude), f"AREA='{self.area.as_posix()}'", "--strict-mcp-config", "PLUGINS=''",
+        for trecho in (sha(self.claude), f"AREA='{self.area.as_posix()}'",
+                       f"FUNDACAO_ID='{self.m.id_da_fundacao(self.raiz)}'", "--strict-mcp-config", "PLUGINS=''",
                        "FERRAMENTAS='Bash,Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite'"):
             self.assertIn(trecho, texto)
         hashes = json.loads((self.area / "hashes.json").read_text(encoding="utf-8"))

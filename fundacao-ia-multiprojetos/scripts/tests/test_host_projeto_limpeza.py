@@ -1,7 +1,7 @@
 """Pastas de trabalho de um porteiro morto por SIGKILL (1.7.10; orientação do coordenador na reconferência do lote 2).
 
-O porteiro.py (pacote PORTEIRO) cria `~/.fundacao/porteiro/<p>/trabalho-*` com tempfile.mkdtemp e só a apaga ao
-encerrar; morto por SIGKILL, ela fica, com a cópia privada do kit. O lançador chama `preparo_host.py limpar-porteiro`
+O porteiro.py (pacote PORTEIRO) cria `~/.fundacao/porteiro/<fundacao-id>/<p>/trabalho-*` com tempfile.mkdtemp e só a
+apaga ao encerrar; morto por SIGKILL, ela fica, com a cópia privada do kit. O lançador chama `preparo_host.py limpar-porteiro`
 antes de iniciar o porteiro e ao sair, e o ajudante só apaga sem porteiro deste projeto de pé e sem ninguém usando a
 pasta (lido em /proc), sem seguir ligação. Aqui: o que sai e o que fica (o resto da pasta, ligações e o destino delas,
 nomes fora da forma do mkdtemp), o porteiro de pé (deste projeto e de outro), o kit órfão (pasta atual ou argumento
@@ -33,7 +33,7 @@ class _Base(unittest.TestCase):
         self.casa = self.base / "home"
         self.raiz = self.base / "Fundacao Ensaio"
         self.fila = f"{self.raiz.as_posix()}/projects/caso-real/.porteiro"
-        self.pasta = self.casa / ".fundacao" / "porteiro" / "caso-real"
+        self.pasta = self.casa / ".fundacao" / "porteiro" / self.m.id_da_fundacao(self.raiz) / "caso-real"
         self.trabalho = self.pasta / "trabalho-abcd1234"
         (self.trabalho / "kit-x1y2z3w4" / "fundacao" / "core").mkdir(parents=True)
         (self.trabalho / "kit-x1y2z3w4" / "fundacao" / "__init__.py").write_text("KIT_VERSION = 'ensaio'\n",
@@ -119,23 +119,16 @@ class LimpezaNoLinux(_Base):
         self.assertEqual(self.limpar()["apagadas"], ["trabalho-abcd1234"])  # o porteiro de outro projeto não conta
         self.encerrar(outro)
 
-    def test_porteiro_do_projeto_com_fila_de_outra_raiz_nada_sai(self):
-        """Folha da integração, I6 (baixo da reconferência do HOST): a pasta ~/.fundacao/porteiro/<p>/ é do nome do
-        projeto, não da raiz. Um porteiro.py deste usuário com a --fila de outra raiz que termina em
-        /projects/<p>/.porteiro é porteiro deste projeto: a pasta de trabalho dele fica."""
+    def test_porteiro_do_projeto_com_fila_de_outra_raiz_nao_bloqueia(self):
+        """A pasta privada inclui a identidade da fundação; um projeto homônimo de outra raiz não segura sua limpeza."""
         porteiro = f"{self.base}/outra-skill/assets/host/wsl/porteiro.py"
         p = self.processo(porteiro, "servir", "--config", "/etc/fundacao-ia/projetos/caso-real/porteiro.json",
                           "--fila", "/outra/raiz/projects/caso-real/.porteiro", "--pid-lancador", "2")
         res = self.limpar()
-        self.assertEqual(res["apagadas"], [], res)
-        self.assertEqual(res["mantidas"], ["trabalho-abcd1234"])
-        self.assertIn(f"pid {p.pid}", res["motivo"])
-        self.assertIn("outra raiz", res["motivo"])
-        self.assertTrue(self.trabalho.is_dir())
+        self.assertEqual(res["apagadas"], ["trabalho-abcd1234"], res)
+        self.assertEqual(res["mantidas"], [])
+        self.assertFalse(self.trabalho.exists())
         self.encerrar(p)
-        outro = self.processo(porteiro, "servir", "--fila", "/outra/raiz/projects/lab-a/.porteiro")
-        self.assertEqual(self.limpar()["apagadas"], ["trabalho-abcd1234"])  # outro projeto, de outra raiz: não conta
-        self.encerrar(outro)
 
     def segurar_trava(self) -> subprocess.Popen:
         """Um processo que toma o flock exclusivo do porteiro.trava (como o _tomar_unico do porteiro.py) sem citar a
