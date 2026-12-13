@@ -118,6 +118,8 @@ $FERRAMENTA_TITULAR = Join-Path $SKILL_PROJETO 'assets\host\fundacao_titular.py'
 $ID_TITULAR = '^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$'
 # Projeto: a forma do kit e do porteiro ([a-z0-9-], 1 a 40, sem '--'), a mesma do preparo_host.py.
 $ID_PROJETO = '^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$'
+$VERSAO_CLAUDE = '^[0-9]+[.][0-9]+[.][0-9]+$'
+$SHA256 = '^[0-9a-f]{64}$'
 
 function Test-Projeto([string] $Valor) {
     ($Valor -cmatch $ID_PROJETO) -and ($Valor -notlike '*--*')
@@ -160,6 +162,15 @@ function ConvertTo-CaminhoWsl([string] $Caminho) {
     $saida = '/mnt/' + $m.Groups[1].Value.ToLowerInvariant()
     if ($resto) { $saida += '/' + $resto }
     $saida
+}
+
+function ConvertTo-ArgumentoBash([string] $Valor) {
+    # Citação POSIX por aspas simples, como shlex.quote: uma aspa interna vira '"'"'. Assim, substituições, quebras de
+    # linha e metacaracteres continuam sendo dados de um único argv quando o titular cola o próximo passo no Bash.
+    if ($null -eq $Valor) { $Valor = '' }
+    $aspas = [string][char]39
+    $escape = $aspas + [char]34 + $aspas + [char]34 + $aspas
+    $aspas + $Valor.Replace($aspas, $escape) + $aspas
 }
 
 function ConvertTo-CaminhoWindows([string] $Caminho) {
@@ -238,6 +249,12 @@ function Invoke-PrepararProjeto {
         return (Complete-Projeto $rel 2 '-TrocarProjeto troca o projeto das sessões do Windows: informe junto -ProjetoWindows <id> (o -Projeto daqui é o da sessão do Ubuntu)')
     }
     if ($Versao -lt 0) { return (Complete-Projeto $rel 2 "versão inválida: $Versao") }
+    if ($ClaudeVersao -and -not ($ClaudeVersao -cmatch $VERSAO_CLAUDE)) {
+        return (Complete-Projeto $rel 2 "versão do Claude Code inválida: $ClaudeVersao (use x.y.z)")
+    }
+    if ($ClaudeSha256 -and -not ($ClaudeSha256 -cmatch $SHA256)) {
+        return (Complete-Projeto $rel 2 "SHA-256 do Claude Code inválido: $ClaudeSha256 (use 64 dígitos hexadecimais minúsculos)")
+    }
     if (-not (Test-Path -LiteralPath $Raiz -PathType Container)) { return (Complete-Projeto $rel 2 "a raiz não existe: $Raiz") }
     $raizCheia = (Microsoft.PowerShell.Management\Resolve-Path -LiteralPath $Raiz).Path.TrimEnd([char]92)
     $rel.raiz = $raizCheia
@@ -414,12 +431,19 @@ function Invoke-PrepararProjeto {
     $hashClaude = '<hash do manifesto assinado>'
     if ($ClaudeSha256) { $hashClaude = $ClaudeSha256 }
     # O bash do passo do Ubuntu sem o ambiente do terminal (funções exportadas, BASH_ENV, PATH): revisão de segurança da
-    # 1.7.10, CI-F3 (o preparar-wsl.sh também recusa as funções exportadas e o BASH_ENV que vir).
-    $rel.proximo_passo = '/usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin /usr/bin/bash --noprofile --norc "' +
-        (ConvertTo-CaminhoWsl $SKILL_PROJETO) + '/assets/host/wsl/preparar-wsl.sh" --raiz "' +
-        (ConvertTo-CaminhoWsl $raizCheia) + '" --projeto ' + $Projeto + ' --titular ' + $Titular + ' --perfil-windows "' +
-        (ConvertTo-CaminhoWsl ([Environment]::GetFolderPath('UserProfile'))) + '" --claude-versao ' + $versaoClaude +
-        ' --claude-sha256 ' + $hashClaude
+    # 1.7.10, CI-F3 (o preparar-wsl.sh também recusa as funções exportadas e o BASH_ENV que vir). Cada valor dinâmico é
+    # citado como um argv POSIX inteiro: o texto mostrado ao titular não deixa caminhos ou metadados virarem gramática.
+    $argumentosWsl = @(
+        (ConvertTo-ArgumentoBash ((ConvertTo-CaminhoWsl $SKILL_PROJETO) + '/assets/host/wsl/preparar-wsl.sh')),
+        '--raiz', (ConvertTo-ArgumentoBash (ConvertTo-CaminhoWsl $raizCheia)),
+        '--projeto', (ConvertTo-ArgumentoBash $Projeto),
+        '--titular', (ConvertTo-ArgumentoBash $Titular),
+        '--perfil-windows', (ConvertTo-ArgumentoBash (ConvertTo-CaminhoWsl ([Environment]::GetFolderPath('UserProfile')))),
+        '--claude-versao', (ConvertTo-ArgumentoBash $versaoClaude),
+        '--claude-sha256', (ConvertTo-ArgumentoBash $hashClaude)
+    )
+    $rel.proximo_passo = '/usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin /usr/bin/bash --noprofile --norc ' +
+        ($argumentosWsl -join ' ')
     if ($codigoMaquina -eq 3) {
         return (Complete-Projeto $rel 3 'tudo feito no Windows, menos a âncora, que espera a confirmação de administrador (UAC); depois, o passo do Ubuntu')
     }
