@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sqlite3
 import stat
 from pathlib import Path
@@ -36,7 +35,7 @@ from pathlib import Path
 from . import antivirus, codigo_da_copia, git_na_copia, limpeza, preparo, publicacao, regras_da_copia
 from .ancora_copia import (  # noqa: F401 — âncora, manifesto e autorização (1.7.7), reexportados
     AVISO_SEM_ANCORA, FONTE_LIVRO, GUARDE_A_ANCORA, LIVRO_COPIAS, MARCA_NAO_LIBERADA, anotar_ancora, autorizar,
-    aviso_da_ancora, conferir_ancora, dentro_da_copia, ler_manifesto, motivo_sem_ancora)
+    aviso_da_ancora, capturar_livro, conferir_ancora, dentro_da_copia, ler_manifesto, motivo_sem_ancora)
 from .canon import canonical_json, sha256_file, sha256_text
 from .contracts import FundacaoError, ValidationError
 from .db import connect, transaction, uri_somente_leitura, utcnow
@@ -509,9 +508,10 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
 
     Preparo privado (auditoria da 1.7.6, #12): a cópia vem para uma pasta de preparo criada ao lado do destino, com
     exclusividade, cada arquivo lido sem seguir ligação e conferido como o objeto listado; a verificação, o banco e
-    a reaplicação usam só o preparo, que carrega `state/restauracao-nao-liberada.json` até o fim. Logo antes da
-    promoção — renomeação atômica para o destino, que nunca grava através de ligação —, a raiz preparada é
-    conferida de novo. O destino só recebe a raiz liberada; o preparo é apagado, e o que sobrar dele vai contado na
+    a reaplicação usam só o preparo, que carrega `state/restauracao-nao-liberada.json` até a conferência final. Logo
+    antes da promoção — renomeação atômica para o destino, que nunca grava através de ligação —, a marca sai ainda no
+    preparo e a forma liberada da raiz é conferida de novo. O destino só recebe essa raiz; o preparo é apagado, e o que
+    sobrar dele vai contado na
     resposta (`sobra_do_preparo`, 1.7.10). Destino vazio criado antes é trocado pela raiz preparada, sem as permissões
     próprias dele: `aviso_permissoes` (R177-KIT-05)."""
     backup_dir, target_root = Path(os.path.abspath(backup_dir)), Path(os.path.abspath(target_root))
@@ -535,9 +535,12 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
                            "banco ficariam ao alcance das sessões; restaure numa pasta fora dela; não liberar")
     bruto = preparo.ler(backup_dir / "manifest.json")  # lido UMA vez: a âncora e o que vale são estes bytes
     manifest = ler_manifesto(bruto)
-    ancora = check["ancora"] = conferir_ancora(bruto, sha256_manifesto, livro, backup_dir)
+    livro_dentro = livro is not None and dentro_da_copia(livro, backup_dir)
+    conteudo_livro = None if livro_dentro else capturar_livro(livro)
+    ancora = check["ancora"] = conferir_ancora(bruto, sha256_manifesto, livro, backup_dir,
+                                               conteudo_livro=conteudo_livro)
     if ancora.get("livro_recusado"):
-        livro = None  # dentro da própria cópia: não confere nada nem vai para a raiz restaurada (R177-KIT-01)
+        conteudo_livro = None  # dentro da própria cópia: não confere nem vai para a raiz restaurada (R177-KIT-01)
     if ancora["situacao"] == "divergente":
         return nao_liberar("o manifesto da cópia não confere com o sha256_manifesto informado: não é a cópia que "
                            "foi guardada, ou ela foi alterada; não liberar")
@@ -546,10 +549,17 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
     if dentro_da_copia(tombstone_log, backup_dir):  # a cópia não comprova a si mesma (R177-KIT-01)
         return nao_liberar(f"o registro de retiradas informado ({tombstone_log}) fica dentro da própria cópia: não "
                            "vale; informe o registro protegido da fundação, guardado fora da cópia; não liberar")
-    if not Path(tombstone_log).is_file():
-        return nao_liberar("registro de retiradas inexistente no caminho informado: não liberar")
+    caminho_registro = Path(tombstone_log)
+    if ligada := preparo.ligacao_no_caminho(caminho_registro):
+        return nao_liberar(f"o caminho do registro de retiradas passa por ligação em {ligada}: não liberar")
     try:
-        texto = _ler_texto(Path(tombstone_log)) or ""  # conteúdo capturado UMA vez: é o corte inicial
+        registro_listado = os.lstat(caminho_registro)
+    except OSError:
+        return nao_liberar("registro de retiradas inexistente no caminho informado: não liberar")
+    if not stat.S_ISREG(registro_listado.st_mode) or registro_listado.st_nlink > 1:
+        return nao_liberar("registro de retiradas não é arquivo comum exclusivo: não liberar")
+    try:
+        texto = _ler_texto(caminho_registro, registro_listado) or ""  # bytes deste objeto: corte inicial
         log_id, linhas = _analisar_registro(texto, estrito=True)  # validado antes de copiar
     except ValidationError as exc:
         return nao_liberar(f"registro de retiradas ilegível (linha {exc.details.get('linha')}: "
@@ -595,7 +605,8 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
             return nao_liberar(f"a cópia mudou durante a leitura ({exc}): não liberar; restaure de novo")
         if achados.get("bloqueados"):  # K3 (1.7.12): antes, OSError no primeiro (ou "backup íntegro? não")
             return nao_liberar(antivirus.TEXTO_RESTAURACAO, bloqueados=achados["bloqueados"])
-        check = verify_backup(pasta / "copia", sha256_manifesto=sha256_manifesto, livro=livro)
+        # A cópia privada precisa corresponder ao manifesto já capturado; não se reabre o livro externo.
+        check = verify_backup(pasta / "copia", sha256_manifesto=ancora["sha256_manifesto"])
         if achados["ligacoes"]:
             check["ok"], check["ligacoes"] = False, sorted({*check.get("ligacoes", []), *achados["ligacoes"]})
         if achados["pulados"]:
@@ -615,13 +626,16 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
             {"copia": manifest.get("label"), "inicio": utcnow(),
              "situacao": "restauração em andamento ou não liberada: não use esta raiz"}, ensure_ascii=False),
             encoding="utf-8")
-        feito = _reaplicar(raiz, manifest, Path(tombstone_log), texto, linhas, log_id,
-                           int(conhecido.get("linhas") or 0), executado_por, livro, fim)
+        feito = _reaplicar(raiz, manifest, caminho_registro, registro_listado, texto, linhas, log_id,
+                           int(conhecido.get("linhas") or 0), executado_por, conteudo_livro, fim)
         if "recusa" in feito:
             return nao_liberar(feito["recusa"], reapplied=feito["reapplied"])
         if feito["summary"]["integrity_check"] != "ok":
             return nao_liberar("o banco restaurado não passou na conferência de integridade: não liberar",
                                reapplied=feito["reapplied"], db=feito["summary"])
+        # A raiz só aparece no destino já liberada: a marca sai ainda no preparo e a reconferência cobre essa forma final.
+        (raiz / "state" / MARCA_NAO_LIBERADA).unlink()
+        feito["estado"].pop(MARCA_NAO_LIBERADA, None)
         esperado = {**{f["path"]: None if f["path"] in feito["alterados"] else f["sha256"] for f in manifest["files"]},
                     **{f"state/{nome}": sha for nome, sha in feito["estado"].items()}}
         try:  # imediatamente antes da promoção: a raiz preparada é a que foi conferida e reaplicada (#12)
@@ -641,7 +655,6 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
         except OSError as exc:  # outra recusa do sistema: a causa é a renomeação, não o destino (1.7.10)
             return nao_liberar(f"a renomeação final para o destino falhou ({exc}): não liberar",
                                reapplied=feito["reapplied"])
-        (target_root / "state" / MARCA_NAO_LIBERADA).unlink()  # liberada: o destino é a raiz conferida
     result = {"released": True, "reapplied": feito["reapplied"], "registro": log_id,
               "nao_reaplicado": NAO_REAPLICADO, "corte_do_registro": feito["corte"], "db": feito["summary"],
               "ancora": ancora, "check": check, **aviso_da_ancora(ancora), **limpeza.no_resultado(sobra),
@@ -667,8 +680,9 @@ def restore(backup_dir: Path, target_root: Path, tombstone_log: Path | None, *,
     return result
 
 
-def _reaplicar(raiz: Path, manifest: dict, tombstone_log: Path, texto: str, linhas: list, log_id: str | None,
-               posicao: int, executado_por: str, livro: Path | None, fim: dict) -> dict:
+def _reaplicar(raiz: Path, manifest: dict, tombstone_log: Path, registro_listado: os.stat_result, texto: str,
+               linhas: list, log_id: str | None, posicao: int, executado_por: str,
+               conteudo_livro: bytes | None, fim: dict) -> dict:
     """Reaplica o registro protegido na raiz PREPARADA (#12: nada fora do preparo) e fecha a restauração com o evento
     `restore_completed` (`fim`: âncora e ressalvas). `posicao`: linhas já refletidas no banco copiado. Recusa no
     meio: {"recusa", "reapplied"}; senão, o que foi reaplicado, o corte, o resumo do banco, os arquivos reescritos e
@@ -758,7 +772,11 @@ def _reaplicar(raiz: Path, manifest: dict, tombstone_log: Path, texto: str, linh
             reaplicar(idx, rec)
         # Escritores ativos na origem: o que entrou no registro durante a restauração também entra.
         for _rodada in range(5):
-            atual = _ler_texto(Path(tombstone_log)) or ""
+            try:
+                atual = _ler_texto(Path(tombstone_log), registro_listado) or ""
+            except (OSError, ValidationError):
+                return {"recusa": "registro de retiradas trocado durante a restauração: não liberar; confira o "
+                                  "registro e restaure de novo", "reapplied": reapplied}
             if atual == texto:
                 break
             if not atual.startswith(texto):
@@ -777,8 +795,8 @@ def _reaplicar(raiz: Path, manifest: dict, tombstone_log: Path, texto: str, linh
                               "origem e restaure de novo", "reapplied": reapplied}
         # O destino segue com o registro NO MESMO CORTE do banco: o conteúdo reaplicado, não o arquivo vivo.
         destino_log.write_bytes(texto.encode("utf-8"))
-        if livro is not None and Path(livro).is_file():
-            shutil.copy2(livro, raiz / "state" / LIVRO_COPIAS)  # a raiz restaurada conhece as âncoras
+        if conteudo_livro is not None:
+            (raiz / "state" / LIVRO_COPIAS).write_bytes(conteudo_livro)  # exatamente o livro que conferiu a âncora
         try:
             pendentes = flush_outbox(con, destino_log)  # decisões do banco copiado ainda não exportadas
         except (OSError, ValidationError) as exc:

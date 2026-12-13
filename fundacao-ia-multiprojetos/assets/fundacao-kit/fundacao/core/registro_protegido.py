@@ -6,9 +6,11 @@ caminho (avaliação E11, F-03); gravar, a fila de saída e a restauração segu
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
+from . import preparo
 from .contracts import ValidationError
 
 REGISTRO = "registro"  # tipo da linha de identidade do registro protegido
@@ -25,12 +27,17 @@ def _ilegivel(linha: int, motivo: str) -> ValidationError:
     return ValidationError("registro de retiradas ilegível", linha=linha, motivo=motivo)
 
 
-def _ler_texto(log_path: Path) -> str | None:
+def _ler_texto(log_path: Path, listado: os.stat_result | None = None) -> str | None:
+    """Lê o registro sem seguir ligação; `listado` prende releituras ao mesmo objeto capturado no início."""
     path = Path(log_path)
-    if not path.exists():
-        return None
     try:
-        return path.read_bytes().decode("utf-8")
+        st = listado or os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if st.st_nlink > 1:
+        raise ValidationError("registro de retiradas com vínculo físico: recusado", caminho=str(path))
+    try:
+        return preparo.ler(path, st).decode("utf-8")
     except UnicodeDecodeError:
         raise _ilegivel(0, "não é texto UTF-8") from None
 

@@ -191,6 +191,56 @@ class TestN12PreparoPrivado(FoundationTestCase):
         self.assertIn("projects/juridico-lab/INSTRUCOES.md", res["reason"])
         self.assertEqual(list(dest.parent.glob(f".{dest.name}.preparo-*")), [], "o preparo não liberado ficou")
 
+    def test_12_livro_mudado_depois_da_captura_nao_e_reaberto(self):
+        snap = self.copia("a12-livro")
+        livro = self.root / "state" / backup.LIVRO_COPIAS
+        original = livro.read_bytes()
+        real = backup.preparo.trazer_copia
+
+        def mudar_depois_da_captura(*args, **kwargs):
+            resultado = real(*args, **kwargs)
+            livro.write_text(json.dumps({"segredo_ficticio": CANARIO}) + "\n", encoding="utf-8")
+            return resultado
+
+        dest = self.pasta("dest")
+        with mock.patch.object(backup.preparo, "trazer_copia", side_effect=mudar_depois_da_captura):
+            res = backup.restore(snap, dest, self.log)
+        self.assertTrue(res["released"], res)
+        self.assertEqual((dest / "state" / backup.LIVRO_COPIAS).read_bytes(), original,
+                         "a restauração reabriu o livro mutável depois de usá-lo como âncora")
+
+    def test_12_registro_substituido_depois_da_captura_impede_liberacao(self):
+        snap = self.copia("a12-registro")
+        real = backup.preparo.trazer_copia
+
+        def substituir_depois_da_captura(*args, **kwargs):
+            resultado = real(*args, **kwargs)
+            novo = self.log.with_suffix(".novo")
+            novo.write_bytes(self.log.read_bytes())
+            os.replace(novo, self.log)
+            return resultado
+
+        dest = self.pasta("dest")
+        with mock.patch.object(backup.preparo, "trazer_copia", side_effect=substituir_depois_da_captura):
+            res = backup.restore(snap, dest, self.log)
+        self.assertFalse(res["released"], res)
+        self.assertIn("registro de retiradas trocado", res["reason"])
+        self.assertFalse(dest.exists())
+
+    def test_12_marca_de_nao_liberada_sai_antes_da_promocao(self):
+        snap = self.copia("a12-marca")
+        real, conferido = backup.preparo.promover, []
+
+        def promover(raiz, destino):
+            conferido.append(not (Path(raiz) / "state" / backup.MARCA_NAO_LIBERADA).exists())
+            return real(raiz, destino)
+
+        dest = self.pasta("dest")
+        with mock.patch.object(backup.preparo, "promover", side_effect=promover):
+            res = backup.restore(snap, dest, self.log)
+        self.assertTrue(res["released"], res)
+        self.assertEqual(conferido, [True], "a liberação reabriu o nome mutável do destino depois da promoção")
+
     def test_12_troca_durante_a_leitura_da_copia_recusa_sem_ler_de_fora(self):
         from fundacao.core import preparo  # na 1.7.6 não existe: a cópia era lida no lugar, pelo nome
         snap = self.copia("a12-leitura")
