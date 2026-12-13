@@ -589,8 +589,22 @@ class PrepararProjeto(_Base):
         self.assertEqual(rel["somente_leitura"], [str(self.origem)])
         self.assertEqual(rel["preparar_maquina"]["codigo"], 0)
         self.assertFalse(rel["ubuntu"]["ligado"])
-        for trecho in ("preparar-wsl.sh", "--projeto caso-real", "--titular titular", "--perfil-windows"):
+        for trecho in ("preparar-wsl.sh", "--projeto 'caso-real'", "--titular 'titular'", "--perfil-windows",
+                       "--claude-versao '<versão>'", "--claude-sha256 '<hash do manifesto assinado>'"):
             self.assertIn(trecho, rel["proximo_passo"])
+
+    def test_metadados_do_claude_validos_seguem_e_os_hostis_param_antes_do_proximo_passo(self):
+        sha = "a" * 64
+        p, rel = self.projeto("-Simular", "-ClaudeVersao", "2.1.302", "-ClaudeSha256", sha)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("--claude-versao '2.1.302' --claude-sha256 '" + sha + "'", rel["proximo_passo"])
+        for opcao, valor, trecho in (("-ClaudeVersao", "2.1.302; id", "versão do Claude Code inválida"),
+                                     ("-ClaudeSha256", "a" * 63 + "$(id)", "SHA-256 do Claude Code inválido")):
+            with self.subTest(opcao=opcao):
+                p, rel = self.projeto("-Simular", opcao, valor)
+                self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+                self.assertIn(trecho, rel["mensagem"])
+                self.assertIsNone(rel["proximo_passo"])
 
     def test_grava_o_perfil_com_a_origem_e_a_negacao_do_registro_sem_backups(self):
         p, rel = self.projeto("-SemUAC")
@@ -1078,6 +1092,14 @@ class FonteDoPreparoDoProjeto(unittest.TestCase):
         self.assertEqual(maquina.count("function Get-PortaoDasCopias"), 1)
         self.assertNotIn("function Get-PortaoDasCopias", projeto)
         self.assertIn("Get-PortaoDasCopias", projeto)
+
+    def test_proximo_passo_cita_todos_os_valores_dinamicos_para_o_bash(self):
+        texto = PROJETO_PS1.read_text(encoding="utf-8-sig")
+        self.assertIn("function ConvertTo-ArgumentoBash", texto)
+        self.assertEqual(texto.count("ConvertTo-ArgumentoBash"), 8)  # a definição e os sete argv dinâmicos
+        self.assertIn("$ClaudeVersao -cmatch $VERSAO_CLAUDE", texto)
+        self.assertIn("$ClaudeSha256 -cmatch $SHA256", texto)
+        self.assertIn("($argumentosWsl -join ' ')", texto)
 
 
 if __name__ == "__main__":

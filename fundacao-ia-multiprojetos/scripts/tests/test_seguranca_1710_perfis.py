@@ -699,7 +699,7 @@ class FontesDosScriptsDoWindows(unittest.TestCase):
     def test_o_passo_do_ubuntu_mostrado_roda_o_bash_sem_o_ambiente_do_terminal(self):
         texto = (SKILL / "assets" / "host" / "windows" / "preparar-projeto.ps1").read_text(encoding="utf-8-sig")
         self.assertIn("$rel.proximo_passo = '/usr/bin/env -i HOME=\"$HOME\" PATH=/usr/bin:/bin /usr/bin/bash --noprofile "
-                      "--norc \"' +", texto)
+                      "--norc ' +", texto)
 
 
 if __name__ == "__main__":
