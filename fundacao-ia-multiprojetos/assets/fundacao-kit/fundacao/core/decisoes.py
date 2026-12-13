@@ -647,20 +647,24 @@ def registrar_decisao(con, principal: Principal, pasta_projeto, verificacao: dic
     with disco.Pasta(pasta, ("decisoes",)) as dec:
         reg, bruto = dec.caminho / REGISTRO, dec.ler(REGISTRO, disco.TETO_REGISTRO) or b""
         no_registro = any(li.get("sha256_decisao") == sha for li in ler_registro(reg, bruto))
-        na_trilha = any(p.get("sha256_decisao") == sha for p in registros_na_trilha(con, projeto))
-        if no_registro and na_trilha:
-            return {"registro": "já registrada", "registro_arquivo": str(reg)}
-        assinatura = verificacao.get("assinatura") or {}
-        linha = {k: verificacao[k] for k in ("decisao_id", "tipo", "task_id", "sha256_decisao", "entrega")}
-        linha.update(impressao_digital=assinatura.get("impressao_digital"),
-                     sha256_assinatura=assinatura.get("sha256_assinatura"), registrado_por=principal.principal_id,
-                     registrado_em=agora or time.strftime("%Y-%m-%dT%H:%M:%S%z"))
-        linha.update({k: verificacao[k] for k in ("preparado_em", "anterior_sha256", "anterior_evento")
-                      if verificacao.get(k) is not None})
-        if sem_assinatura:
-            linha["forca"] = "sem-assinatura"
-        if not na_trilha:
-            with transaction(con):  # conferir e gravar juntos: outra decisão não entra no meio (E11R-05)
+        with transaction(con):  # conferir, autorizar e gravar juntos: outra decisão/revogação não entra no meio
+            policy.recheck(principal, "write", resource_project(projeto))
+            if sem_assinatura:
+                policy.recheck(principal, "approve", resource_project(projeto))
+            na_trilha = any(p.get("sha256_decisao") == sha for p in registros_na_trilha(con, projeto))
+            if no_registro and na_trilha:
+                return {"registro": "já registrada", "registro_arquivo": str(reg)}
+            assinatura = verificacao.get("assinatura") or {}
+            linha = {k: verificacao[k] for k in ("decisao_id", "tipo", "task_id", "sha256_decisao", "entrega")}
+            linha.update(impressao_digital=assinatura.get("impressao_digital"),
+                         sha256_assinatura=assinatura.get("sha256_assinatura"),
+                         registrado_por=principal.principal_id,
+                         registrado_em=agora or time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+            linha.update({k: verificacao[k] for k in ("preparado_em", "anterior_sha256", "anterior_evento")
+                          if verificacao.get(k) is not None})
+            if sem_assinatura:
+                linha["forca"] = "sem-assinatura"
+            if not na_trilha:
                 motivo = fora_de_ordem(con, projeto, verificacao)
                 if motivo:
                     raise DecisaoInvalida(motivo, decisao_id=verificacao.get("decisao_id"))
@@ -669,8 +673,8 @@ def registrar_decisao(con, principal: Principal, pasta_projeto, verificacao: dic
                             payload={k: linha[k] for k in ("decisao_id", "tipo", "sha256_decisao", "sha256_assinatura",
                                                            "impressao_digital", "preparado_em", "anterior_sha256",
                                                            "anterior_evento") if k in linha})
-        if not no_registro:
-            dec.anexar(REGISTRO, (json.dumps(linha, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+            if not no_registro:
+                dec.anexar(REGISTRO, (json.dumps(linha, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
     return {"registro": "registrada agora", "registro_arquivo": str(reg), "linha": linha}
 
 

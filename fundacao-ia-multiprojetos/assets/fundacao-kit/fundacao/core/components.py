@@ -19,6 +19,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -179,7 +180,8 @@ def entrypoint_file(root: Path, entry: dict) -> Path:
 
 def set_enabled(root: Path, con: sqlite3.Connection, admin: Principal, component_id: str,
                 enabled: bool) -> dict:
-    Policy(con).require(admin, "admin", "foundation")
+    policy = Policy(con)
+    policy.require(admin, "admin", "foundation")
     path = entry_path(root, component_id)
     entry = load_entry(root, component_id)
     entry["enabled"] = enabled
@@ -188,6 +190,7 @@ def set_enabled(root: Path, con: sqlite3.Connection, admin: Principal, component
         entry["entrypoint_sha256"] = sha256_file(entrypoint_file(root, entry))
     from .backup import enqueue_protected, flush_outbox  # import tardio evita ciclo
     with transaction(con):
+        policy.recheck(admin, "admin", "foundation")
         events.emit(con, "component_enabled" if enabled else "component_disabled",
                     subject=admin.principal_id, payload={"component_id": component_id,
                                                          "version": entry["version"]})
@@ -199,8 +202,10 @@ def set_enabled(root: Path, con: sqlite3.Connection, admin: Principal, component
             enqueue_protected(con, {
                 "entity_type": "component_disable", "entity_id": f"componente:{component_id}",
                 "component_id": component_id, "decided_by": admin.principal_id, "decided_at": utcnow()})
-    # Temporário imprevisível e exclusivo: o `<id>.tmp` previsível podia ser ligação plantada (Codex 1.7.6, #11).
-    publicar(path, (json.dumps(entry, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        # Temporário imprevisível e exclusivo: o `<id>.tmp` previsível podia ser ligação plantada (Codex 1.7.6, #11).
+        # A publicação fica sob a mesma trava da reconferência: uma revogação concorrente entra antes dela ou depois
+        # de o novo estado já ter sido publicado, nunca no intervalo entre autorizar e mudar o registro.
+        publicar(path, (json.dumps(entry, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     if not enabled:
         flush_outbox(con, Path(root) / "state" / "retiradas.jsonl")
     avisos = host_warnings(root, entry)
@@ -272,8 +277,10 @@ def dispatch(root: Path, con: sqlite3.Connection, principal: Principal, project_
     if project_id not in entry["allowed_projects"]:
         _record(con, entry, project_id, principal.principal_id, "denied_project")
         raise ComponentDisabled("componente não habilitado para este projeto", component_id=component_id)
+    policy = Policy(con)
+    recurso = resource_project(project_id)
     try:
-        Policy(con).require(principal, "use", resource_project(project_id))
+        policy.require(principal, "use", recurso)
         proj_dir = project_root(root, con, principal, project_id, action="read")
     except FundacaoError:
         _record(con, entry, project_id, principal.principal_id, "denied_access")
@@ -310,14 +317,24 @@ def dispatch(root: Path, con: sqlite3.Connection, principal: Principal, project_
     # (sem isso, texto acentuado podia virar saída vazia ou erro silencioso).
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
-    _record(con, entry, project_id, principal.principal_id, "executed")
+
+    @contextmanager
+    def inicio_autorizado():
+        # `executar` entra neste contexto somente ao redor de Popen: a trava não dura pela execução inteira, mas a
+        # revogação também não consegue confirmar entre estas reconferências e a criação do processo.
+        with transaction(con):
+            policy.recheck(principal, "use", recurso)
+            policy.recheck(principal, "read", recurso)
+            _record(con, entry, project_id, principal.principal_id, "executed")
+            yield
+
     try:
         # O executor de árvore (core/processo.py): o prazo vale para o componente E para os descendentes (Job
         # Object no Windows; grupo de processos nos demais), o que o componente deixar rodando ao terminar também
         # é encerrado (auditoria A06), e stdout ou stderr acima do teto encerra a árvore na hora (#9).
         proc = executar([sys.executable, "-m", "fundacao.core.runner", module, func], pedido,
                         entry["timeout_seconds"], str(Path(root).resolve()), env,
-                        tetos=(limites["stdout_bytes"], limites["stderr_bytes"]))
+                        tetos=(limites["stdout_bytes"], limites["stderr_bytes"]), iniciar_em=inicio_autorizado)
     except subprocess.TimeoutExpired:
         events.emit(con, "component_timeout", project_id=project_id, subject=principal.principal_id,
                     payload={"component_id": component_id})

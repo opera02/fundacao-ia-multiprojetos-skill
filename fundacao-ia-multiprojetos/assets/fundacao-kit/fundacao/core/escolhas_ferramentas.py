@@ -18,6 +18,7 @@ import re
 
 from . import catalogo, events
 from .aberturas_disco import LeituraRecusada, Pasta
+from .auth import Policy, resource_project
 from .contracts import ValidationError
 from .db import transaction
 from .projects import project_root
@@ -162,6 +163,7 @@ def _registrar(cat, con, raiz, principal, projeto, tid, motivo, item, tipo) -> d
         if item and not _itens_da_escolha(t, item):
             raise ValidationError("item inexistente ou retirado nesta ferramenta", id=tid)
     with transaction(con):
+        Policy(con).recheck(principal, "write", resource_project(projeto))
         antes = eventos_da_escolha(con, projeto)
         estado = reproduzir(antes)
         if tipo == EV_LARGADA and not any(k[0] == tid and (not item or k[1] == item) for k in estado):
