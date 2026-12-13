@@ -294,24 +294,21 @@ de negações ficam (o registro só cresce). Nada no banco nem no kit da raiz mu
   identidade delas pelo caminho. Quem escreve na pasta do projeto enquanto o inventário roda (outra sessão do mesmo
   projeto, código que ela rode ou um processo que ela tenha deixado rodando) pode trocar uma pasta do projeto por uma
   ligação para fora e fazer três coisas. (1) A varredura lista a pasta de fora: nomes de lá (de arquivos de instrução e
-  também de pastas, ligações e entradas que não se leem) podem entrar em qualquer lista do resultado; com as opções de
-  antes do inventário, arquivos de instrução de lá podem ser abertos e recusados, sem leitura; e o nome da pasta de
-  cada skill e o nome do arquivo de cada agente achados lá, tirados do caminho, sem ler nada, entram nas negações do
-  resultado e, no preparo com `--registrar-aninhadas`, no registro de negações, que soma sem olhar se o inventário saiu
+  também de pastas, ligações e entradas que não se leem) podem entrar em qualquer lista do resultado; o nome da pasta
+  de cada skill e o nome do arquivo de cada agente achados lá, tirados do caminho, sem ler conteúdo, entram nas
+  negações do resultado e, no preparo com `--registrar-aninhadas`, no registro de negações, que soma sem olhar se o inventário saiu
   completo. O inventário sai parcial ou COMPLETO: completo, ele pode não ter visto uma instrução da pasta do projeto
-  que foi trocada (ela não foi vista, e o resultado não diz) e trazer nomes de fora. (2) A leitura abre todo arquivo
-  cujo caminho o inventário classifica (instruções, `SKILL.md`, agentes, comandos e regras, `settings*.json` sob
-  `.claude`, `.mcp.json` e o que há sob `.codex`) e pode ler um arquivo de fora: a soma SHA-256 dele entra no
-  inventário e, nos de skill e de agente, o `name` do cabeçalho, no lugar dos do arquivo do projeto (cujo `name` então
-  não vai às negações). O inventário pode sair completo, sem lacuna nem aviso; no preparo com `--registrar-aninhadas`,
-  o nome de fora vai para o registro de negações. As conferências da leitura são ancoradas no caminho e não fecham
-  isso; a leitura de fora foi reproduzida numa corrida de verdade, com as opções do host. (3) A conferência das
-  ligações lista uma pasta de fora e examina nela o nome procurado: a ligação pode ser aceita ou recusada pelo que há
-  lá (o que decide a ferramenta `Agent`), com a grafia de lá no alvo da ligação aceita, e o inventário pode sair
-  completo com a ligação aceita. Do conteúdo de fora entram só a soma e o `name`; o resto são nomes e o que cada um é
-  (se existe, se é arquivo ou pasta). No preparo do Ubuntu (`instalar-projeto`, chamado com `sudo`), quem roda o
-  inventário é o root, e o alcance é o do root; a conferência da abertura roda como o usuário do titular, e o alcance
-  dela é o do usuário. (1), na varredura principal, e (2) já valiam na 1.7.12.1; (3) e a repetição de (1) nas linhas de
+  que foi trocada (ela não foi vista, e o resultado não diz) e trazer nomes de fora. (2) A revisão original também
+  registrava que a leitura podia acompanhar essa troca e derivar de fora a soma SHA-256 e o `name`. A correção
+  posterior abre a raiz do inventário uma vez e desce por descritores relativos com `O_DIRECTORY|O_NOFOLLOW`; uma
+  ligação anterior é recusada, e uma troca posterior continua presa à pasta já aberta. Tipo, vínculos, soma e começo
+  vêm do `fstat` e da leitura da folha aberta, portanto esse item já não alcança conteúdo de fora no preparo do Ubuntu.
+  (3) A conferência das ligações lista uma pasta de fora e examina nela o nome procurado: a ligação pode ser aceita ou
+  recusada pelo que há lá (o que decide a ferramenta `Agent`), com a grafia de lá no alvo da ligação aceita, e o
+  inventário pode sair
+  completo com a ligação aceita. De fora ainda entram nomes e o que cada um é (se existe, se é arquivo ou pasta), não
+  conteúdo para soma ou `name`. A conferência da abertura roda como o usuário do titular, e o alcance dela é o do
+  usuário. (1), na varredura principal, e o (2) original já valiam na 1.7.12.1; (3) e a repetição de (1) nas linhas de
   leitura são desta versão. Tudo o que esta atualização diz sobre ligação vale para a pasta que não muda durante a
   varredura. Como o inventário pode sair completo sem ter visto uma instrução do projeto, o preparo com outra sessão
   escrevendo na pasta é um risco para a decisão da ferramenta `Agent`: rode o preparo com as sessões do projeto
@@ -319,8 +316,8 @@ de negações ficam (o registro só cresce). Nada no banco nem no kit da raiz mu
   por uma sessão sobrevive ao fim dela). A conferência da abertura roda com outras sessões abertas, e contra essa troca
   ela é guarda-corpo, não barreira. Onde a raiz fica num disco do Windows (`/mnt/<letra>`), o isolamento entre projetos
   já é só lógico; se o sandbox confinar os comandos da sessão à pasta do projeto (ainda não provado) e a cópia da
-  skill de que o preparo roda ficar fora do alcance dela, este passa a ser o caminho que sobra da sessão até uma
-  leitura feita como root, no preparo. Fica para a próxima versão descer pelas pastas e abri-las por descritor.
+  skill de que o preparo roda ficar fora do alcance dela, a leitura feita como root continua limitada à raiz
+  ancorada. Falta descer pelas pastas também para o exame e a listagem, fechando o retrato inteiro.
 - No Windows, a ligação criada pelo Ubuntu não se lê e conta como lacuna: o aviso de inventário parcial no preparo do
   Windows é esperado nesses projetos e diz isso, e quem decide a ferramenta `Agent` é o preparo do Ubuntu. O link simbólico
   criado pelo Windows não foi medido (a máquina de desenvolvimento não tem o privilégio de criá-lo).

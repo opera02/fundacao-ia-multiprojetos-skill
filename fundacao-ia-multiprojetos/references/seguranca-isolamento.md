@@ -648,22 +648,20 @@ depois de tirar a identidade delas pelo caminho; como a do `instalar_kit.py`, a 
 puder escrever na pasta do projeto ao mesmo tempo (outra sessão do mesmo projeto, código que ela rode ou um processo que
 ela tenha deixado rodando) e trocar uma pasta do projeto por uma ligação para fora durante a varredura pode fazer (1) a
 varredura listar a pasta de fora (nomes de lá, de arquivos de instrução e também de pastas, ligações e entradas que
-não se leem, podem entrar em qualquer lista do resultado; com as opções de antes do inventário, arquivos de instrução
-de lá podem ser abertos e recusados, sem leitura; o nome da pasta de cada skill e o nome do arquivo de cada agente
-achados lá, tirados do caminho, entram nas negações do resultado e, com `--registrar-aninhadas`, no registro de
+não se leem, podem entrar em qualquer lista do resultado; o nome da pasta de cada skill e o nome do arquivo de cada
+agente achados lá, tirados do caminho, entram nas negações do resultado e, com `--registrar-aninhadas`, no registro de
 negações, que soma sem olhar se o inventário saiu completo; o inventário sai parcial ou COMPLETO, e completo pode não
-ter visto uma instrução da pasta do projeto que foi trocada, sem dizê-lo), (2) a leitura abrir todo arquivo cujo
-caminho o inventário classifica (instruções, `SKILL.md`, agentes, comandos e regras, `settings*.json` sob `.claude`,
-`.mcp.json` e o que há sob `.codex`) e ler um de fora (a soma SHA-256 dele entra no inventário e, nos de skill e de
-agente, o `name` do cabeçalho, no lugar dos do arquivo do projeto, cujo `name` então não vai às negações; o inventário
-pode sair completo, sem lacuna nem aviso; com `--registrar-aninhadas`, o nome de fora vai ao registro de negações; a
-leitura de fora foi reproduzida numa corrida de verdade, com as opções do host) e (3) a conferência das ligações
+ter visto uma instrução da pasta do projeto que foi trocada, sem dizê-lo) e (2) a conferência das ligações
 listar uma pasta de fora e examinar nela o nome procurado (a ligação pode ser aceita ou recusada pelo que há lá, o que
 decide a ferramenta `Agent`, com a grafia de lá no alvo da ligação aceita, e o inventário pode sair completo com ela
-aceita). Do conteúdo de fora, só a soma e o `name`; o resto são nomes e o que cada um é (se existe, se é arquivo ou
-pasta). No preparo do Ubuntu (`instalar-projeto`, chamado com `sudo`), quem roda o inventário é o root, e o alcance é o
-do root; a conferência da abertura roda como o usuário do titular, e o alcance dela é o do usuário. (1), na varredura
-principal, e (2) já valiam na 1.7.12.1 (as linhas de leitura da 1.7.13 repetem o (1)); (3) é da 1.7.13. Tudo o que as
+aceita). A leitura é a exceção fechada: no POSIX, `listar` abre uma vez a raiz do inventário com
+`O_DIRECTORY|O_NOFOLLOW`, e `ler` abre uma vez cada componente relativamente a esse descritor, sem seguir ligação;
+o `fstat` da folha aberta decide tipo e vínculos, e só ela fornece a soma e o `name`. Se a troca acontece antes da
+abertura do componente, ele é recusado; se acontece depois, o descritor continua na pasta original. Portanto, nem o
+inventário chamado com `sudo` lê o inode de fora ou deriva dele soma e `name`; de fora ainda podem entrar nomes e tipos.
+No Windows, a leitura portátil conserva as conferências por caminho; o caminho privilegiado do Ubuntu usa descritores.
+A conferência da abertura roda como o usuário do titular, e o alcance dela é o do usuário. (1), na varredura principal,
+já valia na 1.7.12.1 (as linhas de leitura da 1.7.13 o repetem); (2) é da 1.7.13. Tudo o que as
 referências dizem sobre ligação no inventário vale para a pasta que não muda durante a varredura. Como o inventário
 pode sair completo sem ter visto uma instrução do projeto, o preparo com outra sessão escrevendo na pasta é um risco
 para a decisão da ferramenta `Agent`: rode o preparo sem outra sessão do projeto aberta (a ordem da atualização manda
@@ -672,8 +670,8 @@ fim dela). A conferência da abertura roda com outras sessões abertas e, contra
 barreira. Com a raiz num disco do Windows (`/mnt/<letra>`), o isolamento entre projetos já é só lógico e o limite
 acima já declara um caminho pior (o preparo como root roda a partir de uma pasta que a conta grava); se o sandbox
 confinar os comandos da sessão à pasta do projeto (o objetivo declarado, ainda não provado) e a cópia da skill de
-que o preparo roda ficar fora do alcance dela, este passa a ser o caminho que sobra da sessão até uma leitura feita
-como root. Fica para a próxima versão descer pelas pastas e abri-las por descritor [revisão de segurança da 1.7.13,
+que o preparo roda ficar fora do alcance dela, a leitura feita como root continua limitada à raiz ancorada. Falta
+descer pelas pastas também para o exame e a listagem, fechando o retrato inteiro [revisão de segurança da 1.7.13,
 segunda rodada].
 
 ## 7. Catálogo de provas negativas (use marcadores-canário fictícios)

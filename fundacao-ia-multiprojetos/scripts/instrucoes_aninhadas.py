@@ -108,39 +108,36 @@ que ele registra foi visto, no caminho que cita, durante a varredura), mas não 
 examinada nem que continue sendo a do projeto (veja "Limite declarado", abaixo), e a entrada que some é pulada calada,
 como antes.
 Limite declarado (1.7.13). Tudo o que este texto diz sobre ligação, sobre o que fica do outro lado dela e sobre o que
-não é aberto nem lido fora do projeto vale para a pasta que NÃO MUDA durante a varredura. Quem consegue escrever na
-pasta do projeto enquanto o inventário roda (outra sessão do mesmo projeto, código que ela rode ou um processo que ela
-tenha deixado rodando) pode trocar uma pasta do projeto por uma ligação para fora durante a varredura, e então: (i) a
-varredura lista a pasta de fora e desce por ela: nomes de lá (de arquivos de instrução e também de pastas, ligações e
-entradas que não se leem) podem entrar em qualquer lista do resultado (`itens`, sem soma, `nao_lidos`,
-`ligacoes_nao_seguidas` e as outras); com as opções de antes do inventário, arquivos de instrução de lá podem ser
-abertos e recusados, sem leitura; e o nome da pasta de cada skill e o nome do arquivo de cada agente achados lá, tirados
-do caminho, sem ler nada, entram nas negações do resultado e, no preparo com `--registrar-aninhadas`, no registro de
-negações (que soma sem olhar se o inventário saiu completo). O inventário sai parcial ou COMPLETO: completo, ele pode
-não ter visto uma instrução da pasta do projeto que foi trocada (ela não foi vista, e o resultado não diz) e trazer
-nomes de fora. (ii) A leitura de um arquivo de instrução pode ler um arquivo de fora. Abre-se todo arquivo cujo caminho
-o inventário classifica (instruções, `SKILL.md`, agentes, comandos e regras, `settings*.json` sob `.claude`,
-`.mcp.json` e o que há sob `.codex`) e de cada um sai a soma SHA-256; o `name` do cabeçalho sai dos de skill e de
-agente. A soma e o `name` de fora entram no inventário, no lugar dos do arquivo do projeto (cujo `name` então não vai
-às negações), e o inventário pode sair completo, sem lacuna nem aviso; com `--registrar-aninhadas` no preparo do host,
-o nome de fora vai para o registro de negações. As conferências de `ler`, `exato` inclusive, são ancoradas no caminho
-e não provam que o arquivo lido é o do projeto: não fecham isso. A leitura de fora foi reproduzida numa corrida de
-verdade, com as opções do host. (iii) A conferência `ligacoes_do_projeto` lista uma pasta de fora e examina nela o nome
-procurado: a ligação pode ser aceita ou recusada pelo que há lá (o que decide a ferramenta `Agent`), com a grafia de lá
-no alvo da ligação aceita, e o inventário pode sair completo com a ligação aceita. Do conteúdo de fora entram só a soma
-e o `name`; o resto são nomes e o que cada um é (se existe, se é arquivo ou pasta). No preparo do Ubuntu
-(`instalar-projeto`, chamado com `sudo`), quem roda o inventário é o root, e o alcance é o do root; a conferência da
-abertura roda como o usuário do titular, e o alcance dela é o do usuário. (i), na varredura principal, e (ii) já
-valiam antes da 1.7.13; (iii) e a repetição de (i) nas linhas de leitura são desta versão. Como o inventário pode sair
-completo sem ter visto uma instrução do projeto, o preparo com outra sessão escrevendo na pasta é um risco para a
-decisão da ferramenta `Agent`: rode o preparo com as sessões do projeto fechadas e nenhum processo delas rodando (a
+não é listado fora do projeto vale para a pasta que NÃO MUDA durante a varredura. Quem consegue escrever na pasta do
+projeto enquanto o inventário roda (outra sessão do mesmo projeto, código que ela rode ou um processo que ela tenha
+deixado rodando) pode trocar uma pasta do projeto por uma ligação para fora durante a varredura, e então: (i) a
+varredura pode listar a pasta de fora e descer por ela: nomes de lá (de arquivos de instrução e também de pastas,
+ligações e entradas que não se leem) podem entrar em qualquer lista do resultado (`itens`, sem soma, `nao_lidos`,
+`ligacoes_nao_seguidas` e as outras); o nome da pasta de cada skill e o nome do arquivo de cada agente achados lá,
+tirados do caminho, sem ler conteúdo, entram nas negações do resultado e, no preparo com
+`--registrar-aninhadas`, no registro de negações (que soma sem olhar se o inventário saiu completo). O inventário sai
+parcial ou COMPLETO: completo, ele pode não ter visto uma instrução da pasta do projeto que foi trocada (ela não foi
+vista, e o resultado não diz) e trazer nomes de fora. No POSIX, o conteúdo não acompanha essa troca: `listar` abre
+uma vez a raiz do inventário com `O_DIRECTORY|O_NOFOLLOW`, e `ler` abre cada componente de `partes` relativamente a esse
+descritor, também com `O_DIRECTORY|O_NOFOLLOW`, até abrir a folha com `O_NOFOLLOW`; tipo, vínculos, soma e começo vêm
+do `fstat` e da leitura dessa folha. A troca anterior à abertura de uma pasta é recusada; a posterior continua presa
+à pasta já aberta. Assim, a soma e o `name` só podem vir de um inode alcançado pela raiz ancorada, inclusive no preparo
+do Ubuntu chamado com `sudo`. (ii) A conferência `ligacoes_do_projeto` ainda pode listar uma pasta de fora e examinar
+nela o nome procurado: a ligação pode ser aceita ou recusada pelo que há lá (o que decide a ferramenta `Agent`), com a
+grafia de lá no alvo da ligação aceita, e o inventário pode sair completo com ela aceita. Do lado de fora entram nomes
+e o que cada um é (se existe, se é arquivo ou pasta), não o conteúdo lido para soma ou `name`. No Windows, a leitura
+portátil conserva as conferências por caminho; o caminho privilegiado do Ubuntu é o ancorado por descritor. (i), na
+varredura principal, já valia antes da 1.7.13; (ii) e a repetição de (i) nas linhas de leitura são desta versão. Como
+o inventário pode sair completo sem ter visto uma instrução do projeto, o preparo com outra sessão escrevendo na pasta
+é um risco para a decisão da ferramenta `Agent`: rode o preparo com as sessões do projeto fechadas e nenhum processo
+delas rodando (a
 ordem da atualização já manda fechar todas as sessões; não foi medido se um processo deixado por uma sessão sobrevive
 ao fim dela). A conferência da abertura roda com outras sessões abertas, e contra essa troca ela é guarda-corpo, não
 barreira. Onde a raiz fica num disco do Windows (`/mnt/<letra>`), o isolamento entre projetos já é só lógico (seção 6
 de `references/seguranca-isolamento.md`); se o sandbox confinar os comandos da sessão à pasta do projeto (objetivo
-declarado, ainda não provado) e a cópia da skill de que o preparo roda ficar fora do alcance dela, este passa a ser o
-caminho que sobra da sessão até uma leitura feita como root. O que falta é descer pelas pastas e abri-las por
-descritor, em vez de examiná-las e listá-las pelo caminho; fica para a próxima versão.
+declarado, ainda não provado) e a cópia da skill de que o preparo roda ficar fora do alcance dela, a leitura
+privilegiada continua limitada à raiz ancorada. O que falta para fechar o retrato inteiro é também examinar e listar
+as pastas por descritor, em vez de pelo caminho.
 Código 0 quando leu tudo e todos os nomes cabem no padrão; 1 quando o inventário ficou parcial (ligação não seguida,
 teto, arquivo ou pasta não lida ou pulada — o resultado diz o quê) ou há nome fora do padrão ou incerto (para o B1
 registrar a lacuna); 2 se a pasta não existe.
@@ -150,6 +147,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import errno
 import hashlib
 import heapq
 import importlib.util
@@ -1167,34 +1165,59 @@ def percorrer(raiz: Path, situacao: dict, git_da_raiz_confiavel: bool = False, l
             situacao["contagem"]["itens_conferidas"] = conferidas["itens"]
 
 
-def ler(p: Path, raiz_real: Path, teto: int, exato: Path | None = None) -> tuple[str | None, bytes, int]:
-    """SHA-256 em blocos (None se o arquivo passar do teto), o começo do conteúdo e os bytes lidos. Abre sem seguir
-    ligação na folha (POSIX) e sem esperar em FIFO; confere, depois de abrir, que é o arquivo do lstat e que ele
-    resolve dentro da raiz. Arquivo com vínculo físico (mais de um nome, no lstat ou no fstat) não é lido. Com `exato`
-    (1.7.13), o caminho real tem de ser esse, antes de abrir e de novo depois, e a leitura recusa o arquivo cujo
-    caminho mudou e ficou mudado. As conferências (o `lstat` do começo, o caminho real, antes e depois, e a comparação
-    do `fstat` com o `lstat` do começo) são todas ancoradas no caminho: não provam que o arquivo aberto é o do projeto
-    quando uma pasta do caminho é trocada por uma ligação para fora durante a leitura, e então a soma e o `name` lidos
-    podem ser os de um arquivo de fora (limite declarado na docstring do módulo; o `exato` não o fecha). Numa pasta que
-    não muda durante a leitura, nada é lido fora da raiz."""
-    st = os.lstat(p)
-    if e_ligacao(st) or not stat.S_ISREG(st.st_mode):
-        raise Trocado(f"não é arquivo comum: {p.name}")
-    if st.st_nlink > 1:
-        raise VinculoFisico(f"vínculo físico: {p.name}")
-    if exato is not None and Path(os.path.realpath(p)) != exato:  # 1.7.13: ANTES de abrir
-        raise Trocado(f"mudou entre o exame e a leitura: {p.name}")
-    fd = os.open(p, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-                 | getattr(os, "O_NONBLOCK", 0))
+def _abrir_raiz(raiz: Path) -> int:
+    """Abre a raiz absoluta desde `/`, sem seguir ligação em nenhum componente do caminho recebido."""
+    flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    partes = Path(os.path.abspath(raiz)).parts
+    fd = os.open(partes[0], flags)
+    try:
+        for componente in partes[1:]:
+            proximo = os.open(componente, flags, dir_fd=fd)
+            anterior, fd = fd, proximo
+            os.close(anterior)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _abrir_da_raiz(raiz_fd: int, partes: tuple[str, ...], p: Path) -> int:
+    """Abre a folha a partir da raiz já aberta, uma pasta por vez, sem seguir ligação em componente algum."""
+    if not partes or any(not isinstance(c, str) or c in ("", ".", "..") or "/" in c for c in partes):
+        raise Trocado(f"caminho inválido: {p.name}")
+    pasta_fd = os.dup(raiz_fd)
+    flags_pasta = (getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+                    | getattr(os, "O_CLOEXEC", 0))
+    try:
+        for componente in partes[:-1]:
+            try:
+                proxima = os.open(componente, flags_pasta, dir_fd=pasta_fd)
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                    raise Trocado(f"mudou entre o exame e a leitura: {p.name}") from exc
+                raise
+            anterior, pasta_fd = pasta_fd, proxima
+            os.close(anterior)
+        try:
+            return os.open(partes[-1], os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+                           | getattr(os, "O_CLOEXEC", 0), dir_fd=pasta_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise Trocado(f"mudou entre o exame e a leitura: {p.name}") from exc
+            raise
+    finally:
+        os.close(pasta_fd)
+
+
+def _ler_aberto(fd: int, p: Path, teto: int) -> tuple[str | None, bytes, int]:
+    """Lê e fecha uma folha já aberta; toda decisão sobre ela vem do descritor."""
     h, inicio, lidos = hashlib.sha256(), b"", 0
     try:
         aberto = os.fstat(fd)
+        if not stat.S_ISREG(aberto.st_mode):
+            raise Trocado(f"não é arquivo comum: {p.name}")
         if aberto.st_nlink > 1:
             raise VinculoFisico(f"vínculo físico: {p.name}")
-        if (not stat.S_ISREG(aberto.st_mode) or (aberto.st_dev, aberto.st_ino) != (st.st_dev, st.st_ino)
-                or not (real := Path(os.path.realpath(p))).is_relative_to(raiz_real)
-                or (exato is not None and real != exato)):  # 1.7.13: de novo, já aberto
-            raise Trocado(f"mudou entre o exame e a leitura: {p.name}")
         while bloco := os.read(fd, min(BLOCO, teto + 1 - lidos)):
             lidos += len(bloco)
             if lidos > teto:
@@ -1204,6 +1227,58 @@ def ler(p: Path, raiz_real: Path, teto: int, exato: Path | None = None) -> tuple
     finally:
         os.close(fd)
     return h.hexdigest(), inicio, lidos
+
+
+def ler(p: Path, raiz_real: Path, teto: int, exato: Path | None = None, *, raiz_fd: int | None = None,
+        partes: tuple[str, ...] | None = None) -> tuple[str | None, bytes, int]:
+    """SHA-256 em blocos (None se passar do teto), o começo e os bytes lidos. No POSIX, parte de um descritor da raiz
+    e abre uma vez cada componente, sem seguir ligações; uma troca anterior é recusada e uma posterior fica presa à
+    pasta já aberta. `listar` empresta o mesmo `raiz_fd` à varredura toda; a chamada direta abre a raiz para esta
+    leitura. Tipo, número de vínculos e conteúdo vêm do descritor da folha. No Windows conserva as conferências por
+    caminho; em ambos, FIFO não causa espera e arquivo com vínculo físico não é lido."""
+    if os.name == "posix":
+        if partes is None:
+            try:
+                partes = Path(os.path.abspath(p)).relative_to(raiz_real).parts
+            except ValueError as exc:
+                raise Trocado(f"fora da raiz: {p.name}") from exc
+        if exato is not None:
+            try:
+                esperado = exato.relative_to(raiz_real).parts
+            except ValueError as exc:
+                raise Trocado(f"mudou entre o exame e a leitura: {p.name}") from exc
+            if partes != esperado:
+                raise Trocado(f"mudou entre o exame e a leitura: {p.name}")
+        nossa_raiz = raiz_fd is None
+        raiz_aberta = _abrir_raiz(raiz_real) if raiz_fd is None else raiz_fd
+        try:
+            fd = _abrir_da_raiz(raiz_aberta, partes, p)
+        finally:
+            if nossa_raiz:
+                os.close(raiz_aberta)
+        return _ler_aberto(fd, p, teto)
+
+    st = os.lstat(p)
+    if e_ligacao(st) or not stat.S_ISREG(st.st_mode):
+        raise Trocado(f"não é arquivo comum: {p.name}")
+    if st.st_nlink > 1:
+        raise VinculoFisico(f"vínculo físico: {p.name}")
+    if exato is not None and Path(os.path.realpath(p)) != exato:  # 1.7.13: ANTES de abrir
+        raise Trocado(f"mudou entre o exame e a leitura: {p.name}")
+    fd = os.open(p, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_NONBLOCK", 0))
+    try:
+        aberto = os.fstat(fd)
+        if aberto.st_nlink > 1:
+            raise VinculoFisico(f"vínculo físico: {p.name}")
+        if (not stat.S_ISREG(aberto.st_mode) or (aberto.st_dev, aberto.st_ino) != (st.st_dev, st.st_ino)
+                or not (real := Path(os.path.realpath(p))).is_relative_to(raiz_real)
+                or (exato is not None and real != exato)):  # 1.7.13: de novo, já aberto
+            raise Trocado(f"mudou entre o exame e a leitura: {p.name}")
+    except BaseException:
+        os.close(fd)
+        raise
+    return _ler_aberto(fd, p, teto)
 
 
 def _sumiu(p: Path) -> bool:
@@ -1380,6 +1455,7 @@ def listar(raiz: Path, git_da_raiz_confiavel: bool = False, ler_git_da_raiz: boo
     if ligacoes_do_projeto:  # 1.7.13: as aceitas pela regra do projeto e o motivo de cada lacuna, na ordem da varredura
         situacao["aceitas"], situacao["motivos"] = [], {}
     raiz_real, lidos = raiz.resolve(), 0
+    raiz_fd = _abrir_raiz(raiz) if os.name == "posix" else None
     # 1.7.13: no Linux, com as opções novas, o item lido tem de estar no caminho real `raiz_real/partes` (`exato`); com
     # linhas, o arquivo de instrução que sumiu de verdade é pulado calado, como a entrada que some antes do exame.
     exato = os.name == "posix" and (ligacoes_do_projeto or linhas > 1)
@@ -1395,7 +1471,8 @@ def listar(raiz: Path, git_da_raiz_confiavel: bool = False, ler_git_da_raiz: boo
             item, inicio, motivo = {"caminho": rel, "sha256": None}, b"", None
             teto = min(TETO_ARQUIVO, TETO_TOTAL - lidos)
             try:
-                item["sha256"], inicio, n = ler(p, raiz_real, teto, raiz_real.joinpath(*partes) if exato else None)
+                item["sha256"], inicio, n = ler(p, raiz_real, teto, raiz_real.joinpath(*partes) if exato else None,
+                                                raiz_fd=raiz_fd, partes=partes)
                 lidos += n
                 if item["sha256"] is None and teto < TETO_ARQUIVO:
                     situacao["limites"].add("bytes")
@@ -1426,7 +1503,11 @@ def listar(raiz: Path, git_da_raiz_confiavel: bool = False, ler_git_da_raiz: boo
                     item["nome_incerto"] = NOME_INCERTO if lido else NOME_NAO_LIDO
             achados[tipo].append(item)
     finally:
-        caminhos.close()  # 1.7.13: fecha o gerador, que para o motor das linhas em qualquer saída
+        try:
+            caminhos.close()  # 1.7.13: fecha o gerador, que para o motor das linhas em qualquer saída
+        finally:
+            if raiz_fd is not None:
+                os.close(raiz_fd)
     nomes, fora_do_padrao, neutralizar = nomes_para_o_host(achados["skills"])
     agentes, agentes_fora, arquivos_a_neutralizar = nomes_de_agentes(achados["agents"])
     completo = not (situacao["ligacoes"] or situacao["nao_lidos"] or situacao["limites"])

@@ -3,9 +3,9 @@
 Com `linhas` maior que 1, no Linux, linhas ajudantes adiantam o `lstat` das entradas e a listagem das pastas, e a
 principal anda a árvore na mesma ordem de hoje e decide tudo ela mesma: o resultado é o de `linhas=1`. Numa pasta que
 muda durante a varredura vale o contrato P (JULGAMENTO-V3, D3): cada fato registrado foi observado, no caminho que ele
-cita, durante a varredura; a leitura recusa o arquivo cujo caminho mudou e ficou mudado (B10); a entrada que some é
-pulada calada. A pasta do projeto trocada por uma ligação para fora durante a varredura é o limite declarado na
-docstring do módulo `instrucoes_aninhadas`: nenhum teste daqui o fecha.
+cita, durante a varredura; a leitura abre cada componente por descritor, recusa uma ligação ainda não aberta e fica
+presa à pasta já aberta (B10); a entrada que some é pulada calada. Trocar a pasta por uma ligação ainda pode mudar os
+nomes listados, mas B10 prova que não muda para fora o inode lido.
 
 Os testes que chamam `listar` ou `percorrer` com `linhas` maior que 1 são do Linux (no Windows nenhuma linha nasce). Os
 que montam o motor `_Adiantador` direto, com dublê (B19, B20, B22, B27 e B28), rodam nos dois sistemas; o B23 é só do
@@ -793,11 +793,11 @@ class TestPastaQueMuda(BaseLinhas):
                 self.assertFalse(res["completo"])
                 self.igual(res, hoje, f"linhas {n}")
 
-    def test_ler_exige_o_caminho_exato_com_as_opcoes_novas(self):  # B10
+    def test_ler_ancora_cada_pasta_e_nao_abre_o_arquivo_de_fora(self):  # B10
         raiz_real = self.raiz.resolve()
-        for pasta in ("a", "a2"):
-            self.criar(f"{pasta}/b/CLAUDE.md", f"original de {pasta}")
-        # a pasta do meio é trocada por uma ligação para outra pasta DENTRO da raiz (a mesma identidade, outro caminho)
+        self.criar("a/b/CLAUDE.md", "original de a")
+        dentro = self.criar("a2/.claude/skills/s/SKILL.md", SKILL_MD.format("nome-de-dentro"))
+        # A ligação que já está no caminho antes da abertura é recusada, com e sem `exato`.
         os.rename(self.raiz / "a", self.raiz / "movida")
         os.symlink(self.raiz / "movida", self.raiz / "a", target_is_directory=True)
         p = self.raiz / "a" / "b" / "CLAUDE.md"
@@ -808,31 +808,40 @@ class TestPastaQueMuda(BaseLinhas):
                 MOD.ler(p, raiz_real, 1000, exato=exato)
         self.assertEqual(f"ilegível: {type(ctx.exception).__name__}", "ilegível: Trocado")
         self.assertIn("mudou entre o exame e a leitura", str(ctx.exception))
-        self.assertEqual((abertos, lidos), ([], []))         # o arquivo nem foi aberto pelo caminho trocado
-        # sem as opções, `ler` é o de hoje: lê pelo caminho que atravessa a ligação, porque o alvo é da raiz
-        abertos.clear()
-        with espiar(os, "open", abertos):
-            lido = MOD.ler(p, raiz_real, 1000)
-        self.assertEqual(lido[0], sha("original de a"))
-        self.assertEqual(len(abertos), 1)
-        # a segunda conferência (D19): a troca cai entre a primeira conferência e o `os.open`; o conteúdo nunca é lido
-        p2 = self.raiz / "a2" / "b" / "CLAUDE.md"
-        exato2 = raiz_real / "a2" / "b" / "CLAUDE.md"
-        real_open, lidos2, abertos2 = os.open, [], []
+        self.assertNotIn(str(p), abertos)                    # nunca abre a folha pelo caminho completo
+        self.assertEqual(lidos, [])
+        with self.assertRaises(MOD.Trocado):
+            MOD.ler(p, raiz_real, 1000)
+
+        os.unlink(self.raiz / "a")
+        shutil.rmtree(self.raiz / "movida")
+        # A troca para FORA cai no inventário depois de abrir `a2`, antes de abrir o `SKILL.md`: o descritor continua
+        # na pasta original e só o inode dela pode fornecer soma, começo do conteúdo e `name`.
+        fora = self.criar(".claude/skills/s/SKILL.md", SKILL_MD.format("nome-de-fora"), raiz=self.fora)
+        original = os.stat(dentro)
+        externo = os.stat(fora)
+        real_open, folhas, trocou = os.open, [], []
 
         def abrir_e_trocar(caminho, *a, **k):
-            if os.fspath(caminho) == str(p2) and not abertos2:
+            fd = real_open(caminho, *a, **k)
+            nome = os.fspath(caminho)
+            if nome == "a2" and k.get("dir_fd") is not None and not trocou:
                 os.rename(self.raiz / "a2", self.raiz / "movida2")
-                os.symlink(self.raiz / "movida2", self.raiz / "a2", target_is_directory=True)
-            abertos2.append(os.fspath(caminho))
-            return real_open(caminho, *a, **k)
+                os.symlink(self.fora, self.raiz / "a2", target_is_directory=True)
+                trocou.append(1)
+            if nome == "SKILL.md" and k.get("dir_fd") is not None:
+                st = os.fstat(fd)
+                folhas.append((st.st_dev, st.st_ino))
+            return fd
 
-        with mock.patch.object(os, "open", abrir_e_trocar), espiar(os, "read", lidos2):
-            with self.assertRaises(MOD.Trocado):
-                MOD.ler(p2, raiz_real, 1000, exato=exato2)
-        self.assertEqual(lidos2, [])                         # nenhum `os.read`: o conteúdo não foi lido
-        self.assertEqual(MOD.ler(self.raiz / "movida2" / "b" / "CLAUDE.md", raiz_real, 1000,
-                                 exato=raiz_real / "movida2" / "b" / "CLAUDE.md")[0], sha("original de a2"))
+        with mock.patch.object(os, "open", abrir_e_trocar):
+            res = MOD.listar(self.raiz)
+        self.assertTrue(trocou)
+        item = next(i for i in res["itens"]["skills"] if i["caminho"] == "a2/.claude/skills/s/SKILL.md")
+        self.assertEqual(item["sha256"], sha(SKILL_MD.format("nome-de-dentro")))
+        self.assertEqual(item["nome"], "nome-de-dentro")
+        self.assertEqual(folhas, [(original.st_dev, original.st_ino)])
+        self.assertNotEqual(folhas[0], (externo.st_dev, externo.st_ino))
 
     def test_exame_adiantado_so_do_mesmo_direntry(self):  # B11 (R2, V7)
         self.criar("pasta/a.txt")
