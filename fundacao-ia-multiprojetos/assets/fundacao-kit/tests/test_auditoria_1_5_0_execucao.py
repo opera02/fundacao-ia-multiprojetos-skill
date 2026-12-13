@@ -573,7 +573,7 @@ class TestR09RotaCodex(unittest.TestCase):
 
     def _chamar(self, prov):
         cap = _Captura(self.JSONL)
-        with mock.patch.object(cli.shutil, "which", return_value="codex-fic"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/codex-fic"), \
                 mock.patch.object(cli, "_processo", cap):
             return prov.call(ProviderRequest("juridico-lab", "t", "r", "FICTICIO")), cap
 

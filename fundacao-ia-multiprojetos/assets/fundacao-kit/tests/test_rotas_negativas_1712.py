@@ -103,7 +103,7 @@ class Laboratorio(FoundationTestCase):
                        "--", *args[1:]]
             return processo.executar(comando, entrada, prazo, cwd, env)
 
-        with mock.patch.object(cli.shutil, "which", lambda nome, *a, **k: nome + "-ensaio"), \
+        with mock.patch.object(cli.shutil, "which", lambda nome, *a, **k: "/opt/ficticio/" + nome + "-ensaio"), \
                 mock.patch.object(cli, "_processo", executor):
             yield
 

@@ -64,7 +64,7 @@ import shutil
 import subprocess
 import tempfile
 
-from ..core import usage as usage_mod
+from ..core import executaveis, usage as usage_mod
 from ..core.contracts import LimiteExcedido
 from ..core.modelos_tarefa import flags_do_modelo, texto_do_saldo
 from ..core.processo import executar as _processo  # executor de árvore com prazo e teto (testes o substituem aqui)
@@ -90,8 +90,9 @@ def _classify_failure(stderr: str) -> str:
 def ambiente_do_provedor(extras: tuple[str, ...] | list[str] = ()) -> dict:
     """Ambiente mínimo do processo do provedor: lista fixa + extras explícitos; nunca FUNDACAO_*."""
     nomes = {n.upper() for n in (*_AMBIENTE_BASE, *extras)}
-    return {k: v for k, v in os.environ.items()
-            if k.upper() in nomes and not k.upper().startswith("FUNDACAO_")}
+    ambiente = {k: v for k, v in os.environ.items()
+                if k.upper() in nomes and not k.upper().startswith("FUNDACAO_")}
+    return executaveis.ambiente_seguro(ambiente)
 
 
 def _rodar(provider_id: str, route: str, args: list[str], prompt: str, max_seconds: int,
@@ -188,7 +189,7 @@ class ClaudeCLIProvider:
         return args + self.extra_args + flags_do_modelo(self.provider_id, request, self.extra_args)
 
     def call(self, request: ProviderRequest) -> ProviderResult:
-        exe = shutil.which(self.executable)
+        exe = executaveis.localizar(self.executable)
         if exe is None:
             return ProviderResult(self.provider_id, self.route, "failed", dispatched=False,
                                   diagnostic="executável não encontrado")
@@ -243,7 +244,7 @@ class CodexCLIProvider:
                                              "o agente lê fora da pasta temporária com a identidade do lançador "
                                              "(state/, outros projetos). Rode-o sob conta do SO, contêiner ou VM que "
                                              "exponha só a pasta de trabalho e informe isso em isolamento_leitura")
-        exe = shutil.which(self.executable)
+        exe = executaveis.localizar(self.executable)
         if exe is None:
             return ProviderResult(self.provider_id, self.route, "failed", dispatched=False,
                                   diagnostic="executável não encontrado")

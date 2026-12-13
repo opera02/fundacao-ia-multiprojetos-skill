@@ -35,6 +35,16 @@ def escrever(base: Path, arquivos: dict) -> None:
         alvo.write_bytes(texto.encode("utf-8"))
 
 
+class ResolucaoDoGit(unittest.TestCase):
+    def test_toda_chamada_recebe_o_git_por_caminho_absoluto(self):
+        concluido = subprocess.CompletedProcess([], 0, b"", b"")
+        with mock.patch.object(MOD.EXECUTAVEIS, "localizar", return_value="/opt/confiavel/git"), \
+                mock.patch.object(MOD.subprocess, "run", return_value=concluido) as run:
+            MOD._git(Path("/repositorio"), "status")
+        self.assertEqual(run.call_args.args[0][0], "/opt/confiavel/git")
+        self.assertNotEqual(run.call_args.args[0][0], "git")
+
+
 @unittest.skipUnless(GIT, "git não está instalado neste ambiente")
 class ChamadoresAbertos(unittest.TestCase):
     def setUp(self):

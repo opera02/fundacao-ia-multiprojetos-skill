@@ -124,7 +124,7 @@ class TestModelosPorTarefa(FoundationTestCase):
         captura = Captura(json.dumps({"result": "fictício", "total_cost_usd": 0.0000004, "usage": {}}))
         adapter = ClaudeCLIProvider()
         router = Router(self.con, self.admin, p, {("cli_assinatura", "claude-cli"): adapter})
-        with mock.patch.object(cli.shutil, "which", return_value="claude-ficticio"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-ficticio"), \
                 mock.patch.object(cli, "_processo", captura):
             self.assertEqual(router.call("analise", self.pedido())["state"], "succeeded")
             self.assertEqual(route_spending_exact(self.con, "cli_assinatura")[0], Decimal("0.0000004"))
@@ -179,7 +179,7 @@ class TestModelosPorTarefa(FoundationTestCase):
         from fundacao.adapters import cli
         from test_adaptadores_rotas import Captura
         captura = Captura(json.dumps({"result": "ok", "modelUsage": {"modelo-real": {}}, "usage": {}}))
-        with mock.patch.object(cli.shutil, "which", return_value="claude-ficticio"), \
+        with mock.patch.object(cli.shutil, "which", return_value="/opt/ficticio/claude-ficticio"), \
                 mock.patch.object(cli, "_processo", captura):
             result = ClaudeCLIProvider().call(r)
         self.assertEqual(result.usage["model"], "modelo-real")
