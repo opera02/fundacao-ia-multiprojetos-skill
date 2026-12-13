@@ -2339,7 +2339,8 @@ def aninhadas_fora_do_registro(raiz, projeto: str, *, registrar: bool = False, s
                 raiz / "projects" / projeto).is_dir():
             raise EntradaInvalida("a pasta do projeto não existe ou passa por ligação")
         inst = _carregar_script("instrucoes_aninhadas")
-        pasta = (raiz / "projects" / projeto).resolve()
+        # `listar` abre esta própria entrada com O_NOFOLLOW antes de ler: resolver aqui reabriria a corrida da raiz.
+        pasta = raiz / "projects" / projeto
         opcoes = getattr(inst, "opcoes_do_host", None)  # 1.7.13 (F1): o dublê sem a função segue com as de antes
         kw = opcoes(pasta) if callable(opcoes) else {"ler_git_da_raiz": True, "conferir_puladas": True}
         inventario = inst.listar(pasta, **kw)
