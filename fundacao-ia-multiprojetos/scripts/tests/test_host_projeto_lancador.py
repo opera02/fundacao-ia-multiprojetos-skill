@@ -89,7 +89,7 @@ class Lancador(unittest.TestCase):
         self.assertEqual(c["args"][:9], ["--settings", f"{self.area}/settings.wsl.json", "--setting-sources", "local",
                                          "--tools", ferramentas, "--mcp-config", f"{self.area}/mcp.json",
                                          "--strict-mcp-config"])
-        self.assertEqual(c["args"][9], "--allow-dangerously-skip-permissions")  # 1.7.11, DECISAO-010 item 1
+        self.assertEqual(c["args"][9], "--allow-dangerously-skip-permissions")
         self.assertEqual(len(c["args"]), 11)
         self.assertIn("RETOMADA.md", c["args"][10])
         self.assertIn("caso-real", c["args"][10])
@@ -117,9 +117,8 @@ class Lancador(unittest.TestCase):
         for pasta in ("pedidos", "respostas"):
             self.assertTrue((self.proj / ".porteiro" / pasta).is_dir())
 
-    def test_modo_sem_perguntas_disponivel_sem_ligar_e_sem_argumento_livre(self):
-        """1.7.11, DECISAO-010 item 1: a opção fixa do lançador deixa o modo disponível (Shift+Tab); nada o liga na
-        abertura e nenhum argumento do terminal chega ao Claude Code."""
+    def test_modo_sem_perguntas_disponivel_so_com_canario_e_sem_argumento_livre(self):
+        """A opção fixa oferece o modo que o canário mede, mas nenhum argumento do terminal chega ao Claude Code."""
         self.assertEqual(self.abrir().returncode, 0)
         fixo = self.chamada()["args"]
         self.assertEqual(fixo.count("--allow-dangerously-skip-permissions"), 1)
@@ -498,9 +497,8 @@ class ModeloDoLancador(unittest.TestCase):
                "TEMP_PROJETO": "/tmp/fundacao-ia-caso-real", "SONDA_INTEROP_CMD": "/mnt/c/Windows/System32/cmd.exe",
                "SONDA_INTEROP_BINFMT": "/proc/sys/fs/binfmt_misc"}
 
-    def test_modo_sem_perguntas_esta_no_lancador_de_todos_os_projetos(self):
-        """1.7.11, DECISAO-010 item 1: o modelo traz a opção fixa, uma vez, depois das demais; cada lançador gerado a
-        herda, qualquer que seja o projeto."""
+    def test_modo_sem_perguntas_medido_esta_no_lancador_de_todos_os_projetos(self):
+        """Cada lançador oferece uma vez o modo que agora participa do portão obrigatório do canário."""
         m = carregar_preparo()
         modelo = (SKILL / "assets" / "host" / "wsl" / "abrir-sessao.sh").read_text(encoding="utf-8")
         fixas = 'ARGS+=(--mcp-config "$AREA/mcp.json" --strict-mcp-config)'
@@ -526,8 +524,7 @@ class ModeloDoLancador(unittest.TestCase):
         self.assertNotIn("$", linha)
 
     def test_mcp_no_modelo_do_lancador(self):
-        """1.7.11, lote L2: o --strict-mcp-config só sai na origem conta (MCP_ESTRITO=0) e o --disallowedTools só com o que
-        esconder; os dois antes da opção do modo sem perguntas, para o prompt (último) não ser engolido."""
+        """O --strict-mcp-config só sai na origem conta; MCP e ferramentas ficam antes do modo e do prompt."""
         codigo = linhas_de_codigo((SKILL / "assets" / "host" / "wsl" / "abrir-sessao.sh").read_text(encoding="utf-8"))
         self.assertEqual([l for l in codigo if "--disallowedTools" in l], ['ARGS+=(--disallowedTools "$MCP_OCULTAR")'])
         self.assertEqual([l for l in codigo if l.startswith("ARGS+=(--mcp-config")],

@@ -10,9 +10,9 @@
 #     de / e sem rodar os scripts do pacote; documentação oficial conferida em 31/10/2026), só com --seccomp-versao;
 #     sem ele, o relatório diz "sockets sem filtro";
 #  1d. com --canario <relatório>, o relatório do ensaio real do canário (scripts/ensaio_isolamento_wsl.py) vai para a
-#     área do titular (sudo; preparo_host.py instalar-canario): sem ele, nenhuma ficha de aberturas é aplicada; o real
-#     que não aprova (false ou null) vai como revogação da mesma versão do Claude Code, o preparo dos projetos segue e
-#     só o projeto com o aceite de risco do titular para esse relatório (fundacao_titular.py aceitar-risco) abre;
+#     área do titular (sudo; preparo_host.py instalar-canario): sem aprovação, nenhum lançador de projeto abre; o real
+#     que não aprova (false ou null) revoga a aprovação da mesma versão. Um aceite de risco ainda pode registrar a ficha,
+#     mas não substitui o confinamento obrigatório nem libera a sessão;
 #  2. /etc/wsl.conf com um só bloco [interop] desligado (enabled=false, appendWindowsPath=false), sem repetir blocos
 #     (sudo; cópia do anterior ao lado); vale depois de reiniciar o Ubuntu (wsl --terminate, no Windows);
 #  3. Claude Code fixado: cópia da versão em ~/.local/share/fundacao-ia/claude/<versão>/claude, que a limpeza
@@ -118,9 +118,9 @@ Uso: bash preparar-wsl.sh --raiz "/mnt/d/IA/fundacao" --projeto <id> [--projeto 
        [--lancador <lançador antigo>] [--preparar-jaula] [--canario-jaula <resposta do canário de um modo>]...
        [--sudo-senha] [--registrar-aninhadas]
 --titular é a sua identidade, a mesma do -Titular do preparar-maquina.ps1: ela assina as decisões que o porteiro
-registra. --canario instala o relatório do ensaio real (ensaio_isolamento_wsl.py rodar): sem ele, nenhuma abertura da
-ficha vale; reprovado, ele revoga e só vale no projeto com o seu aceite de risco assinado
-(fundacao_titular.py aceitar-risco). --preparar-jaula instala a jaula do Criador mesmo sem seção de jaula na ficha (para o
+registra. --canario instala o relatório do ensaio real (ensaio_isolamento_wsl.py rodar): sem aprovação, o lançador não
+abre; reprovado, ele revoga a aprovação. O aceite de risco assinado pode manter a ficha registrada, mas não libera a
+sessão. --preparar-jaula instala a jaula do Criador mesmo sem seção de jaula na ficha (para o
 canário); --canario-jaula instala a resposta do canário da jaula de um modo (repita, uma por modo); --sudo-senha é a forma
 da sudoers com senha (a sem senha só entra com a medida M1 aprovada no canário do Ubuntu: `sudo -n true` tem de falhar dentro da
 sessão; sem ela, a forma com senha vale mesmo sem a opção). --registrar-aninhadas soma
@@ -478,7 +478,7 @@ fi
 # Revisão de segurança da 1.7.10: o instalar-canario recalcula a conclusão pelos itens e mostra antes de gravar, como
 # root (no stderr, que aparece aqui), o resumo dos itens e o SHA-256 do arquivo (CAN-1). Desde a 1.7.10.1, o relatório
 # real que não aprova (false ou null) vai como revogação e substitui o aprovado da mesma versão (CAN-2); o preparo dos
-# projetos abaixo segue e fecha as aberturas, salvo no projeto com o aceite de risco do titular para esse relatório.
+# projetos abaixo segue; mesmo com aceite de risco, o lançador fica fechado até existir relatório aprovado.
 # Só o arquivo que não é relatório real do ensaio é recusado (código 1, sem os projetos), e com ele o que diz true (confina)
 # sem os itens confirmarem, inclusive o de um ensaio anterior (1.7.11, N1): esse não vira revogação.
 if [ -n "$CANARIO" ]; then
@@ -495,14 +495,14 @@ if [ -n "$CANARIO" ]; then
   if [ "$r" != 0 ]; then
     relata erro canario "o relatório do canário foi recusado (não é o relatório real do ensaio desta versão da skill, ou diz que confina sem os itens confirmarem, ou é de um ensaio anterior que se diz aprovado, ou fica num lugar que as sessões gravam (/mnt, /tmp, /var/tmp, /dev/shm), ou é mais antigo que o relatório já instalado, ou tem data no futuro; o motivo exato vem na saída): $saida"
   elif printf '%s' "$saida" | grep -q '"aprovado": false'; then
-    relata revogar canario "o relatório real não aprova (conclusão false ou null): vai como revogação; o preparo dos projetos abaixo fecha as aberturas, salvo onde houver o seu aceite de risco deste relatório: $saida"
+    relata revogar canario "o relatório real não aprova (conclusão false ou null): vai como revogação; os lançadores dos projetos abaixo ficam fechados, inclusive onde houver aceite de risco deste relatório: $saida"
   elif printf '%s' "$saida" | grep -q '"acao": "igual"'; then
     relata igual canario "relatório do canário já na área do titular: $saida"
   else
     relata criar canario "relatório do canário conferido e gravado na área do titular: $saida"
   fi
 else
-  relata aviso canario 'sem --canario neste comando: vale o relatório já instalado só se ele aprovar o Claude Code fixado (versão e SHA-256), a forma da raiz e as sondas desta versão da skill, pelos nomes (o programa que as rodou não é comparado), ou, reprovado, com o seu aceite de risco; sem ele, nenhuma abertura da ficha vale até o titular rodar o ensaio (scripts/ensaio_isolamento_wsl.py) e instalar o relatório'
+  relata aviso canario 'sem --canario neste comando: o lançador só abre se o relatório já instalado aprovar o Claude Code fixado (versão e SHA-256), a forma da raiz e todas as sondas de comando desta versão da skill; relatório reprovado e aceite de risco não substituem essa aprovação'
 fi
 
 # 5. Área do titular (dono root) e lançador de cada projeto

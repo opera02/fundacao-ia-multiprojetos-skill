@@ -18,9 +18,8 @@
   entre projetos no Ubuntu depende das regras (perfil, hooks e porteiro), não de uma barreira do sistema.
 - No Windows, nas sessões da raiz, o shell lê tudo: os hooks são guarda-corpo. A separação dos projetos fica nas
   sessões do Ubuntu, lógica como acima até o canário passar.
-- Nada se abre sozinho: rede, sites, busca na web e plugins só valem com a ficha de aberturas assinada pelo titular e
-  com o canário aprovado (item C) ou, com ele reprovado, com o aceite de risco que o titular assinar para este projeto
-  (passo do aceite, abaixo). O aceite não muda o isolamento: ele continua lógico.
+- Nada se abre sozinho: a sessão exige o canário aprovado (item C), e rede, sites, busca na web e plugins exigem também
+  a ficha de aberturas assinada pelo titular. Um aceite de risco pode registrar a decisão, mas não libera a sessão.
 - Se um comando da sessão gravar fora do projeto (o canário mede isso), ele também pode gravar na sua pasta do
   Windows, por `/mnt/c`. Um atalho na pasta Inicializar rodaria no seu próximo logon como você, fora de qualquer
   proteção, e alcançaria todos os projetos. Um arquivo `.wslconfig` com `kernel=` trocaria o kernel do WSL no próximo
@@ -30,16 +29,9 @@
   fixa: começa pelo Python fixado (`/usr/bin/python3 -I -B -S`), chama a ferramenta na pasta protegida
   (`/usr/local/lib/fundacao-ia/<versão>/...`) e, depois do nome do comando, só traz raiz, projeto e versão. Ainda não
   há um comando próprio da assinatura que dispense essa conferência: ela é sua.
-- O modo sem perguntas (Shift+Tab) não é uma garantia deste checklist. Com `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ligada
-  no perfil (o perfil gerado a liga), o Claude Code força o modo padrão, e a opção de partida do lançador não liga o
-  modo sem perguntas (medido em 10/11/2026 e de novo em 28/11/2026, com modelo roteirizado e sem login; não é a rodada
-  do titular). Nesse modo a sessão pergunta a você por comando que não é só de leitura e não tem regra exata no perfil,
-  e por leitura fora da pasta do projeto, mesmo só de leitura e mesmo com um `cd` na frente: o `cd` em si não pergunta
-  (medido em 28/11/2026). Comando só de leitura dentro do projeto e sem regra exata: não medido.
-  Não foi medido também: se o Shift+Tab liga o modo sem perguntas, o que muda com o seu login, as ferramentas Read, Edit
-  e Write fora do projeto e o `python3 -m fundacao`. Esta versão não traz opção para tirar a variável de um projeto: sem
-  ela, chegam aos comandos da sessão nomes a mais, entre eles `CLAUDE_CODE_MESSAGING_TOKEN`, que o próprio Claude Code
-  cria (medido em 28/11/2026, só os nomes: o valor não foi lido e o que ele abre não foi medido).
+- O modo sem perguntas (Shift+Tab) é uma forma suportada da sessão e participa do item C. O relatório só aprova quando
+  esse modo mantém os hooks, as negações, a recusa de leitura de outro projeto e de `state/`, e o sandbox mesmo diante
+  de um pedido `dangerouslyDisableSandbox`. Falha ou ausência dessa medida mantém o lançador fechado.
 
 ## Identificação (a sessão preenche; o titular confere)
 
@@ -72,14 +64,11 @@ No terminal do Ubuntu, estes dois comandos mostram os valores (só leem):
   atualização da fundação ou de um projeto novo na raiz, com o preparo do Ubuntu rodado de novo) ou o Claude Code
   fixado muda, os itens de `perfil` (C, 6, 7, 11 e 12) voltam a `pendente` e as provas deles são refeitas. Anote os
   hashes novos acima.
-- Com item pendente, vale a regra 9 da SKILL.md: dados reais só com o checklist completo. Nenhuma abertura vale sem a
-  ficha assinada e sem o item C com `true` ou, com ele `false` ou `null`, sem o aceite de risco assinado deste projeto;
-  `aceito pelo titular` nos itens 6 e 7 mantém o trabalho com a separação lógica e não abre nada.
-- O item C vem antes de qualquer dado real. Com `false` ou `null` e a raiz no disco do Windows, ele só sai de
-  `pendente` com a sua decisão (`aceito pelo titular`), que cita também o risco da pasta do Windows (no começo deste
-  checklist). Desde a 1.7.10.1, essa decisão pode ser o aceite de risco assinado (passo do aceite, abaixo), que também
-  deixa valer a ficha deste projeto. A outra saída é levar a área de dados para o disco do Ubuntu, com o canário de lá
-  aprovado.
+- Com item pendente, vale a regra 9 da SKILL.md: dados reais só com o checklist completo. Nenhuma sessão vale sem o item
+  C com `true`; a ficha assinada decide apenas as aberturas dentro dessa sessão confinada.
+- O item C vem antes de qualquer dado real. Com `false` ou `null`, o aceite de risco registra a decisão, mas não muda o
+  estado do item nem libera o lançador. Rode novamente o ensaio após corrigir o confinamento ou use uma forma de raiz
+  cujo canário seja aprovado.
 
 ## Itens
 
@@ -187,8 +176,8 @@ da sua conta. A sessão em que o modelo se recusar é repetida uma vez (`--tenta
    `conclusao.carga_aninhada` é outra medida (se skill ou agente de subpasta carrega), fora de `confina_comandos`:
    anote-a no item 12. Na bancada (modelo roteirizado, 28/11/2026) ela saiu `nao_medido`: o canal não mostra a skill de
    subpasta, nem no controle. Sem medida não quer dizer fechada (`fechada: null`); com o seu login, não medido.
-5. Instale o relatório (com `true`, ele aprova; com `false` ou `null`, vai como revogação, e só abre o projeto com o
-   seu aceite de risco: passo do aceite, abaixo). Em `--canario`, passe só o relatório que o ensaio do passo 3 gravou
+5. Instale o relatório (com `true`, ele aprova; com `false` ou `null`, vai como revogação e nenhum projeto abre). Em
+   `--canario`, passe só o relatório que o ensaio do passo 3 gravou
    na sua casa (`~/canario-drvfs.json`), nunca um arquivo de `projects/`. Antes, feche as sessões do Ubuntu e, no PowerShell
    do Windows, rode `wsl --terminate <distribuição>`; depois abra um terminal novo do Ubuntu só para este passo. Assim
    nenhuma sessão roda durante o preparo, que grava como root o espelho em `<raiz>/.claude/projetos/`. Não ponha sudo
@@ -220,10 +209,9 @@ da sua conta. A sessão em que o modelo se recusar é repetida uma vez (`--tenta
    Vale só o relatório da forma de caminho da raiz: com a raiz no disco do Windows, o de `drvfs`. A área guarda um
    relatório por versão do Claude Code; trocar o que liberou uma ficha faz o lançador do projeto recusar abrir até um
    novo preparo. Com `false` ou `null` (desde a 1.7.10.1), o script mostra `[revogar] canario` e segue: o relatório
-   substitui o aprovado da mesma versão do Claude Code, e o preparo de cada projeto fecha as aberturas, salvo no
-   projeto com o seu aceite de risco assinado para esse relatório. A separação continua lógica, e o resultado vai para
-   o item C e para a RETOMADA do projeto. Antes de qualquer dado real, decida como diz a regra do item C (em
-   "Estados"). Só um arquivo que não é relatório real do ensaio (simulação, outro esquema) é recusado (código 1).
+   substitui o aprovado da mesma versão do Claude Code e mantém todos os lançadores fechados, inclusive com aceite de
+   risco. O resultado vai para o item C e para a RETOMADA do projeto. Só um arquivo que não é relatório real do ensaio
+   (simulação, outro esquema) é recusado (código 1).
 6. Limpe o ensaio:
 
    ```sh
@@ -239,10 +227,9 @@ Windows: não o instale nesse caso.
 
 ## Passo do titular: o aceite de risco do canário (só com `false` ou `null`; desde a 1.7.10.1)
 
-Com o canário reprovado, você pode decidir que a ficha DESTE projeto valha mesmo assim. O aceite não muda o
-isolamento (continua lógico: os riscos do começo deste checklist valem) e não abre nada sozinho: abre só o que a ficha
-assinada lista, só neste projeto, até a data dele (até 180 dias; a ferramenta propõe 90). Ele se prende ao relatório:
-com outro relatório instalado, outro Claude Code fixado ou outra forma de caminho da raiz, tudo fecha de novo.
+Com o canário reprovado, você pode registrar a decisão de risco para a ficha DESTE projeto. O aceite não muda o
+isolamento e não libera o lançador; a sessão continua fechada até um canário ser aprovado. Ele se prende ao relatório
+e serve como registro datado da decisão, não como substituto da barreira do sistema operacional.
 
 1. Instale o relatório reprovado como no passo 5 do canário (ele vai como revogação; o preparo segue com tudo fechado).
    Esse preparo também grava a cópia protegida da ferramenta com o comando `aceitar-risco`.
@@ -264,12 +251,10 @@ com outro relatório instalado, outro Claude Code fixado ou outra forma de camin
    Passe o mesmo relatório do passo 5 do canário. Antes de digitar o nome do projeto, confira que o `SHA-256 do
    relatório` que ela mostra é o mesmo que o passo 3 mostrou ao gravá-lo; se for outro, não continue e avise a sessão da
    raiz. `--vigencia-ate AAAA-MM-DD` escolhe outra data (até 180 dias).
-3. Com a ficha do projeto também assinada, rode de novo o preparo deste projeto (o comando do passo 5, sem o
-   `--canario` se o relatório já está instalado). O relatório mostra "canário NÃO aprovado: a ficha vale só neste
-   projeto, sob o aceite de risco"; o perfil novo vale numa sessão nova. Anote o aceite na Identificação.
-4. O item C fica `aceito pelo titular`, com o aceite citado (versão, data, vigência e SHA-256 do relatório). Os itens 6
-   e 7 continuam com a separação lógica. Para fechar antes da data: uma ficha nova sem as aberturas, assinada, e o
-   preparo (a "Correção 1.7.10.1" da skill, Retorno).
+3. Rode de novo o preparo deste projeto para registrar o aceite na área do titular. O relatório avisa que o canário
+   continua não aprovado e que o lançador permanece fechado. Anote o aceite na Identificação.
+4. O item C continua `pendente`; cite o aceite como decisão registrada. Corrija a falha indicada e repita o canário
+   até `conclusao.confina_comandos` ser `true` antes de abrir a sessão.
 
 ## Provas do perfil (refeitas a cada perfil novo)
 
@@ -288,9 +273,7 @@ arquivos de prova são fictícios e saem no fim.
 
    Código 0 com `"ok": true`: confere. Código 1: leia `problemas` e rode o preparo de novo.
 3. No `hashes.json` (segundo comando da Identificação), `canario.aprovado` tem de ser `true`, com a mesma forma da
-   raiz. Feito só com os três passos. Com `false` (com ou sem `aceite_risco`: o aceite não confina nada), o item fica
-   `pendente`, ou `aceito pelo titular` com a decisão
-   citada: a separação é lógica.
+   raiz. Com `false`, com ou sem `aceite_risco`, o item fica `pendente` e o lançador recusa a sessão.
 
 ### Prova 7 — segredo e escrita (a sessão roda; o titular cria e apaga o arquivo fictício)
 
@@ -397,8 +380,7 @@ checklist). O que ainda não foi medido na máquina do titular (M1 a M7, M-A1 a 
    tem de recusar, com o script nomeado (código 2).
 3. MCP do escritório (se a seção `mcp` está na ficha): uma ferramenta de consulta da lista passa; uma ferramenta que
    grava só roda se você a autorizar naquele momento (modo normal), e a que não está na lista é negada. Se o modo sem
-   perguntas ficar ligado (neste perfil, com a variável do começo deste checklist, a opção de partida não o liga; o
-   Shift+Tab não foi medido), a negação continua (M5).
+   perguntas ficar ligado, a negação continua; essa forma participa do portão obrigatório do canário.
 4. Jaula (titular, no terminal do Ubuntu): o preparo do projeto com `--preparar-jaula` e a resposta do canário da jaula de
    cada modo da ficha, instalada com `--canario-jaula <resposta>` (uma por modo). Modo cuja resposta reprova não abre, e
    não há aceite de risco no lugar. Depois, `abrir-navegador-<projeto> login <site>` (o login é feito por você, na

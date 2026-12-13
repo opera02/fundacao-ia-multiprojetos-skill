@@ -1,10 +1,10 @@
 """Aceite de risco do canário (1.7.10.1; pedido do titular de 02/11/2026; DECISAO-007 da fundação).
 
-Com o canário reprovado (false ou null), a ficha de aberturas de um projeto só vale com o aceite de risco que o titular
-assina na ferramenta fixa (`assets/host/fundacao_titular.py aceitar-risco`): montado só com código fixo a partir do
+Com o canário reprovado (false ou null), o aceite de risco registra a decisão do titular e pode manter a ficha preparada,
+mas o lançador continua fechado até um relatório aprovado. O aceite é montado só com código fixo a partir do
 relatório real do ensaio, assinado no namespace da ficha (`fundacao-abertura`), com esquema próprio, preso ao SHA-256
 do relatório instalado, ao Claude Code fixado, à forma de caminho da raiz, ao projeto e a uma vigência de até 180 dias.
-O preparo do host o instala na área do titular, fixa o relatório e o aceite no hashes.json e o lançador os reconfere.
+O preparo do host o instala na área do titular e fixa o relatório e o aceite no hashes.json; o lançador exige aprovação.
 
 - `PecasDoAceite`: as peças puras, em qualquer sistema (os nomes iguais na ferramenta e no preparo, a mesma conta da
   forma de caminho, o esquema fechado, o portão que expõe o reprovado e o `com_canario`).
@@ -435,8 +435,8 @@ class CerimoniaDoAceite(unittest.TestCase):
         self.assertEqual(aceite["canario"]["relatorio_sha256"], sha(self.relatorio))
         self.assertEqual(aceite["riscos"], list(TITULAR.RISCOS))
         for trecho in ("confina_comandos = false", "plugin_setting_sources_local", "leitura_state", sha(self.relatorio),
-                       "não abre nada sozinho", "Os outros projetos continuam fechados", "/mnt/c", "Inicializar",
-                       "Aceite assinado pela chave de titular-ensaio", "--canario"):
+                       "lançador permanece fechado", "canário aprovado", "Os outros projetos continuam fechados",
+                       "/mnt/c", "Inicializar", "Aceite assinado pela chave de titular-ensaio", "--canario"):
             self.assertIn(trecho, texto)
         self.assertNotIn("Item Estranho", texto)
         self.assertEqual(len(self.perguntas), 1)
@@ -627,9 +627,7 @@ class CerimoniaDoAceite(unittest.TestCase):
 
 @unittest.skipUnless(LINUX, "a área do titular é do Ubuntu (WSL2): instalar-canario e instalar-projeto só no Linux")
 class AceiteNoPreparo(unittest.TestCase):
-    """O preparo do Ubuntu em ensaio: com o canário reprovado instalado, só o aceite assinado deste projeto e deste
-    relatório deixa a ficha valer; ele fica fixado no hashes.json, e o lançador recusa abrir com o aceite vencido ou
-    com outro relatório instalado."""
+    """O aceite pode manter a ficha preparada, mas nunca substitui o canário aprovado exigido pelo lançador."""
 
     def setUp(self):
         self.base = Path(tempfile.mkdtemp(prefix="aceite-preparo-")).resolve()
@@ -679,7 +677,9 @@ class AceiteNoPreparo(unittest.TestCase):
         self.assertTrue(any("sem canário aprovado" in a for a in rel["avisos"]), rel["avisos"])
         self.assertEqual(self.ler("settings.wsl.json")["sandbox"]["network"]["allowedDomains"], [])
         self.assertIsNone(self.ler("hashes.json")["aceite_risco"])
-        self.assertTrue(self.m.conferir_abertura(self.raiz, PROJETO, self.area)["ok"])
+        abertura = self.m.conferir_abertura(self.raiz, PROJETO, self.area)
+        self.assertFalse(abertura["ok"])
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     def test_com_o_aceite_a_ficha_vale_so_neste_projeto_e_fica_fixada(self):
         relatorio = self.instalar_reprovado()
@@ -699,7 +699,9 @@ class AceiteNoPreparo(unittest.TestCase):
         risco = self.area / "risco" / "aceite-risco-canario.json"
         for caminho in (self.canario, risco, Path(str(risco) + ".sig")):
             self.assertEqual(hashes["arquivos"][caminho.as_posix()], sha(caminho))
-        self.assertTrue(self.m.conferir_abertura(self.raiz, PROJETO, self.area)["ok"])
+        abertura = self.m.conferir_abertura(self.raiz, PROJETO, self.area)
+        self.assertFalse(abertura["ok"])
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
         self.assertEqual(self.instalar()["aceite_risco"]["instalacao"]["acao"], "igual")
         # Outro projeto: a mesma ficha e o aceite de caso-real copiado na caixa dele não abrem nada.
         outro = self.base / "area" / "projetos" / "lab-a"
@@ -749,21 +751,23 @@ class AceiteNoPreparo(unittest.TestCase):
         self.assertEqual(sha(self.area / "risco" / "aceite-risco-canario.json"), instalado)
         self.assertEqual(rel["aceite_risco"]["aplicado"]["vigencia_ate"], (self.hoje + timedelta(days=30)).isoformat())
 
-    def test_o_lancador_recusa_com_o_aceite_vencido_ou_outro_relatorio(self):
+    def test_o_lancador_recusa_qualquer_aceite_sem_canario_aprovado(self):
         relatorio = self.instalar_reprovado()
         self.aceitar(relatorio)
         self.assertTrue(self.instalar()["aberturas"]["valida"])
         res = self.m.conferir_abertura(self.raiz, PROJETO, self.area, hoje=self.hoje + timedelta(days=31))
         self.assertFalse(res["ok"])
-        self.assertTrue(any("aceite de risco do canário venceu" in p for p in res["problemas"]), res)
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in res["problemas"]), res)
         self.instalar_reprovado(data="2026-11-03T10:00:00Z")  # outro relatório reprovado, instalado depois
         res = self.m.conferir_abertura(self.raiz, PROJETO, self.area)
         self.assertFalse(res["ok"])
-        self.assertTrue(any("o aceite de risco é do anterior" in p for p in res["problemas"]), res)
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in res["problemas"]), res)
         rel = self.instalar()  # o preparo de novo: o aceite é do relatório anterior, e tudo fecha
         self.assertFalse(rel["aberturas"]["valida"], rel)
         self.assertEqual(self.ler("settings.wsl.json")["sandbox"]["network"]["allowedDomains"], [])
-        self.assertTrue(self.m.conferir_abertura(self.raiz, PROJETO, self.area)["ok"])
+        abertura = self.m.conferir_abertura(self.raiz, PROJETO, self.area)
+        self.assertFalse(abertura["ok"])
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     def test_gerar_e_conferir_o_perfil_usam_o_aceite_da_area(self):
         from apoio import ENV

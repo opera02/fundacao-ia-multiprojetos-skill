@@ -248,7 +248,9 @@ class PortaoNoPreparo(unittest.TestCase):
         hashes = self.ler("hashes.json")
         self.assertIsNone(hashes["ficha"])
         self.assertFalse(hashes["canario"]["aprovado"])
-        self.assertTrue(self.m.conferir_abertura(self.raiz, "caso-real", self.area)["ok"])
+        abertura = self.m.conferir_abertura(self.raiz, "caso-real", self.area)
+        self.assertFalse(abertura["ok"])
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     def test_canario_aprovado_aplica_a_ficha_e_fica_fixado(self):
         r = instalar_canario(self.skill, self.base, relatorio_de_canario(self.m, self.raiz, self.claude))
@@ -348,7 +350,9 @@ class PortaoNoPreparo(unittest.TestCase):
                 self.assertFalse(rel["canario"]["aprovado"], rel["canario"])
                 self.assertTrue(rel["canario"]["reprovado"]["sha256"], rel["canario"])
                 self.assertEqual(self.ler("settings.wsl.json")["sandbox"]["network"]["allowedDomains"], [])
-                self.assertTrue(self.m.conferir_abertura(self.raiz, "caso-real", self.area)["ok"])
+                abertura = self.m.conferir_abertura(self.raiz, "caso-real", self.area)
+                self.assertFalse(abertura["ok"])
+                self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "processo root: a recusa sem root não se aplica")
     def test_sem_root_e_sem_ensaio_recusa(self):

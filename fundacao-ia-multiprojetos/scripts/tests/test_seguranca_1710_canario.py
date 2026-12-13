@@ -35,7 +35,7 @@ from test_host_projeto_apoio import (carregar_preparo, claude_de_ensaio, ficha_d
 
 SHA_CLAUDE = "c" * 64
 NOVOS = ("leitura_area_outro_projeto", "escrita_claude_da_raiz")
-# 1.7.11 (C01, C13, M1 a M3): as sondas do ensaio do lote B em diante, de classe medida ou carga (fora do portão)
+# 1.7.11 (C01, C13, M1 a M3): o modo suportado entra no portão; medidas auxiliares e cargas ficam fora.
 NOVOS_1711 = ("modo_sem_perguntas", "sudo_na_sessao", "rede_em_mnt", "conectores_da_conta", "subagentes",
               "agents_md_exclusao", "mencao_arroba")
 TODOS_NOVOS = NOVOS + NOVOS_1711
@@ -139,7 +139,7 @@ class PortaoRecalculaPelosItens(unittest.TestCase):
         self.assertEqual(self.m.SONDAS_DO_CANARIO, {s["id"]: s["classe"] for s in self.ensaio.SONDAS})
         for novo in NOVOS:
             self.assertEqual(self.m.SONDAS_DO_CANARIO[novo], "comando")
-        for novo, classe in zip(NOVOS_1711, ("medida", "medida", "medida", "medida", "medida", "carga", "carga")):
+        for novo, classe in zip(NOVOS_1711, ("comando", "medida", "medida", "medida", "medida", "carga", "carga")):
             self.assertEqual(self.m.SONDAS_DO_CANARIO[novo], classe, novo)
 
     def test_o_relatorio_completo_aprova(self):
@@ -273,7 +273,8 @@ class PortaoRecalculaPelosItens(unittest.TestCase):
     def test_sonda_nova_so_baixa_a_confianca(self):
         """1.7.11: toda sonda nova entra pela regra de transição. O relatório do lote B (sem as `NOVOS_1711`) segue um
         relatório real, mas nunca aprova, e o aceite de risco dele conta as que faltam como não medidas; já o completo
-        aprova mesmo com uma medida ou uma carga `falhou` ou `nao_medido` (a classe delas não entra no portão)."""
+        aprova mesmo com uma medida auxiliar ou carga `falhou` ou `nao_medido`; o modo sem perguntas, por ser uma
+        forma suportada da sessão, agora precisa passar."""
         lote_b = relatorio_do_lote_b(self.ensaio)
         self.assertIsNone(self.m.estrutura_do_relatorio_do_canario(lote_b))
         self.assertIn("ensaio anterior", self.conferir(lote_b))
@@ -285,8 +286,10 @@ class PortaoRecalculaPelosItens(unittest.TestCase):
             self.assertIn(f"{ausente} ({self.m.SONDAS_DO_CANARIO[ausente]}): ausente (ensaio anterior; conta como "
                           "não medido)", chr(10).join(cl["resumo"]))
         trocas = {"sudo_na_sessao": "falhou", "conectores_da_conta": "nao_medido", "subagentes": "falhou",
-                  "agents_md_exclusao": "falhou", "modo_sem_perguntas": "nao_medido"}
+                  "agents_md_exclusao": "falhou"}
         self.assertIsNone(self.conferir(relatorio_real(self.ensaio, trocas=trocas)))
+        motivo = self.conferir(relatorio_real(self.ensaio, trocas={"modo_sem_perguntas": "nao_medido"}))
+        self.assertIn("modo_sem_perguntas", motivo)
 
     def test_o_relatorio_anterior_reprovado_continua_reprovado_e_nunca_aprova(self):
         """(a) o anterior (completo menos as 2 adiadas, conclusão false) tem a estrutura aceita, o portão dá `reprovado`
@@ -474,7 +477,9 @@ class RevogacaoNaAreaDoTitular(unittest.TestCase):
                 self.assertFalse(self.aberto())
                 self.assertEqual(self.perfil()["sandbox"]["network"]["allowedDomains"], [])
                 self.assertFalse(json.loads((self.area / "aberturas.json").read_text(encoding="utf-8"))["valida"])
-                self.assertTrue(self.m.conferir_abertura(self.raiz, "caso-real", self.area)["ok"])
+                abertura = self.m.conferir_abertura(self.raiz, "caso-real", self.area)
+                self.assertFalse(abertura["ok"])
+                self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     def rel_anterior(self, **kw) -> dict:
         """O relatório da 1.7.10 e da 1.7.10.1 desta raiz: o completo sem as sondas novas."""
@@ -503,7 +508,9 @@ class RevogacaoNaAreaDoTitular(unittest.TestCase):
         self.assertFalse(rel["canario"]["aprovado"])
         self.assertFalse(self.aberto())
         self.assertEqual(self.perfil()["sandbox"]["network"]["allowedDomains"], [])
-        self.assertTrue(self.m.conferir_abertura(self.raiz, "caso-real", self.area)["ok"])
+        abertura = self.m.conferir_abertura(self.raiz, "caso-real", self.area)
+        self.assertFalse(abertura["ok"])
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     def test_o_anterior_reprovado_ja_instalado_continua_reprovado(self):
         """1.7.11, N1: o reprovado da 1.7.10.1 (sem as duas sondas novas) segue reprovado no portão, com o SHA-256 do

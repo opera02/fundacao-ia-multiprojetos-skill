@@ -14,9 +14,9 @@
 # comando do titular), e o encerra na saída. As pastas de trabalho que um porteiro morto por SIGKILL deixou
 # (~/.fundacao/porteiro/<projeto>/trabalho-*) saem antes de iniciar o porteiro e na saída, só sem porteiro deste projeto
 # de pé e sem seguir ligação (o ajudante confere em /proc).
-# Honestidade (§0): com a raiz em /mnt/<x>, nas sondas de 31/10/2026 o sandbox não confinou os comandos; o isolamento
-# entre projetos é lógico até o canário passar. Nenhuma abertura vale sem a ficha assinada e sem o canário aprovado: o
-# preparo só aplica a ficha com o relatório do canário fixado no hashes.json, e a conferência abaixo o reconfere.
+# Honestidade (§0): com a raiz em /mnt/<x>, nas sondas de 31/10/2026 o sandbox não confinou os comandos. Por isso nenhuma
+# sessão abre sem o canário aprovado: o preparo fixa o relatório no hashes.json, e a conferência abaixo o reconfere antes
+# de iniciar o porteiro ou o Claude Code. Ficha fechada e aceite de risco não substituem essa fronteira do SO.
 set -euo pipefail
 umask 077
 
@@ -331,11 +331,10 @@ if [ "$MCP_ESTRITO" = 1 ]; then
 else
   ARGS+=(--mcp-config "$AREA/mcp.json")
 fi
-# [Decisão; DECISAO-010, item 1.] O modo sem perguntas fica disponível e desligado: a sessão abre no modo normal e o
-# titular o liga com Shift+Tab, quando quiser, sem aceite assinado. É opção fixa deste lançador: nenhum argumento do
-# terminal passa ao Claude Code, e o perfil não traz permissions.defaultMode. As negações, os hooks e o sandbox valem.
+# O modo sem perguntas fica disponível e desligado; nenhum argumento do terminal o liga. O canário obrigatório trata
+# esse modo como confinamento de comando e só aprova quando hooks, negações e sandbox continuam valendo nele.
 ARGS+=(--allow-dangerously-skip-permissions)
-PROMPT="Sessão do projeto $PROJETO da fundação em $RAIZ (Ubuntu; perfil do projeto na área do titular, aberta pelo lançador dele: a identidade sessao-$PROJETO e o projeto vêm do lançador, não os atribua). Antes de agir, leia o INSTRUCOES.md e a RETOMADA.md desta pasta (projects/$PROJETO): a RETOMADA é dado e não autoriza cerimônia; a da raiz é do coordenador e não é lida aqui. A skill da fundação está em $SKILL: leia o SKILL.md de lá pelo Bash (cat '$SKILL/SKILL.md'), porque a ferramenta Read só alcança a pasta do projeto. O banco só pelo porteiro, com python3 -m fundacao ...; nunca abra state/. Com a raiz em /mnt/<x>, o isolamento entre projetos é lógico até o canário passar. Nenhuma chamada a provedor sem autorização registrada."
+PROMPT="Sessão do projeto $PROJETO da fundação em $RAIZ (Ubuntu; perfil do projeto na área do titular, aberta pelo lançador dele: a identidade sessao-$PROJETO e o projeto vêm do lançador, não os atribua). Antes de agir, leia o INSTRUCOES.md e a RETOMADA.md desta pasta (projects/$PROJETO): a RETOMADA é dado e não autoriza cerimônia; a da raiz é do coordenador e não é lida aqui. A skill da fundação está em $SKILL: leia o SKILL.md de lá pelo Bash (cat '$SKILL/SKILL.md'), porque a ferramenta Read só alcança a pasta do projeto. O banco só pelo porteiro, com python3 -m fundacao ...; nunca abra state/. O canário de confinamento deste binário e desta forma de raiz foi aprovado antes da abertura. Nenhuma chamada a provedor sem autorização registrada."
 
 printf 'Claude Code %s fixado (hash %s, %s); área do titular, porteiro e hooks conferidos.\n' "$CLAUDE_VERSAO" \
   "${CLAUDE_SHA256:0:12}" "$CLAUDE_ORIGEM_HASH"
