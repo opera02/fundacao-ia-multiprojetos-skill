@@ -13,6 +13,8 @@
     "request_bytes": 1048576,
     "stdout_bytes": 4194304,
     "stderr_bytes": 1048576,
+    "result_bytes": 4194304,
+    "memory_bytes": 536870912,
     "max_files": 1000,
     "file_bytes": 1073741824,
     "total_file_bytes": 4294967296

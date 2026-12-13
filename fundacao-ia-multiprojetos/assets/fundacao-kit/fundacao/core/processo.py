@@ -14,8 +14,9 @@ descendente que crie sessão própria (`setsid`), e esse ramo não foi executado
 Teto de saída [auditoria Codex Security da 1.7.6, #9]: o prazo não limita a memória — um filho escreve
 gigabytes antes dele. stdout e stderr são lidos em blocos e guardados só até o teto de cada um (`tetos`; sem
 ele, `TETO_STDOUT` e `TETO_STDERR`, os das rotas por CLI). Passou do teto: a árvore é encerrada na hora e a
-chamada levanta `LimiteExcedido`, sem devolver o que foi lido. O teto limita o que a fundação guarda; a
-memória do próprio filho não tem teto do sistema aqui.
+chamada levanta `LimiteExcedido`, sem devolver o que foi lido. Componentes também passam `memoria_bytes`: no
+Windows o Job Object limita cada processo e a soma do trabalho; no POSIX, `RLIMIT_AS` limita o espaço de
+endereçamento do filho e é herdado por seus descendentes. As rotas por CLI não mudam: omitem esse argumento.
 """
 
 from __future__ import annotations
@@ -27,6 +28,9 @@ import threading
 import time
 
 from .contracts import LimiteExcedido
+
+if os.name != "nt":
+    import resource
 
 TETO_STDOUT = 32 * 1024 * 1024  # bytes de stdout guardados quando quem chama não informa (rotas por CLI)
 TETO_STDERR = 4 * 1024 * 1024   # bytes de stderr guardados quando quem chama não informa
@@ -54,7 +58,7 @@ if os.name == "nt":  # estruturas do Job Object (ver _criar_trabalho)
                     ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
 
-def _criar_trabalho(proc: subprocess.Popen):
+def _criar_trabalho(proc: subprocess.Popen, memoria_bytes: int | None = None):
     """Windows: põe o filho num Job Object com KILL_ON_JOB_CLOSE. Todo descendente nasce no mesmo
     trabalho — inclusive o que fica órfão quando o filho termina, que o `taskkill /T` não alcança —,
     e encerrar o trabalho encerra todos. Devolve None se o sistema recusar (cai no `taskkill`)."""
@@ -73,6 +77,11 @@ def _criar_trabalho(proc: subprocess.Popen):
             return None
         info = _LimitesEstendidos()
         info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if memoria_bytes is not None:
+            # O teto por processo impede a alocação no componente; o teto do trabalho impede amplificação por filhos.
+            info.BasicLimitInformation.LimitFlags |= 0x100 | 0x200  # PROCESS_MEMORY | JOB_MEMORY
+            info.ProcessMemoryLimit = memoria_bytes
+            info.JobMemoryLimit = memoria_bytes
         if not (k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))  # 9 = estendidas
                 and k32.AssignProcessToJobObject(job, int(proc._handle))):
             k32.CloseHandle(job)
@@ -108,8 +117,24 @@ def _aguardar(tarefas, segundos: float) -> None:
         t.join(timeout=max(0.0, fim - time.monotonic()))
 
 
+def _limitar_memoria_no_filho(memoria_bytes: int | None):
+    """POSIX: função executada entre fork/exec; o limite de endereço é herdado pelos descendentes."""
+    if os.name == "nt" or memoria_bytes is None:
+        return None
+
+    def aplicar() -> None:
+        macio, duro = resource.getrlimit(resource.RLIMIT_AS)
+        candidatos = [memoria_bytes]
+        candidatos.extend(limite for limite in (macio, duro) if limite != resource.RLIM_INFINITY)
+        efetivo = min(candidatos)  # nunca afrouxa um limite que o processo da fundação já herdou
+        resource.setrlimit(resource.RLIMIT_AS, (efetivo, efetivo))
+
+    return aplicar
+
+
 def executar(args: list[str], entrada: bytes, prazo: int, cwd: str, env: dict, *,
-             tetos: tuple[int, int] | None = None) -> subprocess.CompletedProcess:
+             tetos: tuple[int, int] | None = None,
+             memoria_bytes: int | None = None) -> subprocess.CompletedProcess:
     """Roda `args` com a entrada em bytes, prazo contado desde o início e teto de saída, valendo para a árvore.
 
     Não usa `communicate(input, timeout)`: no Windows ele grava a entrada inteira ANTES de
@@ -118,13 +143,29 @@ def executar(args: list[str], entrada: bytes, prazo: int, cwd: str, env: dict, *
     descendentes são encerrados. Quando o filho termina, os descendentes que ficaram (inclusive
     órfãos que herdaram as saídas) também são encerrados, e a resposta volta sem esperá-los.
     `tetos`: bytes de stdout e de stderr guardados; passou de um deles, a árvore é encerrada na
-    hora e a chamada levanta `LimiteExcedido`."""
+    hora e a chamada levanta `LimiteExcedido`. `memoria_bytes`, quando informado, é aplicado pelo
+    sistema operacional ao componente e herdado pelos descendentes."""
     teto = dict(zip(("out", "err"), tetos or (TETO_STDOUT, TETO_STDERR)))
-    extra = {} if os.name == "nt" else {"start_new_session": True}
+    if os.name != "nt" and memoria_bytes is not None and not hasattr(resource, "RLIMIT_AS"):
+        raise LimiteExcedido("o sistema não oferece teto de espaço de endereçamento; o processo não foi iniciado",
+                             teto_bytes=memoria_bytes)
+    extra = {} if os.name == "nt" else {"start_new_session": True,
+                                         "preexec_fn": _limitar_memoria_no_filho(memoria_bytes)}
     limite = time.monotonic() + prazo
     proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             cwd=cwd, env=env, **extra)
-    trabalho = _criar_trabalho(proc)
+    trabalho = _criar_trabalho(proc, memoria_bytes)
+    if os.name == "nt" and memoria_bytes is not None and trabalho is None:
+        # Sem Job Object o teto não existe: falha fechada antes de entregar a entrada ao componente.
+        _encerrar_descendentes(proc, None)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        for fluxo in (proc.stdin, proc.stdout, proc.stderr):
+            fluxo.close()
+        raise LimiteExcedido("não foi possível aplicar o teto de memória ao processo; ele foi encerrado",
+                             teto_bytes=memoria_bytes)
     lidos: dict[str, bytes] = {}
     estouro: list[str] = []
     trava, fechado = threading.Lock(), []  # o Job Object não é usado depois de fechado

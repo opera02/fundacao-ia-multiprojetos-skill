@@ -7,7 +7,7 @@ os pacotes das dependências declaradas (auditoria A08; varredura #25).
 executa-o em subprocesso com timeout real (no Windows não é possível
 interromper com segurança uma função no mesmo processo). O prazo vale para a
 árvore de processos: descendentes do componente são encerrados no prazo e
-quando ele termina (auditoria A06). Pedido, saída e arquivos têm teto por componente
+quando ele termina (auditoria A06). Pedido, saída, resultado, memória e arquivos têm teto por componente
 (`limits` no registro, padrão em `core/limites.py`; auditoria Codex 1.7.6, #9).
 """
 
@@ -30,7 +30,7 @@ from .contracts import (
     ValidationError, require_fields,
 )
 from .db import transaction, utcnow
-from .limites import limites_do_componente
+from .limites import json_com_teto, limites_do_componente
 from .paths import contained, validate_id
 from .processo import executar
 from .projects import project_root
@@ -293,12 +293,12 @@ def dispatch(root: Path, con: sqlite3.Connection, principal: Principal, project_
         raise DependencyUnavailable("dependência ausente", component_id=component_id, missing=missing)
     module, func = entry["entrypoint"].split(":", 1)
     limites = limites_do_componente(entry)  # vão no pedido: o componente que lê arquivos recusa antes de ler (#9)
-    pedido = json.dumps({"project_id": project_id, "project_dir": str(proj_dir), "payload": payload,
-                         "limits": limites}).encode("utf-8")
-    if len(pedido) > limites["request_bytes"]:
+    pedido = json_com_teto({"project_id": project_id, "project_dir": str(proj_dir), "payload": payload,
+                            "limits": limites}, limites["request_bytes"])
+    if pedido is None:
         _record(con, entry, project_id, principal.principal_id, "denied_limit")
         raise LimiteExcedido("pedido acima do teto do componente; nada foi iniciado", component_id=component_id,
-                             bytes=len(pedido), teto_bytes=limites["request_bytes"])
+                             teto_bytes=limites["request_bytes"])
     # Ambiente mínimo: sem chaves nem tokens; só o que bibliotecas comuns exigem para rodar
     # (perfil, temporários e localidade — no Windows, torch/transformers precisam de USERNAME/USERPROFILE).
     env = {k: v for k, v in os.environ.items() if k in (
@@ -314,10 +314,11 @@ def dispatch(root: Path, con: sqlite3.Connection, principal: Principal, project_
     try:
         # O executor de árvore (core/processo.py): o prazo vale para o componente E para os descendentes (Job
         # Object no Windows; grupo de processos nos demais), o que o componente deixar rodando ao terminar também
-        # é encerrado (auditoria A06), e stdout ou stderr acima do teto encerra a árvore na hora (#9).
+        # é encerrado (auditoria A06), e saída ou memória acima do teto ficam limitadas pelo SO (#9).
         proc = executar([sys.executable, "-m", "fundacao.core.runner", module, func], pedido,
                         entry["timeout_seconds"], str(Path(root).resolve()), env,
-                        tetos=(limites["stdout_bytes"], limites["stderr_bytes"]))
+                        tetos=(min(limites["stdout_bytes"], limites["result_bytes"]), limites["stderr_bytes"]),
+                        memoria_bytes=limites["memory_bytes"])
     except subprocess.TimeoutExpired:
         events.emit(con, "component_timeout", project_id=project_id, subject=principal.principal_id,
                     payload={"component_id": component_id})
