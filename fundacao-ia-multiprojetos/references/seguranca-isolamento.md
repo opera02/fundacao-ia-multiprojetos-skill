@@ -1108,14 +1108,15 @@ com ela). Sem o canário aprovado, a ficha
   até o preparo de cada projeto rodar de novo, e o preparo fecha os perfis. Só um arquivo que não é relatório real do
   ensaio é recusado.
 - **Aceite de risco do canário** [Decisão; 1.7.10.1; DECISAO-007 da fundação do titular]: com o canário reprovado, a
-  ficha de um projeto só vale com o aceite que o titular assina na ferramenta fixa (`aceitar-risco`), montado só com
+  decisão fica registrada no aceite que o titular assina na ferramenta fixa (`aceitar-risco`), montado só com
   código fixo a partir do relatório, no namespace da ficha e com esquema próprio, preso ao SHA-256 do relatório
   instalado, ao Claude Code fixado, à forma da raiz, ao projeto e a uma vigência de até 180 dias. Ele não confina nada
-  (§8.1 e §8.5 continuam), não abre nada sozinho e não serve a outro projeto. Detalhes:
+  (§8.1 e §8.5 continuam), não libera o lançador e não serve a outro projeto. O canário aprovado é pré-requisito
+  obrigatório da sessão. Histórico do mecanismo:
   [correção 1.7.10.1](atualizacao-1.7.10.1.md).
 - **Passo a passo do titular:** `assets/templates/CHECKLIST-PROJETO.md`. O canário roda antes de qualquer dado real
-  (§8.1: o risco do `/mnt/c`). O resultado vai para o checklist do projeto e para a RETOMADA. Com `false` ou `null`, as
-  aberturas ficam fechadas, salvo sob o aceite de risco do projeto, e o isolamento continua lógico.
+  (§8.1: o risco do `/mnt/c`). O resultado vai para o checklist do projeto e para a RETOMADA. Com `false` ou `null`,
+  todos os lançadores ficam fechados, mesmo sob um aceite de risco do projeto.
 - **O que só o canário confirma na versão fixada:** `references/fontes-verificadas.md`, conferência da 1.7.10.
 
 ### 8.5 O que continua lógico (registre sempre)

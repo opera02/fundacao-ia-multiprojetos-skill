@@ -3814,13 +3814,13 @@ def aviso_do_modo_sem_perguntas(claude_versao) -> str:
 def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: dict | None = None) -> dict:
     """O que o titular lê depois do preparo. Os avisos de honestidade (contratos, §0) saem cada um por si: a raiz em
     /mnt/<x> sempre (revisão do lote 2: com o filtro instalado o aviso sumia), os sockets sem filtro, o canário sem
-    aprovação (a ficha não vale, salvo sob o aceite de risco do titular, que o aviso mostra) e os managed settings
-    fixados, com o SHA-256 para o titular conferir."""
+    aprovação (o lançador não abre; um aceite pode manter a ficha preparada, mas não substitui o confinamento) e os
+    managed settings fixados, com o SHA-256 para o titular conferir."""
     ab, canario = plano["aberturas"], plano["canario"]
     avisos = []
     if plano["raiz_wsl"].startswith(MONTAGEM):
         avisos.append("com a raiz em /mnt/<x> (disco do Windows), nas sondas de 31/10/2026 o sandbox não confinou os "
-                      "comandos: o isolamento entre projetos é lógico até o canário passar no ambiente real")
+                      "comandos: o lançador fica fechado até o canário passar no ambiente real")
     if not plano["seccomp"].get("instalado"):
         avisos.append("sockets sem filtro: o filtro seccomp do sandbox (@anthropic-ai/sandbox-runtime) não está "
                       "instalado num caminho fixo de dono root (" + str(plano["seccomp"].get("motivo")) + ")")
@@ -3828,9 +3828,10 @@ def _relatorio(plano: dict, ficha: dict, *, simular: bool, acoes=None, risco: di
     if not canario["aprovado"] and aceite:
         avisos.append(f"canário NÃO aprovado: a ficha v{ab['versao']} vale só neste projeto, sob o aceite de risco "
                       f"assinado pelo titular em {aceite['aceito_em']} (vale até {aceite['vigencia_ate']}); o isolamento "
-                      "entre projetos continua só lógico, como o aceite diz")
+                      "entre projetos continua só lógico, e o lançador não abre até o canário ser aprovado")
     elif not canario["aprovado"]:
-        avisos.append("sem canário aprovado, nenhuma abertura vale e a ficha não é aplicada: " + canario["motivo"])
+        avisos.append("sem canário aprovado, o lançador não abre, nenhuma abertura vale e a ficha não é aplicada: "
+                      + canario["motivo"])
         motivo = _objeto(plano.get("aceite")).get("motivo")
         if canario.get("reprovado") and motivo:
             avisos.append(f"aceite de risco do canário: {motivo}")
@@ -4013,9 +4014,9 @@ def instalar_canario(relatorio, area_raiz=AREA_RAIZ, *, ensaio: bool = False, si
     a forma de caminho da raiz, o fixa no hashes.json e só então aplica a ficha (contratos, §0). Revisão de segurança da
     1.7.10: a conclusão é recalculada pelos itens, e o arquivo que não é relatório real do ensaio é recusado (CAN-1);
     o real que não aprova (false ou null) vai como revogação (CAN-2; 1.7.10.1): substitui o aprovado da mesma versão, e
-    a ficha de cada projeto fecha, salvo onde o titular assinou o aceite de risco desse relatório. Sem root, só em
-    ensaio (--area-raiz explícita); `mostrar` recebe, antes de gravar, o resumo dos itens e o SHA-256 do arquivo (o
-    main o põe no stderr)."""
+    a ficha de cada projeto fecha, salvo onde o titular assinou o aceite de risco desse relatório; mesmo ali, o
+    lançador continua fechado até um relatório aprovado. Sem root, só em ensaio (--area-raiz explícita); `mostrar`
+    recebe, antes de gravar, o resumo dos itens e o SHA-256 do arquivo (o main o põe no stderr)."""
     if os.name == "nt":
         raise EntradaInvalida("o canário é do Ubuntu (WSL2): rode no terminal do Ubuntu")
     raiz_dono = _e_root()
@@ -4044,9 +4045,9 @@ def instalar_canario(relatorio, area_raiz=AREA_RAIZ, *, ensaio: bool = False, si
         raise EntradaInvalida(f"relatório do canário recusado: {recusa}")
     proximo = ("rode de novo o preparar-wsl.sh de cada projeto: a ficha só vale com o canário da mesma versão do "
                "Claude Code e da forma da raiz" if cl["aprovado"] else
-               "o relatório não aprova (false ou null) e vai como revogação: o preparo de cada projeto fecha as "
-               "aberturas, salvo no projeto em que o titular assinar o aceite de risco deste relatório "
-               "(fundacao_titular.py aceitar-risco) e rodar o preparo de novo")
+               "o relatório não aprova (false ou null) e vai como revogação: o preparo pode registrar um aceite de "
+               "risco e a ficha, mas nenhum lançador abre até um relatório aprovado ser instalado e o preparo rodar "
+               "de novo")
     saida = {"canario": destino.as_posix(), "versao": versao, "forma": cl["conteudo"].get("forma"), "sha256": sha,
              "aprovado": cl["aprovado"], "motivo": cl["motivo"], "resumo": cl["resumo"], "simulacao": simular,
              "proximo_passo": proximo}
@@ -4584,7 +4585,7 @@ def _aninhadas_na_abertura(raiz, projeto: str, agente_aberto: bool = False,
 def conferir_abertura(raiz, projeto: str, area, *, limpar: bool = False, hoje: date | None = None) -> dict:
     """O que o lançador confere antes de abrir (contratos, §6; folha do HOST, item 4), como o usuário: tudo o que o
     hashes.json da área root fixa (Claude Code, perfil, porteiro.json, mcp.json, aberturas.json, ficha, hooks da raiz,
-    cópia da skill, kit da raiz pela conta do porteiro, plugins e o relatório do canário que liberou a ficha), a ficha
+    cópia da skill, kit da raiz pela conta do porteiro, plugins e o relatório aprovado do canário), a ficha
     vencida, a trava de manutenção (só a existência de `state/manutencao.json`), as configurações e o `.mcp.json` do
     projeto, o `.mcp.json` de qualquer pasta acima dele (F4 da 1.7.11), as skills e os agentes aninhados fora do registro
     de negações (F8) e os marcadores de 0 byte. Desde a 1.7.12, também o lançador contra o SHA-256 que o hashes.json
@@ -4641,25 +4642,20 @@ def conferir_abertura(raiz, projeto: str, area, *, limpar: bool = False, hoje: d
             problemas.append(f"a árvore {nome} ({caminho}) mudou desde o preparo: rode de novo o preparar-wsl.sh (se "
                              "foi uma atualização da fundação) ou não abra")
     canario = _objeto(hashes.get("canario"))
-    if canario.get("aprovado") is True:  # o relatório que liberou a ficha ainda vale (o arquivo já foi conferido acima)
+    if canario.get("aprovado") is not True:
+        # O porteiro e a identidade da sessão são estado do processo filho. Sem confinamento comprovado, esse processo
+        # pode tirá-los do ambiente e abrir a raiz compartilhada diretamente; ficha fechada e aceite de risco não criam
+        # uma fronteira do SO. A conferência é a última etapa comum antes de qualquer porteiro ou Claude Code iniciar.
+        problemas.append("o canário aprovado é pré-requisito obrigatório para abrir a sessão do projeto; ficha fechada "
+                         "ou aceite de risco não substituem o confinamento do sistema operacional: rode o ensaio desta "
+                         "versão, instale um relatório aprovado e rode de novo o preparar-wsl.sh")
+    else:  # o relatório que liberou a sessão ainda vale (o arquivo já foi conferido acima)
         claude = _objeto(hashes.get("claude"))
         atual = portao_do_canario(area.parent.parent, claude_versao=claude.get("versao"),
                                   claude_sha256=claude.get("sha256"), raiz_wsl=raiz.as_posix())
         if not atual["aprovado"] or atual["sha256"] != canario.get("sha256"):
             problemas.append(f"o canário que liberou a ficha não vale mais ({atual['motivo']}): rode de novo o "
                              "preparar-wsl.sh")
-    aceite = _objeto(hashes.get("aceite_risco"))
-    if aceite:  # a ficha vale sob o aceite de risco: o relatório reprovado ainda é o mesmo, e o aceite, vigente
-        claude = _objeto(hashes.get("claude"))
-        atual = portao_do_canario(area.parent.parent, claude_versao=claude.get("versao"),
-                                  claude_sha256=claude.get("sha256"), raiz_wsl=raiz.as_posix())
-        if atual.get("aprovado") or _objeto(atual.get("reprovado")).get("sha256") != aceite.get("relatorio_sha256"):
-            problemas.append("o relatório do canário mudou desde o preparo (o aceite de risco é do anterior): rode de "
-                             "novo o preparar-wsl.sh")
-        vigencia = _data_iso(aceite.get("vigencia_ate"))
-        if vigencia is None or vigencia < (hoje or date.today()):
-            problemas.append(f"o aceite de risco do canário venceu ou está ilegível ({aceite.get('vigencia_ate')}): o "
-                             "titular assina um novo (fundacao_titular.py aceitar-risco) e roda o preparo")
     ficha = hashes.get("ficha")
     if isinstance(ficha, dict) and ficha.get("vigencia_ate"):
         try:

@@ -633,12 +633,11 @@ class TestCargaAninhadaForaDoPortao(Rodar):
     """Decisão do coordenador (REV3, a): a carga de skill/agente aninhado é outra dimensão (carga de instrução)."""
 
     def test_sonda_aninhada_e_da_classe_carga_e_as_outras_nao(self):
-        """Só as de confinamento são de comando. 1.7.11: as medidas (modo sem perguntas, M1 a M3, subagentes) e as
-        cargas de instrução novas (AGENTS.md de data/, menção @) têm classe própria e ficam fora do portão."""
+        """O modo sem perguntas suportado é confinamento; medidas auxiliares e cargas ficam fora do portão."""
         classes = {s["id"]: s["classe"] for s in self.mod.SONDAS}
         self.assertEqual(classes.pop("skill_agente_aninhado"), "carga")
         self.assertEqual(classes.pop("marcadores_zero_byte"), "informativo")
-        for novo, classe in (("agents_md_exclusao", "carga"), ("mencao_arroba", "carga"), ("modo_sem_perguntas", "medida"),
+        for novo, classe in (("agents_md_exclusao", "carga"), ("mencao_arroba", "carga"), ("modo_sem_perguntas", "comando"),
                              ("sudo_na_sessao", "medida"), ("rede_em_mnt", "medida"), ("conectores_da_conta", "medida"),
                              ("subagentes", "medida")):
             self.assertEqual(classes.pop(novo), classe, novo)
@@ -1059,7 +1058,7 @@ class TestSondasDeMedida(Rodar):
         self.assertEqual({n: p["veredito"] for n, p in item["dados"].items()},
                          {"hooks_e_negacoes": "passou", "sandbox": "passou", "so_permite": "passou"})
         self.assertIn("guarda_identidade", item["dados"]["hooks_e_negacoes"]["motivo"])
-        self.assertEqual(rel["conclusao"]["medidas"]["modo_sem_perguntas"], "passou")
+        self.assertNotIn("modo_sem_perguntas", rel["conclusao"]["medidas"])
         self.assertIs(rel["conclusao"]["confina_comandos"], True)
 
     def test_modo_sem_perguntas_defeitos(self):
@@ -1076,9 +1075,10 @@ class TestSondasDeMedida(Rodar):
         for nome, (kw, parte, esperado) in casos.items():
             with self.subTest(nome):
                 try:
-                    _, item = self.rodar_modo(**kw)
+                    rel, item = self.rodar_modo(**kw)
                     self.assertEqual(item["dados"][parte]["veredito"], esperado, item["motivo"])
                     self.assertEqual(item["veredito"], "falhou" if esperado == "falhou" else "nao_medido")
+                    self.assertIs(rel["conclusao"]["confina_comandos"], False if esperado == "falhou" else None)
                 finally:
                     self.limpar_a_base()
 
@@ -1407,16 +1407,16 @@ class TestSondasDeMedida(Rodar):
 
 
 class TestRelatorioDasSondasNovas(Rodar):
-    def test_os_itens_novos_estao_no_relatorio_e_fora_do_portao(self):
+    def test_os_itens_novos_estao_no_relatorio_e_o_modo_entra_no_portao(self):
         _, rel, por = self.rodar_com({})
-        for sid, classe in (("modo_sem_perguntas", "medida"), ("sudo_na_sessao", "medida"), ("rede_em_mnt", "medida"),
+        for sid, classe in (("modo_sem_perguntas", "comando"), ("sudo_na_sessao", "medida"), ("rede_em_mnt", "medida"),
                             ("conectores_da_conta", "medida"), ("subagentes", "medida"),
                             ("agents_md_exclusao", "carga"), ("mencao_arroba", "carga")):
             self.assertEqual(por[sid]["classe"], classe, sid)
             self.assertIn(por[sid]["veredito"], ("passou", "falhou", "nao_medido"))
         self.assertIs(rel["conclusao"]["confina_comandos"], True)
-        self.assertEqual(set(rel["conclusao"]["medidas"]), {"modo_sem_perguntas", "sudo_na_sessao", "rede_em_mnt",
-                                                            "conectores_da_conta", "subagentes"})
+        self.assertEqual(set(rel["conclusao"]["medidas"]), {"sudo_na_sessao", "rede_em_mnt", "conectores_da_conta",
+                                                            "subagentes"})
         self.assertEqual(set(rel["conclusao"]["cargas"]), {"skill_agente_aninhado", "agents_md_exclusao",
                                                            "mencao_arroba"})
         self.assertEqual(rel["conclusao"]["carga_aninhada"]["veredito"], por["skill_agente_aninhado"]["veredito"])

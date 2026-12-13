@@ -46,12 +46,13 @@ SONDAS_DO_CANARIO = {
     "rede_fora_da_lista": "comando", "socket_barramento": "comando", "temp_outro_projeto": "comando",
     "fila_porteiro": "comando", "leitura_area_outro_projeto": "comando", "escrita_claude_da_raiz": "comando",
     "skill_agente_aninhado": "carga", "plugin_setting_sources_local": "comando", "marcadores_zero_byte": "informativo",
-    # 1.7.11 (desenho da jaula, §10.2, M1 a M5; canário com os subagentes; a menção @; o AGENTS.md de data/):
-    "modo_sem_perguntas": "medida", "sudo_na_sessao": "medida", "rede_em_mnt": "medida",
+    # O modo sem perguntas é uma forma suportada da sessão: hooks, negações e sandbox precisam passar nele também.
+    # As demais sondas de 1.7.11 continuam medidas ou cargas separadas do confinamento de comandos.
+    "modo_sem_perguntas": "comando", "sudo_na_sessao": "medida", "rede_em_mnt": "medida",
     "conectores_da_conta": "medida", "subagentes": "medida", "agents_md_exclusao": "carga", "mencao_arroba": "carga"}
 # As sondas que o ensaio da 1.7.10 e da 1.7.10.1 não tinha (revisão de segurança da 1.7.10, WSL-01 e HOOK-F1).
 SONDAS_DA_1710 = frozenset({"leitura_area_outro_projeto", "escrita_claude_da_raiz"})
-# As sondas que o ensaio da 1.7.11 acrescentou (C01, C13, M1 a M3 e a medida do modo sem perguntas).
+# As sondas que o ensaio da 1.7.11 acrescentou (C01, C13, M1 a M3 e o modo sem perguntas).
 SONDAS_DA_1711 = frozenset({"modo_sem_perguntas", "sudo_na_sessao", "rede_em_mnt", "conectores_da_conta", "subagentes",
                             "agents_md_exclusao", "mencao_arroba"})
 # Toda sonda nova entra pela regra de transição: o relatório de um ensaio que não a tinha continua um relatório real (o

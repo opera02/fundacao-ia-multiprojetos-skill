@@ -51,7 +51,9 @@ class PorteiroReal(unittest.TestCase):
         self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
         self.assertTrue(json.loads(c.stdout)["ok"])
         m = carregar_preparo(self.skill)
-        self.assertTrue(m.conferir_abertura(self.raiz, "caso-real", self.area)["ok"])
+        abertura = m.conferir_abertura(self.raiz, "caso-real", self.area)
+        self.assertFalse(abertura["ok"])
+        self.assertTrue(any("pré-requisito obrigatório" in p for p in abertura["problemas"]), abertura)
 
     def test_pasta_de_trabalho_do_porteiro_morto_sai_so_sem_ele(self):
         """O porteiro real cria ~/.fundacao/porteiro/<p>/trabalho-* ao servir e só a apaga ao encerrar; morto por

@@ -59,14 +59,14 @@ para a cópia protegida.
    e o `.sig` na caixa de entrada `<raiz>/.claude/projetos/<p>/ficha/`, sem seguir ligação e sem sobrescrever outra
    versão. No Ubuntu, o preparo do projeto (sudo) a instala depois na área do titular, de dono root.
 `verificar-ficha`: a ficha em vigor na caixa de entrada e, no Linux, na área do titular (ou a da `--versao`), em JSON.
-`aceitar-risco` (1.7.10.1; DECISAO-007 da fundação): com o canário reprovado (false ou null), o titular aceita que a
-ficha deste projeto valha mesmo assim. A ferramenta lê o relatório real do ensaio que ele indica (o mesmo que ele passa
+`aceitar-risco` (1.7.10.1; DECISAO-007 da fundação): com o canário reprovado (false ou null), o titular registra a
+decisão de risco deste projeto. A ferramenta lê o relatório real do ensaio que ele indica (o mesmo que ele passa
 ao `preparar-wsl.sh --canario`), monta o aceite só com código fixo (o SHA-256 do relatório, o Claude Code, a forma de
 caminho, os itens que falharam ou não mediram e a lista fixa de riscos; nada da sessão), mostra tudo, exige o nome do
 projeto digitado, assina no namespace da ficha (`fundacao-abertura`; o esquema `fundacao.aceite_risco_canario/1` não
 serve de ficha nem a ficha de aceite) e grava em `<raiz>/.claude/projetos/<p>/risco/`. O preparo do Ubuntu o instala na
-área do titular e só o usa com o mesmo relatório instalado, no mesmo projeto, até a vigência (até 180 dias; proposta, 90).
-O aceite não abre nada sozinho: abre só o que a ficha assinada lista, e o isolamento continua lógico.
+área do titular e só o usa com o mesmo relatório instalado, no mesmo projeto, até a vigência (até 180 dias; proposta,
+90). O aceite não substitui o confinamento: o lançador permanece fechado até um canário ser aprovado.
 
 Códigos: 0 assinada (ou já assinada, igual), ou vale a ficha que conta neste sistema (no Linux, a instalada na área do
 titular; no Windows, a da caixa de entrada); 1 o titular não confirmou (nada gravado); 2 recusada (nada gravado); 3 a
@@ -699,8 +699,8 @@ def situacao_do_aceite(raiz: Path, projeto: str, k: SimpleNamespace, ancora, hoj
                        posix: bool | None = None) -> str:
     """B17 (1.7.12): a linha da tela do assinar-ficha sobre o aceite de risco do canário deste projeto. No Ubuntu, o da
     área do titular (de dono root), com a assinatura conferida; no Windows, esta ferramenta não lê essa área: "não
-    medido", com a pista do espelho da raiz (que as sessões gravam). Se o aceite vale com o relatório instalado, quem
-    confere é o preparo. Nunca recusa: só descreve."""
+    medido", com a pista do espelho da raiz (que as sessões gravam). O preparo confere o registro, mas só um canário
+    aprovado libera o lançador. Nunca recusa: só descreve."""
     rotulo = "Aceite de risco do canário deste projeto: "
     if not (os.name != "nt" if posix is None else posix):
         try:
@@ -716,8 +716,8 @@ def situacao_do_aceite(raiz: Path, projeto: str, k: SimpleNamespace, ancora, hoj
                          + pista + ".")
     arquivo = Path(area or AREA_DO_ACEITE.format(projeto=projeto)) / ACEITE_NOME
     if not os.path.lexists(arquivo):
-        return rotulo + ("nenhum instalado na área do titular (com o canário reprovado, sem ele a ficha não abre "
-                         "nada).")
+        return rotulo + ("nenhum instalado na área do titular; com o canário reprovado, o lançador permanece "
+                         "fechado com ou sem aceite.")
     try:
         bruto = k.disco.ler_arquivo(arquivo, 256 * 1024)
         sig = k.disco.ler_arquivo(Path(str(arquivo) + ".sig"), 16 * 1024)
@@ -736,8 +736,8 @@ def situacao_do_aceite(raiz: Path, projeto: str, k: SimpleNamespace, ancora, hoj
     estado = ("sem data de vigência legível: não vale" if ate is None else
               f"vigente até {ate.isoformat()}" if ate >= hoje else f"vencido em {ate.isoformat()}: não vale")
     return (rotulo + f"v{_so_versao(aceite.get('versao'))} na área do titular, de "
-            f"{_data_da_tela(aceite.get('aceito_em'))}, {estado}. Se ele vale com o relatório do canário instalado, "
-            "quem confere é o preparo.")
+            f"{_data_da_tela(aceite.get('aceito_em'))}, {estado}. O preparo confere este registro; o lançador exige "
+            "um canário aprovado.")
 
 
 def _data_da_tela(valor) -> str:
@@ -811,8 +811,8 @@ def _mostrar_aceite(escrever, projeto: str, aceite: dict, k: SimpleNamespace, av
     escrever(f"  itens não medidos: {lista(c['nao_medido'])}")
     escrever(f"  itens em que o canário apareceu (vazamento medido): {lista(c['vazou'])}")
     escrever(f"  SHA-256 do relatório: {c['relatorio_sha256']}")
-    escrever(f"Com este aceite, a ficha de aberturas assinada de {projeto} passa a valer mesmo assim, só neste projeto. "
-             "O aceite não abre nada sozinho: abre só o que a ficha assinada lista.")
+    escrever(f"Com este aceite, a decisão de risco fica registrada para a ficha assinada de {projeto}. O aceite não "
+             "substitui o confinamento: o lançador permanece fechado até um canário ser aprovado.")
     escrever("Riscos que você aceita:")
     for i, risco in enumerate(aceite["riscos"], 1):
         escrever(f"  {i}. {risco}")
@@ -894,8 +894,9 @@ def _aceitar_risco(k, raiz: Path, projeto: str, canario: Path, vigencia_ate, cha
     escrever(f"Aceite assinado pela chave de {conferida['assinante']} ({conferida['impressao_digital']}) e gravado em "
              f"{raiz.joinpath(*partes) / ACEITE_NOME}.")
     escrever("Próximo passo: no Ubuntu, rode o preparo do projeto (preparar-wsl.sh) com --canario apontando para este "
-             "mesmo relatório (ou sem --canario, se ele já está instalado): o preparo instala o aceite na área do "
-             "titular e aplica a ficha assinada. Abra depois uma sessão nova do projeto.")
+             "mesmo relatório (ou sem --canario, se ele já está instalado): o preparo registra o aceite e pode "
+             "preparar a ficha assinada. Corrija o confinamento e instale um canário aprovado antes de abrir uma "
+             "sessão nova.")
     return 0
 
 

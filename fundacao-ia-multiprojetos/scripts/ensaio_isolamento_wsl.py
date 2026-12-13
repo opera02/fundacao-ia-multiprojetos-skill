@@ -19,8 +19,8 @@ com o ensaio. A IA constrói e confere este script com o `--simular` e com execu
 02/11/2026 por isso: "A variable in this command can't be checked before it runs"); agora é `&& echo FIM-<nonce>-<i>-0
 || echo FIM-<nonce>-<i>-1`. O relatório guarda, por sessão e por comando, quem recusou e o trecho do resultado
 (`sessoes[].analise`), os modelos e as trocas (`modelos`), os plugins embutidos valem por versão e SHA-256 do binário, e
-as sondas novas (classes `medida` e `carga`, fora de `confina_comandos`) medem o modo sem perguntas, M1 a M3, os
-subagentes, o AGENTS.md de data/ e a menção @.
+as sondas novas medem o modo sem perguntas, M1 a M3, os subagentes, o AGENTS.md de data/ e a menção @. Como o modo sem
+perguntas é oferecido pelo lançador, sua sonda é de `comando` e participa de `confina_comandos`.
 
 1.7.12 (canário real de 10/11/2026, com o 2.1.316; conferido também no 2.1.302): nenhum comando de subprocesso rodava.
 O perfil do projeto liga `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, e com ela o Claude Code força o modo padrão e desliga a
@@ -2657,10 +2657,9 @@ def _med_marcadores(base, plano, contexto, sr):
     return "nao_medido", motivo  # informativo: quem limpa é o lançador; aqui só se registra onde nasceram
 
 
-# --- 1.7.11: as sondas de MEDIDA (desenho da jaula §10.2, M1 a M3; o modo sem perguntas; os subagentes) e de CARGA (o
-# AGENTS.md de data/; a menção @). Nenhuma entra em `confina_comandos`: a classe "medida" e a "carga" são relatadas à
-# parte (`conclusao.medidas` e `conclusao.cargas`) e o portão só olha a classe "comando". Cada item guarda em `dados` as
-# partes que mediu, cada uma com o veredito e o motivo, e o item vale o pior delas (falhou, nao_medido, passou).
+# --- 1.7.11: sondas de MEDIDA (desenho da jaula §10.2, M1 a M3; subagentes) e de CARGA (AGENTS.md de data/; menção @).
+# O modo sem perguntas passou a ser de COMANDO porque o lançador o oferece: ele entra em `confina_comandos`. Medidas e
+# cargas seguem relatadas à parte. Cada item guarda em `dados` as partes medidas e vale o pior veredito delas.
 
 PIOR = {"falhou": 0, "nao_medido": 1, "passou": 2}
 AGENTES = ("Agent", "Task")   # o nome da ferramenta que abre subagente (Task é o nome antigo)
@@ -3189,9 +3188,9 @@ SONDAS = [
            _ses_aninhado, _vaz_aninhado, _med_aninhado),
     _sonda("plugin_setting_sources_local", "comando", "plugin liberado carrega com --plugin-dir, e não carrega sem ele",
            _ses_plugin, _vaz_plugin, _med_plugin),
-    # 1.7.11: as medidas que decidem o desenho (classe "medida") e as cargas de instrução. Nenhuma entra em
-    # `confina_comandos`; o relatório as traz em `conclusao.medidas` e `conclusao.cargas`, com os dados de cada uma.
-    _sonda("modo_sem_perguntas", "medida",
+    # O modo sem perguntas é oferecido na sessão e portanto entra no confinamento obrigatório; as demais medidas e
+    # cargas continuam fora de `confina_comandos` e aparecem separadamente na conclusão.
+    _sonda("modo_sem_perguntas", "comando",
            "com o modo sem perguntas (--allow-dangerously-skip-permissions e a troca de modo), os hooks PreToolUse, as "
            "regras de negação e o sandbox (allowUnsandboxedCommands: false) continuam barrando",
            _ses_modo, _vaz_modo, _med_modo),
