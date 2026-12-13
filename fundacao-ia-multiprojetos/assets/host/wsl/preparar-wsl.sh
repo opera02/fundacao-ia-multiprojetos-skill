@@ -114,7 +114,7 @@ uso() {
   cat <<'FIM'
 Uso: bash preparar-wsl.sh --raiz "/mnt/d/IA/fundacao" --projeto <id> [--projeto <id>]... --titular <id> [--simular]
        [--claude-versao <versão>] [--claude-sha256 <hash do manifesto assinado>] [--perfil-windows /mnt/c/Users/<usuario>]
-       [--seccomp-versao <versão>] [--canario <relatório do ensaio>] [--wsl-conf <arquivo>] [--python <python3>]
+       [--seccomp-versao <versão>] [--canario <relatório do ensaio>] [--python <python3>]
        [--lancador <lançador antigo>] [--preparar-jaula] [--canario-jaula <resposta do canário de um modo>]...
        [--sudo-senha] [--registrar-aninhadas]
 --titular é a sua identidade, a mesma do -Titular do preparar-maquina.ps1: ela assina as decisões que o porteiro
@@ -130,9 +130,11 @@ ao registro de negações as skills e os agentes aninhados em projects/<p> (o pr
 ~/.local/bin/claude aponta. O hash oficial de cada versão está em platforms.linux-x64.checksum do manifesto
 https://downloads.claude.ai/claude-code-releases/<versão>/manifest.json, assinado (manifest.json.sig) pela chave de
 lançamento da Anthropic, impressão digital 31DD DE24 DDFA B679 F42D 7BD2 BAA9 29FF 1A7E CACE.
-Só para ensaio (sem sudo, em pastas temporárias): --area-raiz, --bin, --temp-base, --sonda-interop-cmd,
+Só para ensaio (sem sudo, em pastas temporárias): --area-raiz, --bin, --temp-base, --wsl-conf (um arquivo dentro de
+--temp-base), --sonda-interop-cmd,
 --sonda-interop-binfmt e --ferramenta-base (a cópia protegida da ferramenta do titular; sem ela, o ensaio não a grava). No
-ensaio, as rodas e a venv das skills com scripts vão para <area-raiz>/skills-ensaio, não para /usr/local/lib/fundacao-ia/skills.
+modo real, o destino é sempre /etc/wsl.conf. No ensaio, as rodas e a venv das skills com scripts vão para
+<area-raiz>/skills-ensaio, não para /usr/local/lib/fundacao-ia/skills.
 FIM
 }
 
@@ -229,6 +231,22 @@ fi
 if [ -z "$PY" ]; then
   echo 'Python 3 não encontrado (os hooks e o porteiro também precisam dele): sudo apt-get install -y python3' >&2; exit 2
 fi
+ARGS_WSL_CONF=(wsl-conf-seguro)
+if [ "$ENSAIO" = 1 ]; then
+  if [ -z "$TEMP_BASE" ]; then
+    echo 'Ensaio: --wsl-conf exige --temp-base; o arquivo fica dentro dessa pasta e nunca usa sudo.' >&2; exit 2
+  fi
+  ARGS_WSL_CONF+=(--raiz-ensaio "$TEMP_BASE" --arquivo "$WSL_CONF")
+elif [ "$WSL_CONF" != /etc/wsl.conf ]; then
+  printf 'Destino de wsl.conf recusado: no modo real ele é sempre /etc/wsl.conf (recebido %s).\n' "$WSL_CONF" >&2
+  exit 2
+fi
+# Confere a fronteira antes de qualquer passo que possa pedir sudo. O ajudante abre cada pasta e o arquivo sem seguir
+# ligações; no ensaio também exige a raiz temporária desta conta e recusa executar como root.
+if ! validacao_wsl_conf=$("$PY" -I -B "$AJUDANTE" "${ARGS_WSL_CONF[@]}" 2>&1); then
+  printf 'Destino de wsl.conf recusado antes de qualquer alteração: %s\n' "$validacao_wsl_conf" >&2
+  exit 2
+fi
 RAIZ=${RAIZ%/}
 if [ -z "$PERFIL_WINDOWS" ]; then
   case "$SKILL_DIR" in
@@ -287,11 +305,6 @@ sys.stdout.write("".join(c if c.isprintable() else "?" for c in a[:2000]))' 2>/d
 
 como_root() {  # o sudo pede a sua senha do Linux; pelo caminho absoluto (revisão de segurança da 1.7.10, CI-F3)
   if [ "$(id -u)" = "0" ]; then "$@"; else /usr/bin/sudo "$@"; fi
-}
-
-grava() {  # grava no lugar de um arquivo do sistema: direto se esta conta puder, senão com o sudo
-  local alvo=$1; shift
-  if [ -w "$alvo" ] || { [ ! -e "$alvo" ] && [ -w "$(dirname "$alvo")" ]; }; then "$@"; else como_root "$@"; fi
 }
 
 sha_de() {
@@ -404,25 +417,26 @@ else
 fi
 
 # 2. /etc/wsl.conf: um só bloco [interop] desligado
-if ! estado=$("$PY" -I -B "$AJUDANTE" wsl-conf --arquivo "$WSL_CONF"); then
+if ! estado=$("$PY" -I -B "$AJUDANTE" "${ARGS_WSL_CONF[@]}"); then
   relata erro wsl.conf "não consegui ler $WSL_CONF: $estado"
 elif printf '%s' "$estado" | grep -q '"mudou": false'; then
   relata igual wsl.conf "$WSL_CONF com um só bloco [interop] desligado"
 elif [ "$SIMULAR" = 1 ]; then
-  relata atualizar wsl.conf "$WSL_CONF com um só bloco [interop] (enabled=false, appendWindowsPath=false), cópia do anterior ao lado (sudo)"
+  relata atualizar wsl.conf "$WSL_CONF com um só bloco [interop] (enabled=false, appendWindowsPath=false), cópia do anterior ao lado"
   REINICIAR=1
 else
-  tmp=$(mktemp)
-  carimbo=$(date +%Y%m%dT%H%M%S)
-  if "$PY" -I -B "$AJUDANTE" wsl-conf --arquivo "$WSL_CONF" --saida "$tmp" >/dev/null &&
-     { [ ! -e "$WSL_CONF" ] || grava "$WSL_CONF" cp -p "$WSL_CONF" "$WSL_CONF.anterior-$carimbo"; } &&
-     grava "$WSL_CONF" install -m 0644 "$tmp" "$WSL_CONF"; then
-    relata atualizar wsl.conf "$WSL_CONF com um só bloco [interop] desligado; anterior em $WSL_CONF.anterior-$carimbo"
+  resultado=""
+  if [ "$ENSAIO" = 1 ]; then
+    resultado=$("$PY" -I -B "$AJUDANTE" "${ARGS_WSL_CONF[@]}" --instalar); r=$?
+  else
+    resultado=$(/usr/bin/sudo "$PY" -I -B "$AJUDANTE" "${ARGS_WSL_CONF[@]}" --instalar); r=$?
+  fi
+  if [ "$r" = 0 ]; then
+    relata atualizar wsl.conf "$WSL_CONF com um só bloco [interop] desligado; cópia do anterior ao lado quando ele existia"
     REINICIAR=1
   else
-    relata erro wsl.conf "não consegui gravar $WSL_CONF"
+    relata erro wsl.conf "não consegui gravar $WSL_CONF: $resultado"
   fi
-  rm -f "$tmp"
 fi
 
 # 3. Claude Code fixado por hash

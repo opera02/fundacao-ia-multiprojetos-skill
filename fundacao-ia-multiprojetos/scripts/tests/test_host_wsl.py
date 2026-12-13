@@ -212,10 +212,10 @@ class PrepararWslNoBash(unittest.TestCase):
         self.binario.chmod(0o755)
         self.falsos = self.base / "bin-falso"
         self.falsos.mkdir()
-        self.conf = self.base / "wsl.conf"
+        (self.base / "tmp").mkdir()
+        self.conf = self.base / "tmp" / "wsl.conf"
         self.conf.write_text("[boot]" + chr(10) + "systemd=true" + chr(10) + (chr(10) + BLOCO) * 3, encoding="utf-8",
                              newline=chr(10))
-        (self.base / "tmp").mkdir()
 
     def tearDown(self):
         shutil.rmtree(self.base, ignore_errors=True)
@@ -267,12 +267,41 @@ class PrepararWslNoBash(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("--raiz", r.stdout + r.stderr)
 
+    def test_modo_real_recusa_destino_wsl_conf_escolhido(self):
+        """Fora do ensaio, nem a simulação aceita transformar um arquivo escolhido pelo chamador."""
+        antes = self.conf.read_bytes()
+        r = self.preparar_wsl("--simular", "--wsl-conf", "/etc/fstab", ensaio=False)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("sempre /etc/wsl.conf", r.stdout + r.stderr)
+        self.assertEqual(self.conf.read_bytes(), antes)
+
+    def test_ensaio_recusa_wsl_conf_fora_do_temp_base(self):
+        """Um caminho com `..` não escapa da raiz descartável aceita para o ensaio."""
+        fora = self.base / "fora.conf"
+        fora.write_text("[boot]\nsystemd=true\n", encoding="utf-8")
+        antes = fora.read_bytes()
+        r = self.preparar_wsl("--simular", "--wsl-conf", self.base / "tmp" / ".." / "fora.conf")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("caminhos absolutos canônicos", r.stdout + r.stderr)
+        self.assertEqual(fora.read_bytes(), antes)
+
+    def test_ensaio_recusa_ligacao_no_wsl_conf(self):
+        """A leitura segura não segue uma ligação dentro da própria raiz de ensaio."""
+        fora = self.base / "fora-ligacao.conf"
+        fora.write_text("[boot]\nsystemd=true\n", encoding="utf-8")
+        antes = fora.read_bytes()
+        self.conf.unlink()
+        self.conf.symlink_to(fora)
+        r = self.preparar_wsl("--simular")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(fora.read_bytes(), antes)
+
     def test_execucao_real_fixa_o_claude_e_e_idempotente(self):
         r = self.preparar_wsl("--claude-sha256", sha(self.binario), wsl=True, pacotes=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         texto = self.conf.read_text(encoding="utf-8")
         self.assertEqual(texto.count("[interop]"), 1)
-        self.assertEqual(len(list(self.base.glob("wsl.conf.anterior-*"))), 1)
+        self.assertEqual(len(list(self.conf.parent.glob("wsl.conf.anterior-*"))), 1)
         copia = self.home / ".local" / "share" / "fundacao-ia" / "claude" / "2.1.302" / "claude"
         self.assertEqual(sha(copia), sha(self.binario))
         lancador = self.base / "bin" / "abrir-fundacao-caso-real"
@@ -285,7 +314,7 @@ class PrepararWslNoBash(unittest.TestCase):
         r2 = self.preparar_wsl("--claude-sha256", sha(self.binario), wsl=True, pacotes=True)
         self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
         self.assertEqual(fotografia(self.home, self.raiz, self.conf, self.base / "area", self.base / "bin"), antes)
-        self.assertEqual(len(list(self.base.glob("wsl.conf.anterior-*"))), 1)
+        self.assertEqual(len(list(self.conf.parent.glob("wsl.conf.anterior-*"))), 1)
         self.assertNotIn("[criar]", r2.stdout)
         self.assertNotIn("[atualizar]", r2.stdout)
 
@@ -484,9 +513,9 @@ class PrepararWslComJaula(unittest.TestCase):
             (self.falsos / nome).chmod(0o755)
         (self.falsos / "dpkg-query").write_text(DPKG_INSTALADO, encoding="utf-8", newline=chr(10))
         (self.falsos / "dpkg-query").chmod(0o755)
-        self.conf = self.base / "wsl.conf"
-        self.conf.write_text("[boot]" + chr(10) + "systemd=true" + chr(10), encoding="utf-8", newline=chr(10))
         (self.base / "tmp").mkdir()
+        self.conf = self.base / "tmp" / "wsl.conf"
+        self.conf.write_text("[boot]" + chr(10) + "systemd=true" + chr(10), encoding="utf-8", newline=chr(10))
         self.area = self.base / "area"
         self.jaula = self.area / "jaula-ensaio"
 
