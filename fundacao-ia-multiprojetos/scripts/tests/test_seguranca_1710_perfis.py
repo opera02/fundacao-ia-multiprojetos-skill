@@ -514,12 +514,22 @@ class AmbienteDeQuemChamaNoUbuntu(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.base, ignore_errors=True)
 
-    def rodar(self, env: dict):
+    def rodar(self, env: dict, *extra):
         return subprocess.run([BASH, str(self.preparar), "--raiz", str(self.raiz), "--projeto", "caso-real",
-                               "--titular", "titular", "--simular", "--wsl-conf", str(self.conf), "--python",
-                               "/usr/bin/python3", "--perfil-windows", "/mnt/c/User" + "s/titular-ensaio"],
+                               "--titular", "titular", "--simular", "--wsl-conf", str(self.conf),
+                               "--perfil-windows", "/mnt/c/User" + "s/titular-ensaio", *extra],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
                               env={"HOME": str(self.base / "home"), "PATH": "/usr/bin:/bin", **env})
+
+    def test_python_do_chamador_e_recusado_fora_do_ensaio(self):
+        falso = self.base / "python-falso"
+        falso.write_text(f"#!/bin/sh\n/usr/bin/touch '{self.marca}'\nexec /usr/bin/python3 \"$@\"\n",
+                         encoding="utf-8", newline="\n")
+        falso.chmod(0o755)
+        r = self.rodar({}, "--python", str(falso))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("--python só vale no ensaio sem sudo", r.stderr)
+        self.assertFalse(self.marca.exists(), r.stdout + r.stderr)
 
     def test_o_path_de_quem_chama_nao_escolhe_os_programas(self):
         falsos = self.base / "falsos"
@@ -568,8 +578,10 @@ class AmbienteDeQuemChamaNoUbuntu(unittest.TestCase):
         corpo = re.search(r"^como_root\(\) \{.*?^\}", texto, re.M | re.S).group(0)
         self.assertIn('/usr/bin/sudo "$@"', corpo)
         self.assertNotRegex(corpo, r'(?<![/\w])sudo "\$@"')
+        self.assertLess(corpo.index('if [ "$ENSAIO" = 1 ]'), corpo.index('/usr/bin/sudo "$@"'))
         linha = next(l for l in texto.splitlines() if '"${args[@]}"); r=$?' in l and "AJUDANTE" in l and "sudo" in l)
-        self.assertIn('/usr/bin/sudo "$PY"', linha)
+        self.assertIn('/usr/bin/sudo /usr/bin/python3', linha)
+        self.assertNotIn('sudo "$PY"', linha)
 
 
 @unittest.skipUnless(POWERSHELL, "PowerShell do Windows indisponível")
@@ -666,7 +678,8 @@ class FontesDoPrepararWsl(unittest.TestCase):
         # ajudante como o seu usuário, e no real pelo sudo de caminho absoluto, como as outras duas.
         self.assertEqual(len(chamadas), 3, chamadas)
         for linha in chamadas:
-            self.assertIn('/usr/bin/sudo "$PY" -I -B "$AJUDANTE"', linha)
+            self.assertIn('/usr/bin/sudo /usr/bin/python3 -I -B "$AJUDANTE"', linha)
+            self.assertNotIn('sudo "$PY"', linha)
             self.assertNotIn('=$(sudo ', linha)
 
 

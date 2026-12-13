@@ -114,7 +114,7 @@ uso() {
   cat <<'FIM'
 Uso: bash preparar-wsl.sh --raiz "/mnt/d/IA/fundacao" --projeto <id> [--projeto <id>]... --titular <id> [--simular]
        [--claude-versao <versão>] [--claude-sha256 <hash do manifesto assinado>] [--perfil-windows /mnt/c/Users/<usuario>]
-       [--seccomp-versao <versão>] [--canario <relatório do ensaio>] [--wsl-conf <arquivo>] [--python <python3>]
+       [--seccomp-versao <versão>] [--canario <relatório do ensaio>] [--wsl-conf <arquivo>]
        [--lancador <lançador antigo>] [--preparar-jaula] [--canario-jaula <resposta do canário de um modo>]...
        [--sudo-senha] [--registrar-aninhadas]
 --titular é a sua identidade, a mesma do -Titular do preparar-maquina.ps1: ela assina as decisões que o porteiro
@@ -130,7 +130,7 @@ ao registro de negações as skills e os agentes aninhados em projects/<p> (o pr
 ~/.local/bin/claude aponta. O hash oficial de cada versão está em platforms.linux-x64.checksum do manifesto
 https://downloads.claude.ai/claude-code-releases/<versão>/manifest.json, assinado (manifest.json.sig) pela chave de
 lançamento da Anthropic, impressão digital 31DD DE24 DDFA B679 F42D 7BD2 BAA9 29FF 1A7E CACE.
-Só para ensaio (sem sudo, em pastas temporárias): --area-raiz, --bin, --temp-base, --sonda-interop-cmd,
+Só para ensaio (sem sudo, em pastas temporárias): --area-raiz, --bin, --python <python3>, --temp-base, --sonda-interop-cmd,
 --sonda-interop-binfmt e --ferramenta-base (a cópia protegida da ferramenta do titular; sem ela, o ensaio não a grava). No
 ensaio, as rodas e a venv das skills com scripts vão para <area-raiz>/skills-ensaio, não para /usr/local/lib/fundacao-ia/skills.
 FIM
@@ -193,7 +193,7 @@ if [ -n "$AREA_RAIZ" ] || [ -n "$BIN_DIR" ] || [ -n "$TEMP_BASE" ] || [ -n "$SON
     echo 'Ensaio: --area-raiz e --bin vão juntos (e as outras opções de ensaio só com eles).' >&2; exit 2
   fi
   ENSAIO=1
-  PATH=$PATH_DE_QUEM_CHAMOU  # o ensaio não roda o ajudante com sudo; o como_root chama o sudo pelo caminho absoluto
+  PATH=$PATH_DE_QUEM_CHAMOU  # só o ensaio usa as ferramentas falsas dos testes; como_root recusa sudo neste modo
 fi
 
 # Revisão de segurança da 1.7.10, CI-F1: este script não roda de dentro de <raiz>/projects/ (uma cópia da skill que a
@@ -223,10 +223,16 @@ fi
 if [ "$(id -u)" = "0" ]; then
   echo 'Rode como o seu usuário, sem sudo na frente: o script pede o sudo só quando precisa.' >&2; exit 2
 fi
-if [ -z "$PY" ]; then
+if [ -n "$PY" ] && [ "$ENSAIO" != 1 ]; then
+  echo '--python só vale no ensaio sem sudo (--area-raiz e --bin); no preparo real, /usr/bin/python3 é fixo.' >&2
+  exit 2
+fi
+if [ "$ENSAIO" = 0 ]; then
+  PY=/usr/bin/python3
+elif [ -z "$PY" ]; then
   if [ -x /usr/bin/python3 ]; then PY=/usr/bin/python3; else PY=$(command -v python3 || true); fi
 fi
-if [ -z "$PY" ]; then
+if [ ! -x "$PY" ]; then
   echo 'Python 3 não encontrado (os hooks e o porteiro também precisam dele): sudo apt-get install -y python3' >&2; exit 2
 fi
 RAIZ=${RAIZ%/}
@@ -286,6 +292,10 @@ sys.stdout.write("".join(c if c.isprintable() else "?" for c in a[:2000]))' 2>/d
 }
 
 como_root() {  # o sudo pede a sua senha do Linux; pelo caminho absoluto (revisão de segurança da 1.7.10, CI-F3)
+  if [ "$ENSAIO" = 1 ]; then
+    printf '%s\n' '[erro] o ensaio não executa comandos com sudo' >&2
+    return 1
+  fi
   if [ "$(id -u)" = "0" ]; then "$@"; else /usr/bin/sudo "$@"; fi
 }
 
@@ -490,7 +500,7 @@ if [ -n "$CANARIO" ]; then
     saida=$("$PY" -I -B "$AJUDANTE" "${args_canario[@]}"); r=$?
   else
     echo "Instalando o relatório do canário na área do titular (dono root): o sudo vai pedir a sua senha do Linux."
-    saida=$(/usr/bin/sudo "$PY" -I -B "$AJUDANTE" "${args_canario[@]}"); r=$?  # CI-F3: o sudo pelo caminho absoluto
+    saida=$(/usr/bin/sudo /usr/bin/python3 -I -B "$AJUDANTE" "${args_canario[@]}"); r=$?  # CI-F3: programas fixos
   fi
   if [ "$r" != 0 ]; then
     relata erro canario "o relatório do canário foi recusado (não é o relatório real do ensaio desta versão da skill, ou diz que confina sem os itens confirmarem, ou é de um ensaio anterior que se diz aprovado, ou fica num lugar que as sessões gravam (/mnt, /tmp, /var/tmp, /dev/shm), ou é mais antigo que o relatório já instalado, ou tem data no futuro; o motivo exato vem na saída): $saida"
@@ -540,7 +550,7 @@ if [ "$CLAUDE_OK" = 1 ] && [ "$CODIGO" != 1 ]; then
       saida=$("$PY" -I -B "$AJUDANTE" "${args[@]}"); r=$?
     else
       echo "Gravando a área do titular do projeto $PROJETO (dono root): o sudo vai pedir a sua senha do Linux."
-      saida=$(/usr/bin/sudo "$PY" -I -B "$AJUDANTE" "${args[@]}"); r=$?  # CI-F3: o sudo pelo caminho absoluto
+      saida=$(/usr/bin/sudo /usr/bin/python3 -I -B "$AJUDANTE" "${args[@]}"); r=$?  # CI-F3: programas fixos
     fi
     if [ "$r" != 0 ]; then
       relata erro "projeto $PROJETO" "o preparo recusou: $saida"
@@ -574,7 +584,7 @@ if [ "$CLAUDE_OK" = 1 ] && [ "$CODIGO" != 1 ]; then
   fi
   # O ajudante da jaula: como o seu usuário no ensaio; com o sudo, pelo caminho absoluto (CI-F3), no real.
   chama_jaula() {
-    if [ "$ENSAIO" = 1 ]; then "$PY" -I -B "$AJUDANTE" "$@"; else /usr/bin/sudo "$PY" -I -B "$AJUDANTE" "$@"; fi
+    if [ "$ENSAIO" = 1 ]; then "$PY" -I -B "$AJUDANTE" "$@"; else /usr/bin/sudo /usr/bin/python3 -I -B "$AJUDANTE" "$@"; fi
   }
   plano_jaula=$("$PY" -I -B "$AJUDANTE" plano-jaula "${args_jaula[@]}" --texto); r=$?
   if [ "$r" = 4 ]; then
